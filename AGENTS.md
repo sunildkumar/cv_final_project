@@ -19,7 +19,7 @@ page at the time of review.
   Track selection is final after proposal submission.
 - Maintain incremental Git history. Any teammate may be asked to explain any
   part of the submission during the final code walkthrough.
-- Maintain `docs/agent-log.md` as work proceeds. The required final Agent Log
+- Maintain a per-PR file in `docs/agent-logs/` as work proceeds. The required final Agent Log
   appendix is excluded from the report page limit. Record tools and division of
   labor, agent-introduced bugs and false claims, human diagnosis or implementation,
   and verification evidence. Failures and human verification carry the most weight.
@@ -61,7 +61,16 @@ page at the time of review.
   to reproduce experiments. Do not treat unit tests as proof of model quality.
 - Keep datasets, weights, generated outputs, and secrets out of Git. Use ignored
   local directories and document how to obtain required artifacts.
-- Update the Agent Log with concrete failures, corrections, and verification
-  outcomes for substantive work. Separate actual evidence from proposed checks;
-  never invent successful runs, metrics, human reviews, or contributions.
+- Every PR must add one new Markdown Agent Log file in `docs/agent-logs/`, including
+  documentation-only and human-only PRs. Use `YYYY-MM-DD-topic-one-topic-two.md`
+  and title it `# YYYY-MM-DD — Topic one; Topic two`. Use the date the log is
+  created in America/New_York and concise, lowercase, hyphenated filename topics.
+  Choose a distinct topic slug if a filename already exists.
+- Follow the template in `docs/agent-logs/README.md` and link the new file in the
+  PR description. Update that PR's file as its work and verification progress;
+  start a new file for the next PR instead of appending to an earlier PR's log.
+- Record concrete failures, corrections, and verification outcomes. Separate
+  actual evidence from proposed checks; never invent successful runs, metrics,
+  human reviews, or contributions. For human-only work, explicitly record that
+  no agent was used. The per-PR records will supply the final report appendix.
 - Keep changes understandable to both teammates and preserve incremental history.

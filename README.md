@@ -46,7 +46,11 @@ experiment validation.
 - `src/cv_final_project/`: reusable Python code.
 - `tests/`: CPU unit tests.
 - `.github/workflows/tests.yml`: PR and main-branch test workflow.
-- `docs/agent-log.md`: working notes for the required Agent Log appendix.
+- `docs/agent-logs/`: one dated Agent Log per PR for the required final appendix.
+
+Every PR must add a new log named `YYYY-MM-DD-topic-one-topic-two.md` with the
+title `# YYYY-MM-DD — Topic one; Topic two`, and link it in the PR description.
+See the [Agent Log instructions and template](docs/agent-logs/README.md).
 
 Keep datasets, checkpoints, experiment outputs, and secrets out of Git. Document
 data sources, environment, seeds, commands, and evaluation results as experiments
