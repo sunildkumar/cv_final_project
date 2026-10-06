@@ -30,7 +30,7 @@ jobs:
         run: uv python install
 
       - name: Install dependencies from lockfile
-        run: uv sync --locked --dev
+        run: make sync
 
       - name: Run CPU unit tests
-        run: uv run --locked pytest
+        run: make test

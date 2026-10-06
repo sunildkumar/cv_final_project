@@ -12,13 +12,18 @@ and [agent instructions](AGENTS.md).
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:
 
 ```sh
-uv python install
-uv sync --locked --dev
-uv run --locked pytest
+make setup
+make test
 ```
 
 Python 3.12 is pinned in `.python-version`. uv creates `.venv` and installs the
 project from `src/cv_final_project/`. CI currently uses uv 0.11.17.
+
+Run `make` or `make help` to list commands. `make sync` installs locked development
+dependencies; `make lock` regenerates the lockfile after dependency changes.
+Pass pytest options with `make test PYTEST_ARGS="-q"` or
+`make test PYTEST_ARGS="tests/test_package.py -v"`. The Makefile uses uv for all
+Python commands; override its executable with `make UV=/path/to/uv test` if needed.
 
 Manage dependencies with uv and commit both `pyproject.toml` and `uv.lock`:
 
@@ -33,7 +38,7 @@ Put pytest unit tests in `tests/`. The initial smoke test checks that the instal
 package can be imported outside the repository. Add tests for actual project
 behavior as it is implemented.
 
-GitHub Actions runs `uv sync --locked --dev` and `uv run --locked pytest` on every
+GitHub Actions runs `make sync` and `make test` on every
 pull request and every push to `main`, including merges. It can also be run
 manually. Actions use Ubuntu CPU runners; CUDA devices are hidden. Tests must
 explicitly use CPU and run without datasets, pretrained-weight downloads, network
@@ -45,6 +50,7 @@ experiment validation.
 
 - `src/cv_final_project/`: reusable Python code.
 - `tests/`: CPU unit tests.
+- `Makefile`: uv setup, dependency sync, testing, and lockfile commands.
 - `.github/workflows/tests.yml`: PR and main-branch test workflow.
 - `docs/agent-logs/`: one dated Agent Log per PR for the required final appendix.
 

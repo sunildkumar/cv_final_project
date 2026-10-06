@@ -9,6 +9,9 @@ configuration, pytest scaffold, GitHub Actions workflow, and documentation.
 The team specified uv, pytest, CPU CI, and the Agent Track. At the team's request,
 Codex also changed logging to one dated document per PR and added a PR template
 requiring a link to the new log.
+Codex added Makefile targets for help, setup, locked dependency sync, CPU tests,
+and lockfile generation. The README, agent instructions, and GitHub Actions use
+the same Makefile commands. `PYTEST_ARGS` supports selecting tests and verbosity.
 
 ## Agent failures and corrections
 
@@ -36,6 +39,10 @@ passed. The initial [GitHub CPU test run](https://github.com/sunildkumar/cv_fina
 also passed. These are agent-run checks, not human review or model evaluation.
 The per-PR log migration was checked for filename/title format, expected files,
 and removal of references to the old shared log. `git diff --check` passed again.
+For the Makefile change, `make help` succeeded and `make -n setup lock` confirmed
+the setup and lock recipes without running them. With the existing uv cache and
+`UV_OFFLINE=1`, `make sync` succeeded and `make test PYTEST_ARGS='-q'` passed
+(1 test). `git diff --check` passed after these changes.
 
 ## Remaining limitations
 

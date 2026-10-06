@@ -34,8 +34,11 @@ page at the time of review.
 
 - Use uv for Python dependencies and execution. Python 3.12 is the development
   and CI version (`.python-version`); CI pins uv 0.11.17.
-- Setup: `uv python install`, then `uv sync --locked --dev`.
-- Verify changes: `uv run --locked pytest`.
+- Setup: `make setup` (runs `uv python install` and `uv sync --locked --dev`).
+- Verify changes: `make test` (runs `uv run --locked pytest` with CUDA hidden).
+  Pass pytest options with `make test PYTEST_ARGS="-q"`.
+- Run `make help` to list targets. `make sync` installs locked development
+  dependencies, and `make lock` regenerates `uv.lock` after dependency changes.
 - Add runtime dependencies with `uv add <package>` and development dependencies
   with `uv add --dev <package>`. Keep `pyproject.toml` and `uv.lock` together.
 - Never hand-edit `uv.lock`. Regenerate it with uv when dependency declarations
