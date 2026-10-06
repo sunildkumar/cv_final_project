@@ -1,6 +1,6 @@
 # 2026-10-06 — Project proposal; Agent context
 
-PR: pending creation.
+PR: [#2 — Document sparse-event streaming proposal and agent context](https://github.com/sunildkumar/cv_final_project/pull/2).
 
 ## Work and tooling
 
@@ -53,6 +53,12 @@ PR: pending creation.
 - `git diff --cached --check` passed. Inspected the full staged diff: only the
   proposal, two discoverability pointers, and this new Agent Log changed. Checked
   coverage against the supplied proposal; unresolved choices remain explicit.
+- Rechecked PR #1 immediately before pushing: it remained open at the same
+  infrastructure commit. Created and attached PR #2 with base
+  `codex/setup-uv-pytest-ci`; GitHub reports exactly the four intended changed files.
+- GitHub [CPU CI run](https://github.com/sunildkumar/cv_final_project/actions/runs/37524119959)
+  was in progress at PR creation. Its result and CI for subsequent log updates
+  were not yet available when this record was written.
 
 ## Remaining limitations
 
@@ -63,4 +69,4 @@ PR: pending creation.
   milestones remain open.
 - No course deadlines or submission details were added; course announcements
   were not rechecked for this import.
-- CI and human review are pending.
+- Final CI and human review are pending at the time of this log update.
