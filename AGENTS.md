@@ -3,8 +3,11 @@
 ## Project context
 
 This is Sunil Kumar and Aditya Jain's NYU Computer Vision final project for Fall
-2026. The team has chosen the **Agent Track**. The topic and project format
-(application/demo or research) are not yet documented; do not invent either.
+2026. The team has chosen the **Agent Track**. Read the latest
+[project proposal](docs/project-proposal.md), **Predicting Sparse Events from
+Streaming Video**, before planning implementation. The project format
+(application/demo or research), primary domain, and dataset remain undecided;
+preserve the proposal's open choices rather than inventing decisions.
 
 Authoritative requirements: https://www.sainingxie.com/cv-fall2026/project/
 (reviewed October 6, 2026). Recheck that page and course announcements before
