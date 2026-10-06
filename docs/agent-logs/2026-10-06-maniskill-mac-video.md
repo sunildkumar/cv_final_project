@@ -1,6 +1,7 @@
 # 2026-10-06 — ManiSkill; Mac video
 
-PR: pending publication. Working branch: `codex/pr2-agent-readiness`, based on PR #2's
+PR: [#3 — Add Mac ManiSkill videos and pretrained PPO seed evaluation](https://github.com/sunildkumar/cv_final_project/pull/3).
+Working branch: `codex/pr2-agent-readiness`, based on PR #2's
 head `66b5864eeedea8d991d97b510cff837c3a953b8a`.
 
 ## Work and tooling
@@ -204,3 +205,13 @@ of the commit.
   error did not change files or PRs.
 - GitHub CI has not yet run for this branch. Earlier native rollouts and
   media checks are recorded above; they were not repeated for publication.
+
+
+Published commit `3d42642` to `codex/pr2-agent-readiness` and opened PR #3
+against `codex/import-project-proposal` (PR #2), whose verified head remains
+`66b5864eeedea8d991d97b510cff837c3a953b8a`. Attached the PR to this Codex chat.
+At creation, GitGuardian completed successfully and GitHub's CPU test job was
+queued: [Tests run](https://github.com/sunildkumar/cv_final_project/actions/runs/37536828542).
+The publication CLI warned about one uncommitted item: local `.DS_Store`,
+which was deliberately excluded and left untouched. No human code review,
+merge, ACT implementation, or policy training was performed.
