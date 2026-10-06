@@ -205,6 +205,14 @@ cython_debug/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 
+# Local computer vision data and generated experiment artifacts
+/data/
+/datasets/
+/checkpoints/
+/outputs/
+/runs/
+/wandb/
+
 # Ruff stuff:
 .ruff_cache/
 

@@ -1,2 +1,53 @@
-# cv_final_project
-Sunil Kumar and Aditya Jain's final project for NYU CV 2026
+# Computer Vision Final Project
+
+Sunil Kumar and Aditya Jain's final project for NYU Computer Vision, Fall 2026.
+We are on the **Agent Track**. The topic and application/demo versus research
+format are not yet documented in this repository.
+
+[Course project requirements](https://www.sainingxie.com/cv-fall2026/project/)
+and [agent instructions](AGENTS.md).
+
+## Development
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:
+
+```sh
+uv python install
+uv sync --locked --dev
+uv run --locked pytest
+```
+
+Python 3.12 is pinned in `.python-version`. uv creates `.venv` and installs the
+project from `src/cv_final_project/`. CI currently uses uv 0.11.17.
+
+Manage dependencies with uv and commit both `pyproject.toml` and `uv.lock`:
+
+```sh
+uv add <runtime-package>
+uv add --dev <development-package>
+```
+
+## Tests and CI
+
+Put pytest unit tests in `tests/`. The initial smoke test checks that the installed
+package can be imported outside the repository. Add tests for actual project
+behavior as it is implemented.
+
+GitHub Actions runs `uv sync --locked --dev` and `uv run --locked pytest` on every
+pull request and every push to `main`, including merges. It can also be run
+manually. Actions use Ubuntu CPU runners; CUDA devices are hidden. Tests must
+explicitly use CPU and run without datasets, pretrained-weight downloads, network
+access, credentials, or accelerator hardware. Use tiny synthetic inputs and
+temporary directories for fixtures. Add separate jobs later for GPU or full
+experiment validation.
+
+## Repository layout
+
+- `src/cv_final_project/`: reusable Python code.
+- `tests/`: CPU unit tests.
+- `.github/workflows/tests.yml`: PR and main-branch test workflow.
+- `docs/agent-log.md`: working notes for the required Agent Log appendix.
+
+Keep datasets, checkpoints, experiment outputs, and secrets out of Git. Document
+data sources, environment, seeds, commands, and evaluation results as experiments
+are added. Keep incremental commits and record each teammate's contributions.
