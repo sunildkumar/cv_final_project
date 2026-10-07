@@ -1,0 +1,18 @@
+[project]
+name = "cv-final-project"
+version = "0.1.0"
+description = "Sunil Kumar and Aditya Jain's NYU Computer Vision final project"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[build-system]
+requires = ["uv_build==0.11.17"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib --strict-config --strict-markers"
