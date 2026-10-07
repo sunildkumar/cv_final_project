@@ -275,3 +275,11 @@ The displayed mean steps are already rounded, so exact seconds use total counts.
 Wrong-destination labels were flagged as potentially ambiguous from video alone
 when the instruction changes; instruction-conditioned prediction is not silently
 added to the proposal. Final remote CI results will be checked after the push.
+
+
+Published the study notes in commit `65c272c`. The installed `gh pr edit`
+command failed because its GraphQL query requests deprecated Projects Classic
+fields; it did not update the title/body. Retried using GitHub's REST PATCH API,
+which successfully updated PR #3's title and full description to include the
+research note and its evidence/limitations. This was a tooling failure, not a
+permission rejection. The local `.DS_Store` remains untracked and untouched.
