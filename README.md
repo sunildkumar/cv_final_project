@@ -202,3 +202,16 @@ In particular, seed 65 previously succeeded at step 10 and never succeeded
 in the extended run. Thus the one-episode rate drop cannot be attributed to
 the longer horizon alone; exact trajectory repeatability remains unverified.
 The JSON comparison explicitly records this limitation.
+
+
+## Next rollout study: frozen VLAs and longer tasks
+
+[Robotics rollout study notes](docs/robotics-rollout-study.md) record the
+pretrained-only policy constraint, single-3090/4090 candidates, longer LIBERO
+manipulation tasks with published duration evidence, event-labeling requirements,
+and the optional continuous-conveyor idea. PushCube verified the recording stack,
+but seed 0 reached its success condition in 0.35 simulated seconds, giving little
+context for multi-second forecasting. The next candidates have expert-demo means
+of roughly 12–21 seconds; their VLA rollout timing and usable event lead-up still
+need measurement. These are research findings and proposed checks, not an
+implemented VLA collector or a final domain/dataset decision.

@@ -1,6 +1,6 @@
 # 2026-10-06 — ManiSkill; Mac video
 
-PR: [#3 — Add Mac ManiSkill videos and pretrained PPO seed evaluation](https://github.com/sunildkumar/cv_final_project/pull/3).
+PR: [#3 — Add robot rollout demos and VLA forecasting study notes](https://github.com/sunildkumar/cv_final_project/pull/3).
 Working branch: `codex/pr2-agent-readiness`, based on PR #2's
 head `66b5864eeedea8d991d97b510cff837c3a953b8a`.
 
@@ -92,7 +92,7 @@ is necessary. No manual implementation or human review is recorded yet.
 
 ## Remaining limitations
 
-This is one synthetic robot attempt with a simulator-state policy. It does not
+These are synthetic robot rollouts with simulator-state policies. It does not
 train/evaluate a video predictor, validate an event-generation protocol, or
 establish reliability/generalization. Mac rendering uses Metal via MoltenVK;
 physics is CPU-only.
@@ -215,3 +215,63 @@ queued: [Tests run](https://github.com/sunildkumar/cv_final_project/actions/runs
 The publication CLI warned about one uncommitted item: local `.DS_Store`,
 which was deliberately excluded and left untouched. No human code review,
 merge, ACT implementation, or policy training was performed.
+
+
+## October 7, 2026 — VLA and forecasting task research
+
+At the user's request, updated this same PR with
+[rollout study notes](../robotics-rollout-study.md) and a README pointer. Used
+web search/open on primary model, benchmark, dataset, and simulator sources;
+used the GitHub API to read RoboDyna's source after browser fetches failed.
+No subagents, policy training, new dependencies, GPU rollouts, or new simulation
+code were introduced. The original proposal's domain/dataset choices remain open.
+
+### Human steering and corrections
+
+- The user explicitly clarified that the policy will not be trained, that enough
+  competence is sufficient (high task success is not the objective), and that
+  collection can assume real GPUs. Recorded frozen adapted checkpoints and
+  camera/language/robot-state interfaces rather than policy-training plans.
+- Early suggestions emphasized the small Mac ACT/ALOHA demo and task complexity.
+  The user pointed out the limited task variety and lack of repeated factory
+  operation, proposed a stochastic conveyor, and then identified PushCube's short
+  rollout as the forecasting concern. Corrected the selection criterion to
+  measured pre-event context, event quality, and meaningful attempts, not just
+  complexity or a longer recording cap.
+- Clarified that `gym-aloha`'s two-task catalog does not limit ACT or ALOHA robots,
+  and that a policy/environment pair drives simulator choice.
+- Distinguished an indefinite process from finite episodes and unlimited trial
+  time. Source inspection confirmed RoboDyna apple sorting feeds a finite batch
+  and actuates a diverter; it was not claimed as an indefinite pick-and-place task.
+- A duration-statistics search result named `mt-libero/MT-Libero-Dataset`; opening
+  it redirected to `hebero/Hebero-Dataset`. Recorded the actual derived release
+  and its state-only nature, rather than calling it original LIBERO video data.
+  Action-count / 20 Hz conversions are external expert-demo evidence, not local
+  VLA rollout measurements. Original and derived demo counts can differ.
+
+### Evidence and limits
+
+Primary sources are linked beside claims in the study note. Recorded published
+single-GPU guidance for MolmoAct2, OpenPI, and OpenVLA-OFT; SmolVLA headroom is
+an assessment, not a measured peak. Selected actual longer `libero_10` tasks,
+with published mean action counts and 20 Hz timing, plus candidate timestamped
+events and planned 2/5-second feasibility checks. Neither usable forecasting
+signal nor GPU performance has been established.
+
+Verified that the earlier publication's CPU test and GitGuardian checks passed
+on commit `b1b8656`:
+[Tests run](https://github.com/sunildkumar/cv_final_project/actions/runs/37536882482).
+This documentation update does not change code, dependencies, or measured
+PushCube results. New VLA/RoboCasa/conveyor experiments remain unrun. No manual
+human code review or implementation is recorded; the user supplied the study
+constraints and diagnosed the mismatch with forecasting needs.
+
+
+Documentation-update verification: six CPU tests passed in 0.15 seconds in the
+same isolated environment; all eight relative file links/anchors resolved;
+`git diff --check` passed. Duration values were checked against each task's
+reported total actions / 50 demonstrations / 20 Hz, rounded to one decimal.
+The displayed mean steps are already rounded, so exact seconds use total counts.
+Wrong-destination labels were flagged as potentially ambiguous from video alone
+when the instruction changes; instruction-conditioned prediction is not silently
+added to the proposal. Final remote CI results will be checked after the push.
