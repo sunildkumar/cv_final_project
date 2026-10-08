@@ -6,6 +6,14 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 
+[project.optional-dependencies]
+sim = [
+    "imageio[ffmpeg]>=2.38.0",
+    "mani-skill-nightly>=2026.8.2.400",
+    "pin>=4.1.0 ; sys_platform == 'darwin'",
+    "tqdm>=4.70.1",
+]
+
 [dependency-groups]
 dev = ["pytest>=8,<10"]
 
