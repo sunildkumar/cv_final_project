@@ -1,6 +1,6 @@
 # 2026-10-07 — PR3 revert; Review
 
-PR: replacement draft pending creation.
+PR: [#4 — Continue robot rollouts and VLA forecasting study](https://github.com/sunildkumar/cv_final_project/pull/4) (draft replacement for merged PR #3).
 
 ## Work and tooling
 
@@ -61,12 +61,14 @@ code implementation or additional human review is recorded in this recovery.
   `git diff --check` passed.
 - `git ls-remote` confirmed the proposal branch at `cbb22d4` and `main`
   unchanged at `b20d8f5`.
-- Replacement PR creation and remote CI remain pending at this log revision.
+- Opened and attached replacement PR #4. GitHub confirmed `state=open`,
+  `draft=true`, and the original proposal branch as the base. Its diff includes
+  all eleven restored files plus this new agent log; no local media or
+  `.DS_Store` was included. Remote CI remains pending at this log revision.
 
 ## Remaining limitations
 
 The original merged PR #3 cannot literally be reopened; its discussion/history
 remain there, with further work continuing in the replacement draft. Draft
-status communicates unfinished work; it is not a guarantee against every merge
-mechanism. The VLA collector, longer-task pilot, and forecasting experiments
+status communicates that work is unfinished. The VLA collector, longer-task pilot, and forecasting experiments
 remain unimplemented as described in the study notes.
