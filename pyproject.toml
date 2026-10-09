@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Sunil Kumar and Aditya Jain's NYU Computer Vision final project"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy>=2.2,<3",
+    "pillow>=11,<13",
+]
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]

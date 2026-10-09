@@ -1,8 +1,9 @@
 # Computer Vision Final Project
 
 Sunil Kumar and Aditya Jain's final project for NYU Computer Vision, Fall 2026.
-We are on the **Agent Track**. The topic and application/demo versus research
-format are not yet documented in this repository.
+We are on the **Agent Track**. The working proposal explores sparse-event
+forecasting from streaming video. The domain and application/demo versus research
+format remain undecided.
 
 [Course project requirements](https://www.sainingxie.com/cv-fall2026/project/)
 and [agent instructions](AGENTS.md).
@@ -61,3 +62,19 @@ See the [Agent Log instructions and template](docs/agent-logs/README.md).
 Keep datasets, checkpoints, experiment outputs, and secrets out of Git. Document
 data sources, environment, seeds, commands, and evaluation results as experiments
 are added. Keep incremental commits and record each teammate's contributions.
+
+## Synthetic motion forecasting
+
+The first controlled testbed renders a moving circle or square and labels its
+center at configurable future horizons. It supports constant velocity and
+acceleration, deterministic generation, and in-range plus slow/fast speed
+holdouts. No models or data downloads are required.
+
+```sh
+uv run --locked python -m cv_final_project.generate_motion \
+  --config configs/motion-velocity.json --output outputs/motion-velocity --baselines
+```
+
+See [the dataset guide](docs/synthetic-motion.md) for the input/label contract,
+acceleration config, Python API, split caveats, and measured baseline results.
+The command refuses existing output directories; choose a new path for reruns.
