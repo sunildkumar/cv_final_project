@@ -1,8 +1,10 @@
 # 2026-11-22 — LIBERO video; Dataloader
 
-PR: pending creation on `codex/libero-video-dataloader`, targeting
-`dataset-generation` (stacked on open synthetic-dataset PR #5).
-Aditya explicitly requested publishing this branch and opening a PR.
+PR: https://github.com/sunildkumar/cv_final_project/pull/6
+
+Branch: `codex/libero-video-dataloader`; base: `dataset-generation` (stacked on
+open synthetic-dataset PR #5). Aditya explicitly requested publishing this branch
+and opening a PR. Retarget to main after the prerequisite PR merges.
 
 ## Work and tooling
 
@@ -121,6 +123,10 @@ torchvision 0.29.2, Transformers 5.22.2. CPU tensors/models explicitly selected.
   contains the prerequisite synthetic dataset; this PR targets that branch so
   the review contains only the video pipeline/server handoff. The unrelated
   tracked .DS_Store modification is intentionally excluded from commits.
+- Committed implementation as a5c8d40, pushed the new branch, and opened PR #6
+  using the repository template with the agent-log link and pending server
+  validation clearly listed. No merge performed. CI status is available on the
+  PR; no remote CI pass is claimed in this record.
 
 ## Remaining limitations
 
