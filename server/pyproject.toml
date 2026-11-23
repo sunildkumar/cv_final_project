@@ -1,0 +1,15 @@
+[project]
+name = "cv-final-project-server"
+version = "0.1.0"
+requires-python = "==3.12.*"
+dependencies = [
+    "cv-final-project[encoder]",
+    "lerobot[libero,pi,evaluation]==0.7.1; sys_platform == 'linux'",
+]
+
+# Separate lock/environment: main-project CPU CI does not install a simulator.
+# The encoder extra uses PyPI torch (CUDA on Linux); encoder-cpu is a separate,
+# conflicting root extra reserved for CPU checks. Check the NVIDIA driver first.
+[tool.uv.sources]
+cv-final-project = { path = "..", editable = true }
+lerobot = { git = "https://github.com/huggingface/lerobot.git", rev = "e5be0c16be1df4ae004abb4167842a7456c4cd54" }

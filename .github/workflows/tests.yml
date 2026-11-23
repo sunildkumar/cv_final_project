@@ -11,9 +11,13 @@ permissions:
 
 jobs:
   unit-tests:
-    name: CPU unit tests (Python 3.12)
+    name: CPU tests (${{ matrix.mode }}, Python 3.12)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [core, encoder]
     env:
       CUDA_VISIBLE_DEVICES: ""
     steps:
@@ -30,7 +34,17 @@ jobs:
         run: uv python install
 
       - name: Install dependencies from lockfile
+        if: matrix.mode == 'core'
         run: make sync
 
       - name: Run CPU unit tests
+        if: matrix.mode == 'core'
         run: make test
+
+      - name: Install optional CPU encoder dependencies
+        if: matrix.mode == 'encoder'
+        run: uv sync --locked --dev --extra encoder-cpu
+
+      - name: Run CPU encoder integration checks without pretrained weights
+        if: matrix.mode == 'encoder'
+        run: make test-encoder
