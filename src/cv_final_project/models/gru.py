@@ -5,10 +5,12 @@ from torch import nn
 
 
 class CausalGRU(nn.Module):
-    """Return one raw event logit at the last observed clip in each window.
+    """Predict from the last recurrent state in each observed window.
 
     Each window starts with zero recurrent state. Dropout is applied between GRU
     layers during training and has no effect with one recurrent layer.
+    The default output is one raw event logit. Set ``output_dim=2`` for raw XY
+    coordinates.
     """
 
     def __init__(
@@ -17,12 +19,15 @@ class CausalGRU(nn.Module):
         hidden_dim: int = 128,
         num_layers: int = 1,
         dropout: float = 0.0,
+        *,
+        output_dim: int = 1,
     ) -> None:
         super().__init__()
         for name, value in (
             ("input_dim", input_dim),
             ("hidden_dim", hidden_dim),
             ("num_layers", num_layers),
+            ("output_dim", output_dim),
         ):
             if type(value) is not int or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
@@ -38,7 +43,7 @@ class CausalGRU(nn.Module):
             batch_first=True,
             dropout=dropout if num_layers > 1 else 0.0,
         )
-        self.event_head = nn.Linear(hidden_dim, 1)
+        self.event_head = nn.Linear(hidden_dim, output_dim)
 
     def encode_history(self, observed: torch.Tensor) -> torch.Tensor:
         """Map [batch, clips, input_dim] to [batch, clips, hidden_dim]."""
@@ -52,5 +57,6 @@ class CausalGRU(nn.Module):
         return states
 
     def forward(self, observed: torch.Tensor) -> torch.Tensor:
+        """Map [B, S, D] embeddings to [B] logits or [B, output_dim] values."""
         last_state = self.encode_history(observed)[:, -1]
         return self.event_head(last_state).squeeze(-1)
