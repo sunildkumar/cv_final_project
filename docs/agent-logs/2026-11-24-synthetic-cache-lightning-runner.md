@@ -1,5 +1,7 @@
 # 2026-11-24 — Synthetic cache; Lightning runner
 
+PR [#17](https://github.com/sunildkumar/cv_final_project/pull/17)
+
 ## Work and tooling
 
 Three Codex agents implemented the V-JEPA cache benchmark and full-cache path,
@@ -34,7 +36,12 @@ tracking. No human code review or manual verification has been recorded.
   with `configs/motion-acceleration-pilot.json` and CUDA hidden. The output is
   `~/cv_final_project/outputs/s5-acceleration.dzDskd` on floodcity.
 
+- The Linux cu128 training environment passed the same 61 tests with CUDA
+  hidden. The [CUDA smoke test](../experiments/s5b-lightning-cuda-smoke.md)
+  then exercised a one-step Lightning fit and separate test on physical GPU 0.
+  Both stages wrote offline W&B records.
+
 ## Remaining limitations
 
-The fixtures exercise implementation behavior. Full-dataset model quality,
-GPU training, and online W&B tracking have yet to be measured.
+The fixtures exercise implementation behavior. Full-dataset model quality
+and online W&B tracking have yet to be measured.
