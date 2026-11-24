@@ -10,7 +10,7 @@ from zipfile import BadZipFile
 
 import numpy as np
 import torch
-from torch.utils.data import Dataset
+from torch.utils.data import DataLoader, Dataset
 
 
 def _load_manifest(path: Path) -> tuple[str, dict]:
@@ -141,8 +141,8 @@ class SyntheticEmbeddingDataset(Dataset):
     provide one valid auxiliary target per example when each payload is read.
     Source videos are not read.
 
-    For reproducible shuffled training, pass a seeded CPU `torch.Generator` to
-    the standard DataLoader. Leave `shuffle=False` for ordered evaluation.
+    Use `make_synthetic_embedding_loaders` for reproducible train shuffling and
+    ordered evaluation over the standard pilot splits.
     """
 
     def __init__(
@@ -349,3 +349,36 @@ class SyntheticEmbeddingDataset(Dataset):
             "target_xy": torch.tensor(row["target_xy"], dtype=torch.float32, device="cpu"),
             "metadata": dict(row["metadata"]),
         }
+
+
+def make_synthetic_embedding_loaders(
+    source_manifest: str | Path,
+    cache_manifest: str | Path,
+    *,
+    batch_size: int,
+    seed: int = 0,
+    require_future: bool = False,
+    num_workers: int = 0,
+) -> tuple[DataLoader, DataLoader, DataLoader]:
+    """Return train, validation, and test loaders in that order.
+
+    Training shuffles from a seeded CPU generator. Validation and test preserve
+    source order. Every split keeps its final partial batch.
+    """
+    loaders = []
+    for split in ("train", "validation", "test"):
+        dataset = SyntheticEmbeddingDataset(
+            source_manifest, cache_manifest, split=split, require_future=require_future
+        )
+        loaders.append(
+            DataLoader(
+                dataset,
+                batch_size=batch_size,
+                shuffle=split == "train",
+                generator=torch.Generator(device="cpu").manual_seed(seed),
+                num_workers=num_workers,
+                drop_last=False,
+            )
+        )
+    train_loader, validation_loader, test_loader = loaders
+    return train_loader, validation_loader, test_loader

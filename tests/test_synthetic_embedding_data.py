@@ -7,9 +7,11 @@ import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
-from torch.utils.data import DataLoader
 
-from cv_final_project.synthetic_embedding_data import SyntheticEmbeddingDataset
+from cv_final_project.synthetic_embedding_data import (
+    SyntheticEmbeddingDataset,
+    make_synthetic_embedding_loaders,
+)
 
 
 def _hash(text):
@@ -41,9 +43,9 @@ def _payload(record, *, future=False):
     return arrays
 
 
-def _fixture(tmp_path, *, future=False):
+def _fixture(tmp_path, *, future=False, splits=("train", "train", "train", "test")):
     source, cache = ({"schema_version": 1, "records": []} for _ in range(2))
-    for index, split in enumerate(("train", "train", "train", "test")):
+    for index, split in enumerate(splits):
         sample_id = f"sample-{index}"
         identity = {"sample_id": sample_id, "trajectory_id": f"traj-{index}", "split": split}
         timing = {"observed_clip_ranges": [[0, 63], [9, 72]], "cutoff_frame": 72}
@@ -81,12 +83,16 @@ def _fixture(tmp_path, *, future=False):
 
 @pytest.mark.parametrize("future", [False, True])
 def test_batches_normalize_xy_and_keep_optional_targets_separate(tmp_path, future):
-    source, cache = _fixture(tmp_path, future=future)
+    source, cache = _fixture(
+        tmp_path, future=future, splits=("train", "train", "train", "validation", "test")
+    )
     paths = _save(tmp_path, source, cache)
-    dataset = SyntheticEmbeddingDataset(*paths, split="train", require_future=future)
-    first, last = DataLoader(dataset, batch_size=2)
+    train, _, _ = make_synthetic_embedding_loaders(
+        *paths, batch_size=2, require_future=future
+    )
+    first, last = train
 
-    assert len(dataset) == 3
+    assert len(train.dataset) == 3
     assert first["observed_embeddings"].shape == (2, 2, 3)
     assert last["observed_embeddings"].shape == (1, 2, 3)
     assert first["target_xy"].dtype == torch.float32
@@ -95,8 +101,9 @@ def test_batches_normalize_xy_and_keep_optional_targets_separate(tmp_path, futur
         first["target_xy"], torch.tensor([[0.25, 0.75], [0.25, 0.75]], device="cpu")
     )
     assert last["target_xy"].shape == (1, 2)
-    assert first["metadata"]["sample_id"] == ["sample-0", "sample-1"]
-    assert last["metadata"]["sample_id"] == ["sample-2"]
+    assert sorted(first["metadata"]["sample_id"] + last["metadata"]["sample_id"]) == [
+        "sample-0", "sample-1", "sample-2"
+    ]
     assert ("future_embeddings" in first) is future
     assert ("future_mask" in first) is future
     if future:
@@ -110,21 +117,27 @@ def test_batches_normalize_xy_and_keep_optional_targets_separate(tmp_path, futur
 
 
 def test_train_order_is_reproducible_and_evaluation_keeps_source_order(tmp_path):
-    source, cache = _fixture(tmp_path)
+    source, cache = _fixture(
+        tmp_path, splits=("train",) * 6 + ("validation",) * 3 + ("test",) * 3
+    )
     cache["records"].reverse()
     paths = _save(tmp_path, source, cache)
-    train = SyntheticEmbeddingDataset(*paths, split="train")
 
-    def order(seed):
-        loader = DataLoader(
-            train, batch_size=1, shuffle=True, generator=torch.Generator(device="cpu").manual_seed(seed)
-        )
-        return [batch["metadata"]["sample_id"][0] for batch in loader]
+    def batches(loader):
+        return [batch["metadata"]["sample_id"] for batch in loader]
 
-    assert order(11) == order(11)
-    assert set(order(11)) == {"sample-0", "sample-1", "sample-2"}
-    test = SyntheticEmbeddingDataset(*paths, split="test")
-    assert [row["metadata"]["sample_id"] for row in test] == ["sample-3"]
+    first = make_synthetic_embedding_loaders(*paths, batch_size=2, seed=11)
+    repeat = make_synthetic_embedding_loaders(*paths, batch_size=2, seed=11)
+    different = make_synthetic_embedding_loaders(*paths, batch_size=2, seed=27)
+    train_batches = batches(first[0])
+    assert train_batches == batches(repeat[0])
+    assert train_batches != batches(different[0])
+    assert sorted(sample for batch in train_batches for sample in batch) == [
+        f"sample-{index}" for index in range(6)
+    ]
+    for loaders in (first, different):
+        assert batches(loaders[1]) == [["sample-6", "sample-7"], ["sample-8"]]
+        assert batches(loaders[2]) == [["sample-9", "sample-10"], ["sample-11"]]
 
 
 def test_source_manifest_hash_is_byte_exact(tmp_path):
