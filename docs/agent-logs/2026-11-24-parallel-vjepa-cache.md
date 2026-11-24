@@ -1,5 +1,7 @@
 # 2026-11-24 — Parallel V-JEPA cache
 
+PR [#18](https://github.com/sunildkumar/cv_final_project/pull/18)
+
 ## Work and tooling
 
 Sunil authorized a throughput sweep on floodcity GPU 2, followed by moving
@@ -18,6 +20,14 @@ ZIP container with missing members or bad CRC. Recovery rerenders that
 structurally incomplete terminal record while rejecting mismatched sample
 identity. A test also initially imported the optional training stack during
 base CPU collection. The loader assertion now skips when PyTorch is absent.
+GPU 0 briefly reported residual utilization after its successful smoke run,
+so the first shard launch refused admission. The coordinator retried that
+shard after the device was idle, preserving the live GPU 2 shard. The launcher
+now waits for two idle readings after its smoke run. That change passed
+five local shell mocks.
+The training dispatch initially received a path that the parallel merge creates
+only at finalization. Its replacement waits for the actual merge exit receipt
+before invoking the pinned Lightning continuation.
 
 ## Human diagnosis and implementation
 
@@ -41,6 +51,9 @@ review or manual verification has been recorded.
   its lease. Its exit receipt is 143 and its output remains available for
   audit. The replacement cache uses its own checked-out producer and fresh
   output directories.
+- Recovery verified all 1,293 original archives. GPU 0 passed its own
+  bounded parity run. Live checks saw 34 new archives on GPU 0 and 66 on
+  GPU 2, with the merge and training dispatch waiting for both shards.
 
 ## Remaining limitations
 

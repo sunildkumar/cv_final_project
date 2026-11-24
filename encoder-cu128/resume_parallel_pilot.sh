@@ -289,6 +289,46 @@ smoke_batches=(1)
 check_benchmark "$smoke/benchmark.json" '' "$gpu0" 0 "$commit" no
 (( interrupted == 0 )) || exit "$interrupted"
 
+wait_for_gpu0_idle() {
+    local deadline=$((SECONDS + 30)) idle_samples=0 device index uuid memory_used utilization apps
+    while (( SECONDS < deadline )); do
+        (( interrupted == 0 )) || return "$interrupted"
+        # Probe the same lease as the shard launcher without holding it across
+        # samples. Another claimant or a compute process ends this attempt.
+        flock --nonblock "$lock" true || fail 'GPU 0 lease was claimed after qualification'
+        device=$(timeout 3s nvidia-smi -i "$gpu0" \
+            --query-gpu=index,uuid,memory.used,utilization.gpu --format=csv,noheader,nounits) \
+            || fail 'GPU 0 identity or occupancy probe failed after qualification'
+        [[ $device != *$'\n'* ]] || fail 'GPU 0 occupancy probe returned multiple devices'
+        IFS=, read -r index uuid memory_used utilization <<<"${device//[[:space:]]/}"
+        [[ $index == 0 && $uuid == "$gpu0" ]] || fail 'GPU 0 identity changed after qualification'
+        [[ $memory_used =~ ^[0-9]+$ && $utilization =~ ^[0-9]+$ ]] \
+            || fail 'GPU 0 occupancy readings unavailable after qualification'
+        apps=$(timeout 3s nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory \
+            --format=csv,noheader,nounits) || fail 'GPU compute process probe failed after qualification'
+        if awk -F, -v gpu="$gpu0" '{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1)} $1 == gpu {found=1} END {exit !found}' <<<"$apps"; then
+            fail 'GPU 0 has a compute process after qualification'
+        fi
+        if (( memory_used <= 64 && utilization == 0 )); then
+            idle_samples=$((idle_samples + 1))
+            if (( idle_samples == 2 )); then
+                printf '%s GPU 0 settled after qualification (%s MiB, %s%%, no compute processes).\n' \
+                    "$(date -u +%FT%TZ)" "$memory_used" "$utilization"
+                return 0
+            fi
+        else
+            idle_samples=0
+            printf '%s Waiting for GPU 0 telemetry to settle (%s MiB, %s%%, no compute processes).\n' \
+                "$(date -u +%FT%TZ)" "$memory_used" "$utilization"
+        fi
+        sleep 2
+    done
+    fail 'GPU 0 did not settle within the 30-second post-qualification window'
+}
+
+wait_for_gpu0_idle
+(( interrupted == 0 )) || exit "$interrupted"
+
 run_shard() {
     local index=$1 uuid=$2 budget=$3 part=$4 first=$5 stop=$6 rc=0
     "$worker" shard "$index" "$uuid" "$commit" "$source_sha" "$budget" "$source" "$part" \

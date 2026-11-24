@@ -59,8 +59,10 @@ batch 8. The largest change against the original GPU 0 archives was
 `3.82e-6` for every tested batch above 1. This single timing sweep did not
 measure batches above 8 or establish the timings' repeatability.
 
-The cutover retired the original writer after recording 1,293 archive paths.
-The continuation verifies their contents before reusing them, checks parity on
-GPU 0, and runs the remaining source ranges on the two devices with batch 2.
-It publishes one cache only after validating exact source coverage and
-cross-split checks.
+CPU recovery verified and copied all 1,293 original archives byte for byte.
+GPU 0 passed a separate nine-trajectory parity check. Its first shard admission
+encountered residual GPU activity soon after the smoke run. After the device
+settled, the retry started at source index 1,293 while GPU 2 continued at
+index 5,647. Both shards are writing archives with clip batch size 2.
+The merge is queued to validate exact source coverage and cross-split checks
+before publishing one cache.
