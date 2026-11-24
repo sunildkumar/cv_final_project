@@ -61,3 +61,38 @@ Training, validation, and test each record the total loss, normalized XY MSE,
 mean Euclidean XY error in pixels, and sample count. The auxiliary model
 also records masked future embedding MSE and its valid target count. Test
 writes ordered per-example predictions for comparison and visualization.
+
+## Run the reviewed S5c comparison
+
+Run from a clean checkout of the reviewed commit on floodcity. Use the prepared
+training environment via `UV_PROJECT_ENVIRONMENT`. Confirm the previous cache
+worker exited and its GPU lease was released before preparing the plan. Keep
+the full cache, source dataset, and training environment unchanged during runs.
+
+Create a reviewed JSON plan outside the repository's tracked files. Record:
+
+- `schema_version` (1), `expected_commit`, `training_lock_sha256`, `gpu_uuid`,
+  current `boot_id`, and a `lease_release_receipt` identifying the release.
+- Absolute paths and SHA-256 pairs `source_manifest` and
+  `source_manifest_sha256`, `cache_manifest` and `cache_manifest_sha256`, and
+  `cache_pilot_report` and `cache_pilot_report_sha256`. The last path points to
+  the completed full run's `cache-pilot.json`.
+- `cache_model_revision` and `split_counts` of
+  `{"train": 5000, "validation": 2500, "test": 2500}`.
+- Fresh absolute `output_root` under an existing parent, `minimum_free_bytes`,
+  `fit_timeout_seconds`, `test_timeout_seconds`, and `num_workers`.
+- `seed: 2026`, `epochs: 20`, `batch_size: 128`, `learning_rate: 0.001`, and
+  `aux_weight: 0.1`.
+- `tracking` (`online` or explicitly reviewed `offline`) and `wandb_project`.
+
+Pass the raw file hash from review as the last argument:
+
+```sh
+training/run_pilot.sh "$GPU_UUID" "$PLAN_JSON" "$REVIEWED_PLAN_SHA256"
+```
+
+The wrapper shares the cache worker's GPU lock and uses physical GPU 0 only.
+The output holds admission and runtime evidence, one fit and one test directory
+per model, and the validated fit-report and checkpoint hashes. Test payloads
+are opened only after all four validation selections are bound. Failed runs
+keep their outputs for inspection and need a new reviewed plan to retry.
