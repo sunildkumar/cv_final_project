@@ -44,6 +44,15 @@ page at the time of review.
 - Never hand-edit `uv.lock`. Regenerate it with uv when dependency declarations
   change. Locked commands should fail if declarations and lockfile disagree.
 
+## Weights & Biases
+
+- Use the W&B team `cv-final-project` for all work in this project. Set
+  `WANDB_ENTITY=cv-final-project` or pass `entity="cv-final-project"` when
+  initializing W&B runs.
+- Store the W&B API key locally as `WANDB_API_KEY` in the root `.env` file.
+  This file is ignored by Git; never commit API keys. Load it into the environment
+  before running commands that need W&B authentication.
+
 ## Code and tests
 
 - Put reusable code in `src/cv_final_project/` and tests in `tests/`. The repository
