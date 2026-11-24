@@ -49,6 +49,18 @@ page at the time of review.
 - Use the W&B team `cv-final-project` for all work in this project. Set
   `WANDB_ENTITY=cv-final-project` or pass `entity="cv-final-project"` when
   initializing W&B runs.
+- Give every W&B run an explicit, readable name at initialization using
+  `name=...` or `WANDB_NAME`. Use
+  `<stage>-<model>-<dataset-or-task>-<variant>-seed<seed>-<unique-suffix>`,
+  omitting only fields that do not apply. Put the distinguishing experiment
+  setting in `<variant>` (for example, `baseline`, `lr1e-4`, or `no-augmentation`)
+  and use a timestamp or short run ID as the suffix for independent attempts.
+  Illustrative name: `train-resnet18-synthetic-baseline-seed42-20261124T173000Z`.
+  Choose labels that reflect the actual run; keep them concise and consistent
+  across related experiments so the dashboard is easy to scan. Preserve the name
+  when resuming the same run.
+- Record the full configuration, seed, and Git commit in run metadata; the
+  readable name is a summary, not a replacement for reproducibility details.
 - Store the W&B API key locally as `WANDB_API_KEY` in the root `.env` file.
   This file is ignored by Git; never commit API keys. Load it into the environment
   before running commands that need W&B authentication.
