@@ -1,6 +1,6 @@
 # 2026-11-24 — Synthetic pilot; Main integration
 
-PR: Pending creation.
+PR: [#15](https://github.com/sunildkumar/cv_final_project/pull/15).
 
 ## Work and tooling
 
