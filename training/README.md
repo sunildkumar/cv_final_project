@@ -96,3 +96,24 @@ The output holds admission and runtime evidence, one fit and one test directory
 per model, and the validated fit-report and checkpoint hashes. Test payloads
 are opened only after all four validation selections are bound. Failed runs
 keep their outputs for inspection and need a new reviewed plan to retry.
+
+## Continue after a running cache
+
+Use the separate reviewed training checkout and the existing prepared training
+environment. Set `CV_PILOT_SOURCE_SHA256` and `CV_PILOT_CACHE_COMMIT` to the
+approved source digest and cache producer revision. The cache supervisor must
+publish its numeric exit code in `CACHE_EXIT_FILE` by atomic rename. Set
+`CAMPAIGN_ROOT` to a fresh directory under an existing output parent.
+
+```sh
+training/finish_pilot.sh "$GPU_UUID" "$TRAINING_COMMIT" "$SOURCE_MANIFEST" \
+  "$FULL_CACHE_ROOT" "$CACHE_SUPERVISOR_PID" "$CACHE_EXIT_FILE" "$CAMPAIGN_ROOT" 43200
+```
+
+The continuation waits for a successful cache and a released lease. It audits
+train and validation cache payloads, saves the exact training plan, and invokes
+the guarded GPU launcher. It keeps W&B records offline. After the launcher
+completes the fixed test evaluations, the continuation audits held-out cache
+payloads, scores the two observed-video baselines, writes the comparison
+report, and renders the fixed playback examples. The campaign's `status.json`
+and `continuation.log` record progress and the exit stage.

@@ -8,6 +8,8 @@ Three Codex agents implemented the V-JEPA cache benchmark and full-cache path,
 the Lightning runner, and the analytic baselines and training environment.
 The coordinating agent reviewed integration, ran the combined CPU checks,
 and started the deterministic paired-video export from merged main on floodcity.
+After Sunil authorized S5c, three agents prepared and checked the comparison
+launcher, artifact auditor, and gated server continuation.
 
 ## Agent failures and corrections
 
@@ -43,7 +45,16 @@ tracking. No human code review or manual verification has been recorded.
   then exercised a one-step Lightning fit and separate test on physical GPU 0.
   Both stages wrote offline W&B records.
 
+- The four-model fit, checkpoint binding, test evaluations, baselines and
+  report auditor ran on the existing three-example CPU fixture on floodcity.
+  Source and cached features came from the earlier V-JEPA qualification.
+- With the report auditor included, the local root CPU suite passed 110 tests
+  with 10 skips and the encoder suite passed 214 tests with one skip.
+- Mock checks exercised launch ordering, failure preservation, lease refusal,
+  plan hash rejection, and test payload isolation through the cache handoff.
+
 ## Remaining limitations
 
-The fixtures exercise implementation behavior. Full-dataset model quality
-and online W&B tracking have yet to be measured.
+Full-dataset model quality is pending. The floodcity W&B credential authenticated
+without membership in the project team. The comparison continuation records
+metrics to offline W&B bundles and local CSV.
