@@ -7,12 +7,13 @@ from .gru import CausalGRU
 
 
 class FutureEmbeddingGRU(nn.Module):
-    """Wrap an event baseline and predict one embedding per future offset.
+    """Wrap a recurrent predictor and predict one embedding per future offset.
 
-    The baseline is used by reference, so joint training updates its event head
-    and recurrent backbone. Pass a separate baseline instance to keep independent
-    model weights. The auxiliary head applies dropout after each GELU during
-    training; its width and depth are independent of the recurrent backbone.
+    The baseline is used by reference, so joint training updates its primary
+    head and recurrent backbone. Pass a separate baseline instance to keep
+    independent model weights. The auxiliary head applies dropout after each
+    GELU during training. Its width and depth are independent of the recurrent
+    backbone.
     """
 
     def __init__(
@@ -47,10 +48,10 @@ class FutureEmbeddingGRU(nn.Module):
         self.future_head = nn.Sequential(*layers)
 
     def forward(self, observed: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return event logits [B] and predicted future embeddings [B, K, D]."""
+        """Return the baseline prediction and future embeddings [B, K, D]."""
         last_state = self.baseline.encode_history(observed)[:, -1]
-        event_logits = self.baseline.event_head(last_state).squeeze(-1)
+        prediction = self.baseline.event_head(last_state).squeeze(-1)
         future_embeddings = self.future_head(last_state).reshape(
             last_state.shape[0], self.num_future_offsets, self.baseline.input_dim
         )
-        return event_logits, future_embeddings
+        return prediction, future_embeddings

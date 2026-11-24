@@ -10,9 +10,10 @@ from cv_final_project.models.gru import CausalGRU
 
 
 @pytest.mark.parametrize(("num_offsets", "hidden_dim", "num_layers"), [(1, 4, 1), (3, 7, 2)])
-def test_joint_outputs_and_configurable_auxiliary_head(num_offsets, hidden_dim, num_layers):
+@pytest.mark.parametrize("output_dim", [1, 2])
+def test_joint_outputs_and_configurable_auxiliary_head(num_offsets, hidden_dim, num_layers, output_dim):
     torch.manual_seed(29)
-    baseline = CausalGRU(input_dim=5, hidden_dim=6, num_layers=2).to("cpu")
+    baseline = CausalGRU(input_dim=5, hidden_dim=6, num_layers=2, output_dim=output_dim).to("cpu")
     model = FutureEmbeddingGRU(
         baseline, num_offsets, hidden_dim=hidden_dim, num_layers=num_layers
     ).to("cpu")
@@ -24,7 +25,7 @@ def test_joint_outputs_and_configurable_auxiliary_head(num_offsets, hidden_dim, 
         baseline_logits = baseline(clips)
 
     assert model.baseline is baseline
-    assert logits.shape == (2,)
+    assert logits.shape == ((2,) if output_dim == 1 else (2, output_dim))
     torch.testing.assert_close(logits, baseline_logits, rtol=0, atol=0)
     assert future.shape == (2, num_offsets, 5)
     linear_layers = [layer for layer in model.future_head if isinstance(layer, nn.Linear)]

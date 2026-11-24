@@ -80,6 +80,29 @@ page at the time of review.
 
 ## Reproducibility and agent records
 
+- For each completed experiment, check in a standalone Markdown report under
+  `docs/experiments/` and link it from the PR description. If a PR covers several
+  distinct experiments, link each report. Include the question, method and
+  controls, exact reproduction commands and inputs, run settings and stopping
+  rules, measured results with units, and limitations or failures. Link raw
+  artifacts and W&B runs where available. The experiment report is the source
+  of record for the method and results.
+- When experiments or qualification runs support a PR, include the observed
+  headline results directly in the PR description alongside the report link. Use
+  a table when comparing models, configurations, or baselines. For each result
+  state the dataset and split,
+  sample count, metric and units, and scope of the evidence. Give the exact run
+  or source revision, relevant settings and seeds, and links to the W&B runs,
+  reports, or logs. If an artifact is local or on a server, identify its location.
+  Include failed runs and unresolved limits that affect interpretation. State
+  which experiments were not run when that matters to the PR's claims.
+- Starting with S5, declare the data and cache versions, split membership,
+  baselines, primary metric, seeds, run budget, and checkpoint selection rule
+  before fitting. Log training and validation loss and pixel error over time to
+  W&B, including the auxiliary loss when applicable. Select checkpoints using
+  validation and reserve test for evaluating the fixed selections. Include test
+  scores against baselines and W&B curve links in the PR. Label single-seed
+  results and report variation when runs are replicated.
 - Record data provenance, preprocessing, train/validation/test splits, model and
   dependency versions, seeds, commands, hardware, metrics, and baselines as needed
   to reproduce experiments. Do not treat unit tests as proof of model quality.
@@ -93,6 +116,8 @@ page at the time of review.
 - Follow the template in `docs/agent-logs/README.md` and link the new file in the
   PR description. Update that PR's file as its work and verification progress;
   start a new file for the next PR instead of appending to an earlier PR's log.
+  Use the Agent Log for division of work, failures, corrections, and verification
+  history. Link the experiment report for the detailed method and results.
 - Record concrete failures, corrections, and verification outcomes. Separate
   actual evidence from proposed checks; never invent successful runs, metrics,
   human reviews, or contributions. For human-only work, explicitly record that

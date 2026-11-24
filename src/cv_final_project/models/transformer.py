@@ -5,11 +5,12 @@ from torch import nn
 
 
 class CausalTransformer(nn.Module):
-    """Predict one event logit at the final clip of each observed window.
+    """Predict from the final encoded state of each observed window.
 
     Inputs are dense clip histories ordered from earliest to latest. Learned
     positions start at zero in each window. Histories longer than ``max_history``
-    must be shortened by the caller before encoding.
+    must be shortened by the caller before encoding. The default output is one
+    raw event logit. Set ``output_dim=2`` for raw XY coordinates.
     """
 
     def __init__(
@@ -21,6 +22,8 @@ class CausalTransformer(nn.Module):
         feedforward_dim: int = 256,
         dropout: float = 0.1,
         max_history: int = 64,
+        *,
+        output_dim: int = 1,
     ) -> None:
         super().__init__()
         for name, value in (
@@ -30,6 +33,7 @@ class CausalTransformer(nn.Module):
             ("num_heads", num_heads),
             ("feedforward_dim", feedforward_dim),
             ("max_history", max_history),
+            ("output_dim", output_dim),
         ):
             if type(value) is not int or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
@@ -55,7 +59,7 @@ class CausalTransformer(nn.Module):
             for _ in range(num_layers)
         )
         self.output_norm = nn.LayerNorm(hidden_dim)
-        self.event_head = nn.Linear(hidden_dim, 1)
+        self.event_head = nn.Linear(hidden_dim, output_dim)
 
     def encode_history(self, observed: torch.Tensor) -> torch.Tensor:
         """Return one causal state per observed clip, shaped [batch, clips, hidden]."""
@@ -79,5 +83,6 @@ class CausalTransformer(nn.Module):
         return self.output_norm(states)
 
     def forward(self, observed: torch.Tensor) -> torch.Tensor:
+        """Map [B, S, D] embeddings to [B] logits or [B, output_dim] values."""
         last_state = self.encode_history(observed)[:, -1]
         return self.event_head(last_state).squeeze(-1)
