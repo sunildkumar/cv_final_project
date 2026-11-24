@@ -1,6 +1,6 @@
 # 2026-11-24 — Synthetic embeddings; Training loader
 
-PR: Pending creation.
+PR: [#14](https://github.com/sunildkumar/cv_final_project/pull/14).
 
 ## Work and tooling
 
