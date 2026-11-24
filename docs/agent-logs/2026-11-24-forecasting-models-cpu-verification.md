@@ -1,6 +1,6 @@
 # 2026-11-24 — Forecasting models; CPU verification
 
-PR: Pending creation.
+PR: [#8](https://github.com/sunildkumar/cv_final_project/pull/8).
 
 ## Work and tooling
 
