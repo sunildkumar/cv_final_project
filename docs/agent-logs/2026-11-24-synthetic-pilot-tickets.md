@@ -1,6 +1,6 @@
 # 2026-11-24 — Synthetic pilot; Tickets
 
-PR: Pending creation.
+PR: [#11](https://github.com/sunildkumar/cv_final_project/pull/11).
 
 ## Work and tooling
 
