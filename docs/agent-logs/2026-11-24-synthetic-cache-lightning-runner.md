@@ -34,8 +34,10 @@ tracking. No human code review or manual verification has been recorded.
   locks validated.
 - CPU export was started at commit `27c099b41b6bb51166df0143f8ba5f86c338533a`
   with `configs/motion-acceleration-pilot.json` and CUDA hidden. The output is
-  `~/cv_final_project/outputs/s5-acceleration.dzDskd` on floodcity.
-
+  `~/cv_final_project/outputs/s5-acceleration.dzDskd` on floodcity. Verified
+  the complete 10,000-example inventory before benchmarking.
+- The [S5a throughput report](../experiments/s5a-cache-throughput.md) records
+  53.30 seconds for 24 benchmark trajectories and the separate full launch.
 - The Linux cu128 training environment passed the same 61 tests with CUDA
   hidden. The [CUDA smoke test](../experiments/s5b-lightning-cuda-smoke.md)
   then exercised a one-step Lightning fit and separate test on physical GPU 0.
