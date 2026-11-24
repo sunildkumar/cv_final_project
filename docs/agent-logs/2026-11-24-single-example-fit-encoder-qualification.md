@@ -35,8 +35,21 @@ been recorded.
   Python 3.12.9 on `floodcity`. Its checkout fast-forwarded through GitHub.
 - The qualification wrapper passed Bash and embedded Python syntax checks. Its
   host-local GPU lock is held through occupancy checks and encoding.
-- Evidence from real pretrained encoding and the subsequent one-example gate is
-  pending at PR preparation time.
+- On `floodcity`, fetched exact commit `c640cd65889528e14d9740cbe8925c7d0990743e`
+  from GitHub and ran with uv 0.11.17, Python 3.12.9, torch 2.11.0+cu128, and
+  Transformers 5.22.2. Qualified physical GPU 0 (`GPU-99a8056a-a202-2247-a469-58244896e077`)
+  on three trajectories and nine clips. The pinned V-JEPA checkpoint produced
+  finite `[2,1024]` observed and `[1,1024]` future embeddings per trajectory.
+  Wall time was 45.29 s including checkpoint resolution and loading. PyTorch
+  peaked at 1.68 GiB allocated and 1.95 GiB reserved. GPU 0 was idle afterward.
+- The real-cache S4 gate passed on `train/000000`. Final XY pixel errors and
+  optimizer steps were MLP 0.312 (80), GRU 0.425 (29), auxiliary GRU 0.396 (29),
+  and transformer 0.261 (68). All predictions restored exactly. The auxiliary
+  MSE fell from 6.204 to 0.280.
+- Reports and logs on `floodcity` are under
+  `~/cv_final_project/outputs/encoder-cu128-qualification.DmAzIx/`. The source
+  manifest SHA-256 is `88b521bfbe13905464bfcfbce2125c5ec1b193cf5756899875492b0b69fc81d0`
+  and cache manifest SHA-256 is `fa93eaeec5e8c941510c88e2773d0542e4dc21114aaefcd0fa131989b23c892d`.
 
 ## Remaining limitations
 
