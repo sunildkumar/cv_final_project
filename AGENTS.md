@@ -80,9 +80,17 @@ page at the time of review.
 
 ## Reproducibility and agent records
 
+- For each completed experiment, check in a standalone Markdown report under
+  `docs/experiments/` and link it from the PR description. If a PR covers several
+  distinct experiments, link each report. Include the question, method and
+  controls, exact reproduction commands and inputs, run settings and stopping
+  rules, measured results with units, and limitations or failures. Link raw
+  artifacts and W&B runs where available. The experiment report is the source
+  of record for the method and results.
 - When experiments or qualification runs support a PR, include the observed
-  results directly in the PR description. Use a table when comparing models,
-  configurations, or baselines. For each result state the dataset and split,
+  headline results directly in the PR description alongside the report link. Use
+  a table when comparing models, configurations, or baselines. For each result
+  state the dataset and split,
   sample count, metric and units, and scope of the evidence. Give the exact run
   or source revision, relevant settings and seeds, and links to the W&B runs,
   reports, or logs. If an artifact is local or on a server, identify its location.
@@ -108,6 +116,8 @@ page at the time of review.
 - Follow the template in `docs/agent-logs/README.md` and link the new file in the
   PR description. Update that PR's file as its work and verification progress;
   start a new file for the next PR instead of appending to an earlier PR's log.
+  Use the Agent Log for division of work, failures, corrections, and verification
+  history. Link the experiment report for the detailed method and results.
 - Record concrete failures, corrections, and verification outcomes. Separate
   actual evidence from proposed checks; never invent successful runs, metrics,
   human reviews, or contributions. For human-only work, explicitly record that
