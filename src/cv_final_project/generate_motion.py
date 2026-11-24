@@ -71,18 +71,33 @@ def export_dataset(config: MotionConfig, output: Path) -> dict:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, help="JSON generation config; defaults to MotionConfig")
+    parser.add_argument("--config", type=Path, help="JSON overrides for the selected export profile")
     parser.add_argument("--output", type=Path, required=True, help="new directory, e.g. outputs/motion-v1")
+    parser.add_argument(
+        "--format", choices=("npz", "paired-video"), default="npz",
+        help="NPZ arrays (default) or paired 9 fps observed and future videos",
+    )
     parser.add_argument("--baselines", action="store_true", help="also fit/evaluate centroid sanity baselines")
     args = parser.parse_args(argv)
     try:
-        config = MotionConfig.from_json(args.config) if args.config else MotionConfig()
-        if args.baselines and not any(s.name == "train" for s in config.splits):
-            raise ValueError("baselines require a train split")
-        export_dataset(config, args.output)
-        if args.baselines:
-            report = run_baselines(config)
-            (args.output / "baseline_metrics.json").write_text(json.dumps(report, indent=2) + "\n")
+        if args.format == "paired-video":
+            from .synthetic_video import export_paired_videos, paired_motion_config
+
+            if args.baselines:
+                raise ValueError("--baselines is supported only for NPZ export")
+            if args.config is None:
+                raise ValueError("paired-video requires an explicit --config")
+            overrides = json.loads(args.config.read_text())
+            config = paired_motion_config(overrides)
+            export_paired_videos(config, args.output)
+        else:
+            config = MotionConfig.from_json(args.config) if args.config else MotionConfig()
+            if args.baselines and not any(s.name == "train" for s in config.splits):
+                raise ValueError("baselines require a train split")
+            export_dataset(config, args.output)
+            if args.baselines:
+                report = run_baselines(config)
+                (args.output / "baseline_metrics.json").write_text(json.dumps(report, indent=2) + "\n")
     except (ValueError, TypeError, OSError) as exc:
         parser.exit(2, f"error: {exc}\n")
     print(f"Wrote {sum(s.size for s in config.splits)} examples to {args.output}")

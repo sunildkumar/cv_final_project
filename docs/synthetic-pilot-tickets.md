@@ -3,9 +3,12 @@
 **Status:** Planned. First verify that the four existing model architectures can
 fit a controlled +3 s position target from frozen clip embeddings. Use constant
 acceleration for both the fitting gate and the held-out pilot, with the existing
-circle/square and initial-speed distributions and acceleration magnitudes of
-0.05–0.15 px/s². Constant velocity is an optional correctness fixture. Reserve
-bouncing, velocity probes, architecture sweeps, and robotics for separate work.
+circle/square distributions, in-range initial speeds of 1.0–2.0 px/s and
+acceleration magnitudes of 0.05–0.15 px/s². Use 5,000 training, 2,500 validation,
+and 2,500 test trajectories, for 10,000 examples and 20,000 files across the
+observed and future video folders. Constant velocity is an optional correctness
+fixture. Reserve slow/fast holdout configurations, bouncing, velocity probes,
+architecture sweeps, and robotics for separate work.
 See [generator](synthetic-motion.md), [encoder](video-pipeline.md), and
 [model contracts](https://github.com/sunildkumar/cv_final_project/blob/7110129f1e73938063433baffb5ded6fb9f3335b/docs/modeling-tickets.md).
 
@@ -40,11 +43,12 @@ separate folders under the same split and associate both with the same trajector
 ID. Observed local frame indices are `[0, 72]`. Future local indices are `[0, 63]`
 with absolute offset 73, so the +3 s label at absolute frame 99 is future local
 frame 26. The observed and future files form one example.
-Visibility must hold through frame 136. At the default maximum initial speed of
-3.5 px/s, acceleration of 0.15 px/s², and radius of 4 px, the existing
-conservative travel bound is about 70.01 px. The 80×80 canvas has 71 px available.
-Recheck this bound before changing motion settings. Speed splits describe the
-initial speed because instantaneous speeds can overlap under acceleration.
+Visibility must hold through frame 136. At the pilot's maximum initial speed of
+2.0 px/s, acceleration of 0.15 px/s², and radius of 4 px, the conservative
+travel bound is about 47.35 px. The 80×80 canvas has 71 px available. Recheck
+this bound before changing motion settings. Future slow/fast configurations
+should classify by initial speed because instantaneous speeds can overlap under
+acceleration.
 
 Use immutable source and cache manifests. Source records carry schema version,
 stable sample and parent trajectory IDs, split, and separate observed and future
@@ -67,6 +71,15 @@ under bounds that include the last frame, then write the paired files to separat
 observed and future folders within each split. Publish the source manifest only
 after both files for every pair are written. Use explicit,
 fixed video encoding and no temporal interpolation. Keep output out of Git.
+
+The full export is an explicit opt-in using the pilot configuration. For a smoke
+test, supply a separate config with tiny split counts.
+
+```sh
+uv run --locked python -m cv_final_project.generate_motion \
+  --format paired-video --config configs/motion-acceleration-pilot.json \
+  --output outputs/motion-acceleration-pilot
+```
 
 Assign each independent trajectory to one split before rendering or windowing.
 All views, windows and derived artifacts from that trajectory inherit its split.
@@ -173,7 +186,8 @@ budgets, and checkpoint selection rules on separate model instances. Before
 launch, pin data, feature and source hashes, model and optimizer settings,
 seed, step budget, validation cadence, auxiliary loss and weight, and device.
 Use in-range validation mean Euclidean XY error in pixels to choose checkpoints.
-Evaluate each chosen checkpoint once on in-range, slow and fast test splits.
+Evaluate each chosen checkpoint once on the in-range test split. Slow and fast
+holdouts belong to separate follow-up configurations.
 For a small fixed set of held-out examples, join the observed and future files
 for qualitative playback. Mark the cutoff and show the true position and a
 single predicted +3 s dot at absolute frame 99 (future local frame 26). Show
