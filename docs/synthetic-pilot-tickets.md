@@ -192,6 +192,20 @@ returns the same prediction.
 
 ## S5 — End-to-end constant acceleration pilot
 
+Separate the data and training work from the experiment launch:
+
+- **S5a:** Generate the approved split inventory. Measure warm encoding on a
+  bounded training subset before building the full cache. Validate the completed
+  cache against the original manifest and all three splits.
+- **S5b:** Use Lightning for fitting and evaluation. Log XY loss and mean
+  Euclidean pixel error by split to W&B, plus the masked auxiliary loss and valid
+  target count for the auxiliary GRU. Record the sample count for each split.
+  Save the checkpoint selected by validation pixel error. Run test evaluation
+  separately from fitting on that fixed checkpoint.
+- **S5c:** Freeze the protocol, run the comparison, and write a Markdown
+  experiment report with reproduction commands, baseline and model results, and
+  links to W&B curves and evaluation artifacts.
+
 Run one fresh fit per model on the same frozen acceleration cache, split
 inventory and +3 s target so architecture comparisons use identical examples
 and embeddings. Compare M2 and M3 with matched recurrent and XY settings, optimizer

@@ -1,0 +1,44 @@
+[project]
+name = "cv-final-project-training"
+version = "0.1.0"
+requires-python = "==3.12.*"
+dependencies = ["cv-final-project"]
+
+[project.optional-dependencies]
+cpu = [
+    "lightning==2.6.6",
+    "torch==2.11.0",
+    "wandb==0.31.2",
+]
+cu128 = [
+    "lightning==2.6.6; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "torch==2.11.0+cu128; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "wandb==0.31.2; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cu128" }]]
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[tool.uv.sources]
+cv-final-project = { path = "..", editable = true }
+torch = [
+    { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu128", extra = "cu128", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
