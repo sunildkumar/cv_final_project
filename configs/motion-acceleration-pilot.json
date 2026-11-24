@@ -1,0 +1,12 @@
+{
+  "seed": 2026,
+  "width": 80,
+  "height": 80,
+  "acceleration_min": 0.05,
+  "acceleration_max": 0.15,
+  "splits": [
+    {"name": "train", "size": 5000, "speed_min": 1.0, "speed_max": 2.0},
+    {"name": "validation", "size": 2500, "speed_min": 1.0, "speed_max": 2.0},
+    {"name": "test", "size": 2500, "speed_min": 1.0, "speed_max": 2.0}
+  ]
+}
