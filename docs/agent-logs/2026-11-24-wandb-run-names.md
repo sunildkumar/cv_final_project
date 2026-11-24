@@ -1,6 +1,6 @@
 # 2026-11-24 — W&B run names
 
-PR: not created yet.
+PR: https://github.com/sunildkumar/cv_final_project/pull/10
 
 ## Work and tooling
 
