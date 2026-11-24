@@ -7,6 +7,12 @@ format are not yet documented in this repository.
 [Course project requirements](https://www.sainingxie.com/cv-fall2026/project/)
 and [agent instructions](AGENTS.md).
 
+For research planning and approved GPU coordination, invoke
+`$research-gpu-orchestration` in Codex from this repository. The
+[project-local skill](.agents/skills/research-gpu-orchestration/SKILL.md)
+comes from [research-gpu-orchestration at `d384eaf`](https://github.com/sunildkumar/research-gpu-orchestration/tree/d384eaf2c415901cd948ef702becab68e38ecafb).
+Use the project's current GPU access and allocation details when planning runs.
+
 ## Development
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:

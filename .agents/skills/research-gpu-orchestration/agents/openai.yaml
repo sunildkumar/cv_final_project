@@ -1,0 +1,4 @@
+interface:
+  display_name: "Research GPU Orchestration"
+  short_description: "Plan tickets and coordinate shared GPU research"
+  default_prompt: "Use $research-gpu-orchestration to plan this project and coordinate approved GPU work from durable evidence."

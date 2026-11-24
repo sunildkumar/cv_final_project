@@ -1,0 +1,32 @@
+{
+  "template_version": 1,
+  "template_only_not_a_launch_authorization": true,
+  "campaign": null,
+  "updated_at": null,
+  "owner_decisions": [],
+  "mode": "planning_only",
+  "scientific_contract_ref": null,
+  "scope": {"models": [], "methods": [], "tasks": [], "excluded": [], "expected_fits": null, "expected_selected_transfer_cells": null},
+  "agents": [],
+  "tickets_and_dependency_refs": [],
+  "fleet_config_ref": null,
+  "queue_owner_by_resource": {},
+  "worker_lease_store_ref": null,
+  "frozen_plan_refs": [],
+  "accepted_gate_refs": [],
+  "unresolved_gates": [],
+  "superseded_do_not_launch": [],
+  "progress": {"completed_fits": 0, "accepted_fits": 0, "completed_selected_transfer_cells": 0, "accepted_selected_transfer_cells": 0},
+  "failed_and_interrupted_attempt_refs": [],
+  "cost_ledger_ref": null,
+  "reporting": {"main_source": null, "main_pdf": null, "branch": null, "pr": null, "last_content_snapshot": null},
+  "tracking": {"backend": null, "entity": null, "project": null, "upload_authorization_ref": null, "allowed_content": [], "credential_reference_only": null},
+  "automation": {"id": null, "status": "not_configured", "notification_policy": "meaningful_changes_only"},
+  "blockers": [],
+  "next_actions": [],
+  "record_shapes": {
+    "agent": {"role": null, "thread_id": null, "host_id": null, "cursor": null, "branch": null, "ticket_ids": [], "launch_ownership": []},
+    "evidence_reference": {"path": null, "sha256": null, "scope": null},
+    "attempt": {"job_id": null, "source_commit": null, "plan_identity": null, "host": null, "gpu_uuid": null, "host_boot_id": null, "pid": null, "process_start": null, "status": "unverified", "output_path": null}
+  }
+}
