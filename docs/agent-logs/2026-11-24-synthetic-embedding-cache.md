@@ -1,6 +1,6 @@
 # 2026-11-24 — Synthetic embeddings; Folder cache
 
-PR: Pending creation.
+PR: [#13](https://github.com/sunildkumar/cv_final_project/pull/13).
 
 ## Work and tooling
 
