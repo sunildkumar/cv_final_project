@@ -54,3 +54,38 @@ cache manifests, finite float32 arrays, and future masks. See `admission.txt` an
 the generation and encoding logs for the attempt, and `qualification.json` for
 runtime, pinned provenance, and peak CUDA memory if it succeeds. The reported
 wall time includes checkpoint resolution and loading.
+
+## Full synthetic pilot cache
+
+Use the completed 10,000-trajectory source manifest, the same prepared runtime,
+and the successful GPU 0 qualification from this host boot. Set `GPU0_UUID`,
+`SOURCE_MANIFEST`, and `QUALIFICATION_JSON` to the approved device and evidence
+paths. Use fresh output directories outside the source dataset. The wrapper
+holds the same host-local GPU lock as `qualify.sh` and checks occupancy again.
+
+```sh
+benchmark_root=$(mktemp -d outputs/encoder-cu128-benchmark.XXXXXX)
+encoder-cu128/cache_pilot.sh benchmark "$GPU0_UUID" "$SOURCE_MANIFEST" \
+  "$benchmark_root" "$QUALIFICATION_JSON"
+```
+
+The benchmark leaves the source manifest untouched. It warms up on the first
+training trajectory, then measures 24 different training trajectories. The
+estimate extrapolates the measured file hashing, decoding, encoding, and NPZ
+writing time. It excludes model load, warm-up, manifest parsing, and final
+manifest publication. The benchmark cache is marked partial and is unsuitable
+for training. Review `cache-pilot.json` before launching the full encode.
+
+```sh
+full_root=$(mktemp -d outputs/encoder-cu128-full.XXXXXX)
+encoder-cu128/cache_pilot.sh full "$GPU0_UUID" "$SOURCE_MANIFEST" \
+  "$full_root" "$QUALIFICATION_JSON" "$benchmark_root/cache-pilot.json"
+```
+
+Full mode checks the benchmark's source digest, code, runtime, device, and
+qualification evidence. It passes the original source manifest to the cache
+writer so all cross-split checks apply and the complete cache can join to the
+label manifest. On success, `embeddings/manifest.json` describes all 10,000 rows.
+The wrapper leaves admission context and a launcher log. A failed or interrupted
+attempt needs a fresh output directory for any approved retry. After exit, check
+that the GPU worker has stopped and the lease has been released before handoff.

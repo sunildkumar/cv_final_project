@@ -8,6 +8,7 @@ from importlib.metadata import PackageNotFoundError, version
 import json
 from pathlib import Path
 import re
+import time
 
 import av
 import numpy as np
@@ -261,8 +262,16 @@ def _package_versions():
 def cache_video_folder(
     observed_folder, output, encoder, *, source_manifest=None, include_future=False,
     fps=None, observed_clip_ranges=None, cutoff_frame=None,
+    benchmark_train_count=None, benchmark_train_offset=0,
 ):
-    """Write one cache archive per video and publish its manifest only on success."""
+    """Write one archive per video. Benchmark selection is train-only and partial."""
+    benchmark_train_offset = _integer(benchmark_train_offset, "benchmark train offset")
+    if benchmark_train_count is not None:
+        benchmark_train_count = _integer(benchmark_train_count, "benchmark train count", 1)
+        if source_manifest is None:
+            raise ValueError("benchmark selection requires a source manifest")
+    elif benchmark_train_offset:
+        raise ValueError("benchmark train offset requires a count")
     folder = Path(observed_folder).resolve()
     if not folder.is_dir():
         raise ValueError(f"observed folder does not exist: {folder}")
@@ -276,6 +285,13 @@ def cache_video_folder(
             raise ValueError("explicit sampling flags cannot be combined with a source manifest")
         examples, source_sha = _manifest_examples(Path(source_manifest).resolve(), folder, include_future)
 
+    if benchmark_train_count is not None:
+        train = [sample for sample in examples if sample.split == "train"]
+        stop = benchmark_train_offset + benchmark_train_count
+        if stop > len(train):
+            raise ValueError("benchmark selection exceeds available train examples")
+        examples = train[benchmark_train_offset:stop]
+
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     width = None
@@ -283,6 +299,7 @@ def cache_video_folder(
     windows = {}
     latest_clips = {}
     video_roles = {}
+    processing_start = time.perf_counter()
     for index, sample in enumerate(examples):
         clips, observed_sha = _read_clips(sample.observed, sample.ranges, encoder.frames_per_clip)
         future_sha = None
@@ -330,6 +347,7 @@ def cache_video_folder(
             "future_clip_range": list(future_range) if future_range is not None else None,
             "embedding_shape": list(values.shape),
         })
+    processing_seconds = time.perf_counter() - processing_start
     report = {
         "schema_version": 1,
         "source_manifest_sha256": source_sha,
@@ -345,6 +363,13 @@ def cache_video_folder(
         "include_future": include_future,
         "records": records,
     }
+    if benchmark_train_count is not None:
+        report["partial_benchmark"] = {
+            "split": "train",
+            "offset": benchmark_train_offset,
+            "count": benchmark_train_count,
+            "record_processing_seconds": processing_seconds,
+        }
     temporary_manifest = output / ".manifest.json.tmp"
     temporary_manifest.write_text(json.dumps(report, indent=2) + "\n")
     temporary_manifest.rename(output / "manifest.json")
