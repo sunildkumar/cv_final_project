@@ -1,0 +1,5 @@
+{
+  "seed": 2026,
+  "acceleration_min": 0.05,
+  "acceleration_max": 0.15
+}
