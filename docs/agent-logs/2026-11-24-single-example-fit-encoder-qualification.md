@@ -23,6 +23,8 @@ CUDA 12.8 environment and the existing server and root locks are preserved.
 Sunil authorized bounded qualification on GPU 0 and requested that server code
 be fetched through GitHub. No human implementation or review of this change has
 been recorded.
+Sunil identified that the PR description omitted the per-model results table
+and requested a repository rule to put experimental evidence directly in PRs.
 
 ## Verification and evidence
 
@@ -50,6 +52,9 @@ been recorded.
   `~/cv_final_project/outputs/encoder-cu128-qualification.DmAzIx/`. The source
   manifest SHA-256 is `88b521bfbe13905464bfcfbce2125c5ec1b193cf5756899875492b0b69fc81d0`
   and cache manifest SHA-256 is `fa93eaeec5e8c941510c88e2773d0542e4dc21114aaefcd0fa131989b23c892d`.
+- Copied the measured errors and optimizer steps into the PR description and
+  added the reporting rule to `AGENTS.md`. The S4 run recorded only initial and
+  final losses locally. No W&B loss curves exist for it.
 
 ## Remaining limitations
 

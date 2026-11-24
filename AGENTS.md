@@ -80,6 +80,21 @@ page at the time of review.
 
 ## Reproducibility and agent records
 
+- When experiments or qualification runs support a PR, include the observed
+  results directly in the PR description. Use a table when comparing models,
+  configurations, or baselines. For each result state the dataset and split,
+  sample count, metric and units, and scope of the evidence. Give the exact run
+  or source revision, relevant settings and seeds, and links to the W&B runs,
+  reports, or logs. If an artifact is local or on a server, identify its location.
+  Include failed runs and unresolved limits that affect interpretation. State
+  which experiments were not run when that matters to the PR's claims.
+- Starting with S5, declare the data and cache versions, split membership,
+  baselines, primary metric, seeds, run budget, and checkpoint selection rule
+  before fitting. Log training and validation loss and pixel error over time to
+  W&B, including the auxiliary loss when applicable. Select checkpoints using
+  validation and reserve test for evaluating the fixed selections. Include test
+  scores against baselines and W&B curve links in the PR. Label single-seed
+  results and report variation when runs are replicated.
 - Record data provenance, preprocessing, train/validation/test splits, model and
   dependency versions, seeds, commands, hardware, metrics, and baselines as needed
   to reproduce experiments. Do not treat unit tests as proof of model quality.
