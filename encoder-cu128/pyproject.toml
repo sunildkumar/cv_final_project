@@ -1,0 +1,23 @@
+[project]
+name = "cv-final-project-encoder-cu128"
+version = "0.1.0"
+requires-python = "==3.12.*"
+dependencies = [
+    "cv-final-project",
+    "torch==2.11.0+cu128",
+    "torchvision==0.26.0+cu128",
+    "transformers==5.22.2",
+]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+cv-final-project = { path = "..", editable = true }
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
