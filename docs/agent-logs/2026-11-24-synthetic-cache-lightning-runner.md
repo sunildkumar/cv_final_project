@@ -53,6 +53,15 @@ tracking. No human code review or manual verification has been recorded.
 - Mock checks exercised launch ordering, failure preservation, lease refusal,
   plan hash rejection, and test payload isolation through the cache handoff.
 
+- Two CPU playback tests verified 137 frames at 9 fps, target-only prediction
+  markers, and rejection of reordered predictions.
+- The full cache and the separately pinned S5c continuation are running on
+  floodcity. The cache is under
+  `~/cv_final_project/outputs/s5a-vjepa-full.ZQix2s`. The S5c continuation at
+  `~/cv_final_project/outputs/s5c-campaign.dFix6p/campaign` uses revision
+  `acaff90e5d73f0f9fc0fb29034bf120b6d201275`. It was observed in the
+  `wait-cache` stage with no fit outputs.
+
 ## Remaining limitations
 
 Full-dataset model quality is pending. The floodcity W&B credential authenticated
