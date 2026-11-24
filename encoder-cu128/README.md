@@ -37,41 +37,20 @@ uv sync --locked --project encoder-cu128 --managed-python --python 3.12.9
 
 ## Bounded GPU qualification
 
-Generate one trajectory per split on CPU. The fixture uses the pilot timing and
-produces six videos. This command writes a new local output directory.
+On floodcity, use the shared host-local lock path for the assigned physical GPU
+UUID. All cooperating project launchers must honor that lock. The wrapper
+checks that the UUID maps to physical GPU 0, checks occupancy while holding the
+lock, and refuses an occupied device or a nonempty output directory.
 
 ```sh
 mkdir -p outputs
 qualification_root=$(mktemp -d outputs/encoder-cu128-qualification.XXXXXX)
-uv run --project encoder-cu128 --locked --no-sync python \
-  -m cv_final_project.generate_motion --format paired-video \
-  --config encoder-cu128/qualification-motion.json \
-  --output "$qualification_root/videos"
+encoder-cu128/qualify.sh "$APPROVED_GPU_UUID" "$qualification_root"
 ```
 
-Coordinate with the host owner and other users for an approved physical GPU UUID
-and a shared reservation. Hold the reservation while checking occupancy and running
-both commands below. If the host uses a cooperative `flock`, every participating
-launcher needs to use the same lock path per UUID. Bind only the approved device.
-
-```sh
-nvidia-smi --query-gpu=index,uuid,driver_version,memory.used --format=csv
-nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv
-export CUDA_VISIBLE_DEVICES="$APPROVED_GPU_UUID"
-uv run --project encoder-cu128 --locked --no-sync python -c \
-  'import torch, torchvision; assert torch.version.cuda == "12.8"; assert torch.cuda.device_count() == 1; print(torch.__version__, torchvision.__version__, torch.version.cuda, torch.cuda.get_device_name(0), torch.ones(1, device="cuda:0").item())'
-uv run --project encoder-cu128 --locked --no-sync python \
-  -m cv_final_project.video.folder_cache \
-  --observed-folder "$qualification_root/videos" \
-  --source-manifest "$qualification_root/videos/manifest.json" \
-  --include-future --clip-batch-size 1 --device cuda:0 \
-  --model-revision b3c1679b7c34d3255ef3547f27c7b226aefab26f \
-  --output "$qualification_root/embeddings"
-```
-
-The observed-folder argument covers the three split folders. The manifest's
-observed paths govern decoding, and future files supply auxiliary targets only.
-Check the cache manifest and all three archives for finite float32 arrays of
-shapes `[2,1024]` observed and `[1,1024]` future, with a valid future mask per
-example. Record the source commit, cache manifest, runtime versions, GPU UUID,
-elapsed time and measured peak VRAM before deciding on a full encode.
+This generates one trajectory per split (six videos), encodes its two observed
+clips and one optional future target per trajectory, and verifies the source and
+cache manifests, finite float32 arrays, and future masks. See `admission.txt` and
+the generation and encoding logs for the attempt, and `qualification.json` for
+runtime, pinned provenance, and peak CUDA memory if it succeeds. The reported
+wall time includes checkpoint resolution and loading.

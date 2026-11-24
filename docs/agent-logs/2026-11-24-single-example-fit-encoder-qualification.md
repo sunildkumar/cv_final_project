@@ -1,6 +1,6 @@
 # 2026-11-24 — Single-example fit; Encoder qualification
 
-PR: Pending creation.
+PR: [#16](https://github.com/sunildkumar/cv_final_project/pull/16).
 
 ## Work and tooling
 
@@ -33,6 +33,8 @@ been recorded.
   tests with 9 optional skips. `uv lock --project encoder-cu128 --check` passed.
 - The lead confirmed SSH access, GPU identities, x86-64, glibc 2.35 and managed
   Python 3.12.9 on `floodcity`. Its checkout fast-forwarded through GitHub.
+- The qualification wrapper passed Bash and embedded Python syntax checks. Its
+  host-local GPU lock is held through occupancy checks and encoding.
 - Evidence from real pretrained encoding and the subsequent one-example gate is
   pending at PR preparation time.
 
