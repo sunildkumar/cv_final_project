@@ -1,6 +1,6 @@
 # 2026-11-24 — Research skill; GPU orchestration
 
-PR: Pending creation.
+PR: [#7](https://github.com/sunildkumar/cv_final_project/pull/7).
 
 ## Work and tooling
 
