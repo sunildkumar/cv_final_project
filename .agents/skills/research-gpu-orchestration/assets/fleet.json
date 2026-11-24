@@ -1,0 +1,13 @@
+{
+  "template_version": 1,
+  "template_only_not_a_resource_grant": true,
+  "project_artifact_root": null,
+  "shared_filesystem_scope": null,
+  "hosts": [],
+  "excluded_devices": [],
+  "current_owner_authorization_ref": null,
+  "record_shapes": {
+    "host": {"ssh_alias": null, "expected_hostname": null, "executor": null, "jump_host": null, "allowed_devices": []},
+    "device": {"physical_index": null, "uuid": null, "hardware_class": null, "authorization_ref": null, "qualification_refs": [], "lease_store_ref": null, "worker_lock_ref": null, "queue_owner": null}
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "template_version": 1,
+  "template_only_not_executable": true,
+  "job_id": null,
+  "owner_execution_authorization_ref": null,
+  "source": {"commit": null, "dependency_commits": [], "file_manifest_ref": null},
+  "runtime": {"environment_path": null, "lock_ref": null, "qualified_versions_ref": null, "critical_implementation_hashes_ref": null},
+  "model": {"name": null, "revision": null, "tokenizer_ref": null, "targets_ref": null, "factors_ref": null},
+  "data": {"fitting_ref": null, "selection_ref": null, "assessment_ref": null, "overlap_policy_ref": null},
+  "protocol": {"loss": null, "primary_metric_ref": null, "aggregation_unit": null, "seed": null, "learning_rate": null, "microbatch": null, "accumulation": null, "effective_batch": null, "evaluation_batch": null, "token_normalization": null, "numerical_profile_ref": null, "selection_stopping_ref": null},
+  "controls": {"base_ref": null, "initialization_ref": null, "unmeasured_controls": [], "exact_reuse_policy_ref": null},
+  "device": {"host": null, "physical_index": null, "uuid": null, "qualification_adoption_ref": null},
+  "acceptance_review_refs": [],
+  "launch": {"argv": [], "command_review_ref": null, "output_directory": null, "lease_and_atomic_worker_lock_ref": null, "predecessor_ref": null},
+  "digest_convention": "After instantiation, define canonical serialization/excluded fields separately from raw file SHA256. This template is not a compatible schema for any existing launcher."
+}
