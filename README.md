@@ -84,3 +84,17 @@ uv run --locked python -m cv_final_project.generate_motion \
 See [the dataset guide](docs/synthetic-motion.md) for the input/label contract,
 acceleration config, Python API, split caveats, and measured baseline results.
 The command refuses existing output directories; choose a new path for reruns.
+
+## LIBERO video loading and V-JEPA features
+
+The video pipeline reads published or recorded LeRobot v3 episodes, samples
+causal RGB clip histories and separate masked future targets, and can cache
+frozen V-JEPA embeddings. It includes a Linux server handoff for BDDL environment
+smoke tests and pretrained-policy trajectory recording; it adds no prediction
+architectures or training loops.
+
+See the [video pipeline runbook](docs/video-pipeline.md) for commands, exact
+tensor/timestamp conventions, locally completed checks, and pending GPU checks.
+The [server environment](server/README.md) isolates Linux simulator/policy
+dependencies from the normal CPU project. `make test-encoder` runs optional
+CPU encoder checks using random weights, without downloading pretrained models.

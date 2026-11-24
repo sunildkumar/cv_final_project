@@ -1,0 +1,9 @@
+{
+  "frames_per_clip": 64,
+  "frame_stride": 1,
+  "context_clips": 2,
+  "context_stride": 16,
+  "window_stride": 16,
+  "future_offsets_seconds": [0.1, 1.0, 2.0],
+  "resize": null
+}

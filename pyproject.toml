@@ -5,12 +5,40 @@ description = "Sunil Kumar and Aditya Jain's NYU Computer Vision final project"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "av>=15,<16",
+    "huggingface-hub>=1.31,<2",
     "numpy>=2.2,<3",
     "pillow>=11,<13",
+    "pyarrow>=21,<24",
+]
+
+[project.optional-dependencies]
+encoder = [
+    "torch>=2.7,<2.16",
+    "torchvision>=0.22,<0.30",
+    "transformers>=5.22,<5.23",
+]
+encoder-cpu = [
+    "torch>=2.7,<2.16",
+    "torchvision>=0.22,<0.30",
+    "transformers>=5.22,<5.23",
 ]
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]
+
+[tool.uv]
+conflicts = [[{ extra = "encoder" }, { extra = "encoder-cpu" }]]
+
+# CPU and CUDA environments must select their wheel sources explicitly.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", extra = "encoder-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", extra = "encoder-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [build-system]
 requires = ["uv_build==0.11.17"]
