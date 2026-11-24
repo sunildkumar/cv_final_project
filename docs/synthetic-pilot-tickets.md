@@ -147,6 +147,19 @@ auxiliary targets/masks separately, with metadata separate from model input.
 Shuffle train reproducibly and keep evaluation order fixed. Fit any learned
 preprocessing on train only.
 
+For the three pilot splits, build standard PyTorch loaders together:
+
+```python
+from cv_final_project.synthetic_embedding_data import make_synthetic_embedding_loaders
+
+train_loader, val_loader, test_loader = make_synthetic_embedding_loaders(
+    source_manifest, cache_manifest, batch_size=32, seed=2026,
+)
+```
+
+Pass `require_future=True` for the auxiliary GRU. The loaders keep the final
+partial batch in each split.
+
 Accept when CPU tests check normalization on a non-square canvas, batch and
 singleton shapes, rejection of mixed manifests or splits and wrong label offsets,
 and optional target handling. Validate the source/cache join and zero cross-split
