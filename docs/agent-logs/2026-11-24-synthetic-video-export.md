@@ -1,6 +1,6 @@
 # 2026-11-24 — Synthetic video; Export
 
-PR: Pending creation.
+PR: [#12](https://github.com/sunildkumar/cv_final_project/pull/12).
 
 ## Work and tooling
 
