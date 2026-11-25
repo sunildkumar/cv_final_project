@@ -30,6 +30,11 @@ review of the run results.
   started all four original-size fits after per-device CUDA qualification.
   Its execution revision is `8301f212294cdad02deca328c6737eae953d9d9b`.
 
+- All 12 fits passed the validation audit. All four selected checkpoints
+  completed online W&B test evaluation. Parameter counts, validation scores,
+  test scores, and reproduction commands are in the
+  [standalone report](../experiments/s5-size-ablation.md).
+
 ## Remaining limitations
 
 The full comparison uses one seed and the original synthetic split.
