@@ -24,6 +24,12 @@ Offline checks covered the original, joint, and scaled plan modes and rejected
 invalid capacities. The plan preserves the S5 source, cache, splits, and
 60-epoch training budget.
 
+All four 60-epoch fits and the four held-out evaluations passed the
+artifact audit. The base CPU suite passed 116 tests with ten skips.
+The encoder CPU suite passed 220 tests with one skip. The
+[standalone report](../experiments/s5-balanced-2x-capacity.md) links the
+eight online W&B runs and records the exact reproduction plan.
+
 ## Remaining limitations
 
 The comparison uses one training seed and the same synthetic split as S5.
