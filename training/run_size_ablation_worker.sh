@@ -100,8 +100,36 @@ variants = plan["variants"]
 require(isinstance(variants, dict) and set(variants) == set(models)
         and all(isinstance(matrix, dict) for matrix in variants.values()),
         "expected variants for all four architectures")
-variant_names = ("joint",) if "joint" in variants[model] else ("original", "wide", "deep")
+single_variant = next((name for name in ("joint", "scaled2x") if name in variants[model]), None)
+variant_names = (single_variant,) if single_variant else ("original", "wide", "deep")
+references = plan.get("scale_references")
+if single_variant == "scaled2x":
+    require(isinstance(references, dict) and set(references) == set(models),
+            "expected scale references for all four architectures")
+    require((plan.get("scale_ratio_min"), plan.get("scale_ratio_max")) == (1.9, 2.1),
+            "scaled2x ratio bounds must be [1.9, 2.1]")
+else:
+    require(references is None, "scale references are only valid for scaled2x")
+
+
+def positive_dimensions(setting, keys):
+    return (isinstance(setting, dict) and set(setting) == keys
+            and all(type(value) is int and value > 0 for value in setting.values()))
+
+
 for name, matrix in variants.items():
+    require(set(matrix) == set(variant_names)
+            and all(positive_dimensions(entry, {"width", "depth"}) for entry in matrix.values()),
+            f"unapproved width/depth matrix for {name}")
+    if single_variant == "scaled2x":
+        reference = references[name]
+        setting = matrix[single_variant]
+        require(positive_dimensions(reference, {"width", "depth", "parameter_count"})
+                and all(setting[key] > reference[key] for key in ("width", "depth")),
+                f"scaled width and depth must both exceed the reference for {name}")
+        require(name != "causal_transformer" or setting["width"] % 4 == reference["width"] % 4 == 0,
+                "transformer widths must be divisible by four attention heads")
+        continue
     depth = 2 if name == "causal_transformer" else 1
     geometry = {
         "original": {"width": 128, "depth": depth},
@@ -110,8 +138,7 @@ for name, matrix in variants.items():
         "joint": {"width": 256, "depth": 2 * depth},
     }
     approved = {variant: geometry[variant] for variant in variant_names}
-    require(matrix == approved and all(type(value) is int for entry in matrix.values() for value in entry.values()),
-            f"unapproved width/depth matrix for {name}")
+    require(matrix == approved, f"unapproved width/depth matrix for {name}")
 budget = plan["fit_timeout_seconds"]
 require(type(budget) is int and budget > 0, "fit timeout must be positive integer seconds")
 
@@ -173,7 +200,10 @@ for value in (source, source_sha, cache, cache_sha, evidence, evidence_sha, outp
     print(line)
 for variant in variant_names:
     setting = variants[model][variant]
-    print(variant, setting["width"], setting["depth"])
+    reference = (references[model] if variant == "scaled2x"
+                 else dict.fromkeys(("width", "depth", "parameter_count"), 0))
+    print(variant, setting["width"], setting["depth"], reference["width"], reference["depth"],
+          reference["parameter_count"])
 PY
 ) || fail 'reviewed plan preflight failed'
 mapfile -t fields <<<"$settings"
@@ -283,7 +313,8 @@ verify_inputs() {
 # Synthetic CUDA capacity qualifier uses the resolved fit geometry and performs
 # one optimizer step. No samples from any split and no W&B for these probes.
 qualification() {
-    timeout --kill-after=30s 120s "${runtime[@]}" - "$architecture" "$1" "$2" <<'PY'
+    timeout --kill-after=30s 120s "${runtime[@]}" - "$architecture" "$@" <<'PY'
+from dataclasses import replace
 import json
 import sys
 
@@ -292,15 +323,33 @@ from torch.nn import functional as F
 from cv_final_project.synthetic_single_fit import _new_model
 from cv_final_project.synthetic_train import TrainingConfig, _configured_model_settings
 
-model_name, width, depth = sys.argv[1:]
+model_name, width, depth, reference_width, reference_depth, reference_count = sys.argv[1:]
 cfg = TrainingConfig(model_name, 2026, 60, 0.001, 128, 0.1, 2, width=int(width), depth=int(depth))
 use_future = model_name == "future_embedding_gru"
 settings = _configured_model_settings(cfg, 1024, int(use_future))
-torch.manual_seed(cfg.seed)
 torch.use_deterministic_algorithms(True)
+scaling = {}
+if int(reference_count):
+    reference_cfg = replace(cfg, width=int(reference_width), depth=int(reference_depth))
+    reference_settings = _configured_model_settings(reference_cfg, 1024, int(use_future))
+    reference = _new_model(model_name, reference_settings)
+    reference_parameters = sum(p.numel() for p in reference.parameters() if p.requires_grad)
+    if reference_parameters != int(reference_count):
+        raise SystemExit("scale reference parameter count differs from the reviewed plan")
+    scaling["scale_reference"] = {"width": reference_cfg.width, "depth": reference_cfg.depth,
+                                  "parameter_count": reference_parameters}
+    del reference
+torch.manual_seed(cfg.seed)
+model = _new_model(model_name, settings)
+parameter_count = sum(p.numel() for p in model.parameters() if p.requires_grad)
+if scaling:
+    ratio = parameter_count / reference_parameters
+    if not 1.9 <= ratio <= 2.1:
+        raise SystemExit(f"scaled trainable parameter ratio {ratio:.6f} is outside [1.9, 2.1]")
+    scaling["scale_parameter_ratio"] = ratio
 torch.cuda.reset_peak_memory_stats()
 device = torch.device("cuda:0")
-model = _new_model(model_name, settings).to(device)
+model.to(device)
 optimizer = torch.optim.Adam(model.parameters(), lr=cfg.learning_rate)
 observed = torch.randn(128, 2, 1024, device=device)
 target = torch.rand(128, 2, device=device)
@@ -323,9 +372,10 @@ torch.cuda.synchronize()
 print(json.dumps({
     "status": "passed", "scope": "one CUDA optimizer step with synthetic tensors",
     "observed_shape": list(observed.shape), "model_settings": settings,
-    "parameter_count": sum(p.numel() for p in model.parameters() if p.requires_grad),
+    "parameter_count": parameter_count,
     "peak_cuda_allocated_bytes": torch.cuda.max_memory_allocated(),
     "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved(),
+    **scaling,
 }, allow_nan=False))
 PY
 }
@@ -362,6 +412,8 @@ if report["environment"].get("git_revision") != head or report["environment"].ge
 qualification = json.loads((destination / "qualification.json").read_bytes())
 if report["model_settings"] != qualification["model_settings"]:
     raise SystemExit("fit geometry differs from its CUDA qualification")
+if "scale_reference" in qualification and report.get("parameter_count") != qualification["parameter_count"]:
+    raise SystemExit("fit parameter count differs from its CUDA qualification")
 relative = Path(report["selected_checkpoint"])
 checkpoint = (fit_root / relative).resolve(strict=True)
 if relative.is_absolute() or not checkpoint.is_relative_to(fit_root):
@@ -393,7 +445,7 @@ PY
 failures=0
 for variant_spec in "${fields[@]:13}"; do
     (( interrupted == 0 )) || exit "$interrupted"
-    read -r variant width depth <<<"$variant_spec"
+    read -r variant width depth reference_width reference_depth reference_count <<<"$variant_spec"
     destination="$output/$variant"
     mkdir -- "$destination"
     stage="$variant-qualification"
@@ -401,7 +453,8 @@ for variant_spec in "${fields[@]:13}"; do
     verify_inputs || fail 'immutable fit inputs changed before qualification'
     probe_idle
     rc=0
-    qualification "$width" "$depth" > "$destination/qualification.json" 2> "$destination/qualification.log" || rc=$?
+    qualification "$width" "$depth" "$reference_width" "$reference_depth" "$reference_count" \
+        > "$destination/qualification.json" 2> "$destination/qualification.log" || rc=$?
     printf '%s\n' "$rc" > "$destination/qualification.exit"
     (( interrupted == 0 )) || exit "$interrupted"
     if (( rc != 0 )); then

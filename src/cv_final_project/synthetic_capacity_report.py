@@ -19,10 +19,28 @@ _BUDGET = {
 }
 _COUNTS = {"train": 5000, "validation": 2500, "test": 2500}
 _VARIANTS = ("original", "wide", "deep")
+_SCOPED_VARIANTS = {None: _VARIANTS, "joint-only": ("joint",), "scaled2x-only": ("scaled2x",)}
 _SELECTION = {"monitor": _MONITOR, "mode": "min"}
+_SCALED2X_SETTINGS = {
+    "current_clip_mlp": (208, 3, 302610),
+    "causal_gru": (344, 3, 2838690),
+    "future_embedding_gru": (344, 3, 3014946),
+    "causal_transformer": (168, 5, 1321826),
+}
+_SCALED2X_REFERENCE_SIZES = {
+    "current_clip_mlp": (128, 2, 150018),
+    "causal_gru": (256, 2, 1379842),
+    "future_embedding_gru": (256, 2, 1544834),
+    "causal_transformer": (128, 4, 669826),
+}
+_CAPACITY_KEYS = ("width", "depth", "parameter_count")
+_SCALE_RATIO_MIN, _SCALE_RATIO_MAX = 1.9, 2.1
 
 
-def _approved_variants(joint_only=False):
+def _approved_variants(joint_only=False, *, scaled2x=False):
+    if scaled2x:
+        return {name: {"scaled2x": {"width": width, "depth": depth}}
+                for name, (width, depth, _) in _SCALED2X_SETTINGS.items()}
     variants = {}
     for name in _MODELS:
         depth = 2 if name == "causal_transformer" else 1
@@ -118,6 +136,8 @@ def _fit(root, model, variant, plan, ids):
              and fit["validation_every_epochs"] == 1, f"{model}/{variant} optimizer budget differs")
     count = fit["parameter_count"]
     _require(type(count) is int and count > 0, f"{model}/{variant} invalid parameter count")
+    if variant == "scaled2x":
+        _require(count == _SCALED2X_SETTINGS[model][2], f"{model}/{variant} parameter count differs")
     csv_path = _resolve(directory, fit["metrics_csv"])
     score = _fit_curve(csv_path, _BUDGET["epochs"], _COUNTS, model == _JOINT)
     _close(fit["validation_mean_xy_error_px"], score, f"{model}/{variant} validation minimum")
@@ -135,8 +155,13 @@ def _fit(root, model, variant, plan, ids):
 
 
 def _markdown(selection, fits, tests=None):
-    joint_only = selection.get("selection_scope") == "joint-only"
-    if joint_only:
+    scope = selection.get("selection_scope")
+    if scope == "scaled2x-only":
+        title = "S5 approximately doubled parameter follow-up"
+        method = ("Each architecture used a prespecified wider and deeper configuration targeting twice "
+                  "the trainable parameters of its best earlier validation configuration. "
+                  "Each fit's checkpoint minimizes validation mean Euclidean XY error.")
+    elif scope == "joint-only":
         title = "S5 joint width/depth follow-up"
         method = ("Each architecture used a prespecified joint increase in width and depth. "
                   "Each fit's checkpoint minimizes validation mean Euclidean XY error.")
@@ -177,6 +202,23 @@ def _markdown(selection, fits, tests=None):
             joint = row["validation_mean_xy_error_px"]
             lines.append(f"| {_MODELS[model]} | {original:.4f} | {wide:.4f} | {deep:.4f} | "
                          f"{joint:.4f} | {joint - min(original, wide, deep):+.4f} |")
+    references = selection.get("scaled2x_references")
+    if references:
+        lines += [
+            "", "## Comparison with the prior validation best", "",
+            f"Prior ablation selection SHA-256 `{references['prior_selection_sha256']}`",
+            f"Joint selection SHA-256 `{references['joint_selection_sha256']}`", "",
+            "| Architecture | Prior variant | Prior parameters | Parameter ratio | Prior validation (px) | Scaled minus prior (px) |",
+            "| --- | --- | ---: | ---: | ---: | ---: |",
+        ]
+        for row in selection["winners"]:
+            model = row["model"]
+            baseline = references["best"][model]
+            prior_score = baseline["validation_mean_xy_error_px"]
+            ratio = row["parameter_count"] / baseline["parameter_count"]
+            delta = row["validation_mean_xy_error_px"] - prior_score
+            lines.append(f"| {_MODELS[model]} | {baseline['variant']} | {baseline['parameter_count']:,} | "
+                         f"{ratio:.3f}× | {prior_score:.4f} | {delta:+.4f} |")
     if tests:
         lines += [
             "", "## Held-out results", "",
@@ -191,17 +233,17 @@ def _markdown(selection, fits, tests=None):
     return "\n".join(lines) + "\n"
 
 
-def _prior_validation(path, sha, plan):
+def _prior_candidates(path, sha, plan, scope):
     prior = _pinned(path, sha)
-    _require(prior["status"] == "passed" and "selection_scope" not in prior,
-             "expected the prior passing 12-fit selection")
+    _require(prior["status"] == "passed" and prior.get("selection_scope") == scope,
+             "prior selection scope or status differs")
     for key in ("source_manifest_sha256", "cache_manifest_sha256"):
         _require(prior[key] == plan[key], f"prior selection {key} differs")
-    expected = [(model, variant) for model in _MODELS for variant in _VARIANTS]
+    expected = [(model, variant) for model in _MODELS for variant in _SCOPED_VARIANTS[scope]]
     rows = prior["candidates"]
     _require([(row["model"], row["variant"]) for row in rows] == expected,
              "prior candidate matrix differs")
-    sizes = _approved_variants()
+    sizes = _approved_variants(joint_only=scope == "joint-only")
     scores = {model: {} for model in _MODELS}
     for row in rows:
         model, variant = row["model"], row["variant"]
@@ -213,19 +255,59 @@ def _prior_validation(path, sha, plan):
     winners = [min((row for row in rows if row["model"] == model),
                    key=lambda row: scores[model][row["variant"]]) for model in _MODELS]
     _require(prior["winners"] == winners, "prior validation winners differ")
+    return rows, scores
+
+
+def _prior_validation(path, sha, plan):
+    _, scores = _prior_candidates(path, sha, plan, None)
     return {"selection_sha256": sha, "scores": scores}
 
 
+def _scaled2x_references(prior_selection, prior_sha, joint_selection, joint_sha, plan, winners):
+    prior, _ = _prior_candidates(prior_selection, prior_sha, plan, None)
+    joint, _ = _prior_candidates(joint_selection, joint_sha, plan, "joint-only")
+    best = {}
+    for row in winners:
+        model = row["model"]
+        baseline = min((item for item in prior + joint if item["model"] == model),
+                       key=lambda item: _number(item["validation_mean_xy_error_px"]))
+        _require(tuple(baseline[key] for key in _CAPACITY_KEYS) == _SCALED2X_REFERENCE_SIZES[model],
+                 f"{model} archived validation best has unexpected width, depth or parameter count")
+        ratio = row["parameter_count"] / baseline["parameter_count"]
+        _require(_SCALE_RATIO_MIN <= ratio <= _SCALE_RATIO_MAX,
+                 f"{model} scaled fit parameter ratio differs from the approved range")
+        _require(row["width"] > baseline["width"] and row["depth"] > baseline["depth"],
+                 f"{model} scaled fit must increase width and depth from the best prior fit")
+        best[model] = {key: baseline[key] for key in ("variant", *_CAPACITY_KEYS, "validation_mean_xy_error_px")}
+    return {"prior_selection_sha256": prior_sha, "joint_selection_sha256": joint_sha, "best": best}
+
+
 def select(plan_path, plan_sha, output, *, fit_root=None, source_path=None, cache_path=None,
-           joint_only=False, prior_selection=None, prior_selection_sha=None):
+           joint_only=False, scaled2x=False, prior_selection=None, prior_selection_sha=None,
+           joint_selection=None, joint_selection_sha=None):
     """Verify all required fits and bind the four permitted held-out checkpoints."""
     plan = _pinned(plan_path, plan_sha)
     _require(all(type(plan.get(key)) is type(value) and plan[key] == value
                  for key, value in _BUDGET.items()), "fit plan budget differs")
-    _require(plan["variants"] == _approved_variants(joint_only), "fit plan width/depth matrix differs")
+    _require(not (joint_only and scaled2x), "select one follow-up scope")
+    scope = "scaled2x-only" if scaled2x else "joint-only" if joint_only else None
+    _require(plan["variants"] == _approved_variants(joint_only, scaled2x=scaled2x),
+             "fit plan width/depth matrix differs")
     _require((prior_selection is None) == (prior_selection_sha is None),
              "prior selection and SHA-256 must be supplied together")
-    _require(joint_only or prior_selection is None, "prior selection applies to the joint follow-up")
+    _require(scope or prior_selection is None, "prior selection applies to a follow-up")
+    _require((joint_selection is None) == (joint_selection_sha is None),
+             "joint selection and SHA-256 must be supplied together")
+    _require(scaled2x == (joint_selection is not None) and (not scaled2x or prior_selection is not None),
+             "scaled2x requires pinned prior and joint selections")
+    if scaled2x:
+        expected_references = {model: dict(zip(_CAPACITY_KEYS, values, strict=True))
+                               for model, values in _SCALED2X_REFERENCE_SIZES.items()}
+        _require(plan["scale_references"] == expected_references, "scaled plan reference capacities differ")
+        _require((plan["scale_ratio_min"], plan["scale_ratio_max"]) == (_SCALE_RATIO_MIN, _SCALE_RATIO_MAX),
+                 "scaled plan parameter ratio bounds differ")
+        for key, sha in (("prior_selection_sha256", prior_selection_sha), ("joint_selection_sha256", joint_selection_sha)):
+            _require(plan.get(key, sha) == sha, f"scaled plan {key} differs")
     _require(re.fullmatch(r"[0-9a-f]{40}", plan["expected_commit"]), "invalid expected commit")
     root = Path(fit_root or plan["output_root"]).resolve(strict=True)
     source = _pinned(Path(source_path or plan["source_manifest"]), plan["source_manifest_sha256"])
@@ -233,14 +315,14 @@ def select(plan_path, plan_sha, output, *, fit_root=None, source_path=None, cach
     ids = _source_inventory(source)
     _cache_identity(cache, source, plan["source_manifest_sha256"])
     candidates, winners, fits = [], [], {}
-    variants = ("joint",) if joint_only else _VARIANTS
+    variants = _SCOPED_VARIANTS[scope]
     for model in _MODELS:
         architecture = []
         for variant in variants:
             row, fit = _fit(root, model, variant, plan, ids)
             architecture.append(row)
             fits[(model, variant)] = fit
-        if not joint_only:
+        if scope is None:
             original, wide, deep = architecture
             _require(min(wide["parameter_count"], deep["parameter_count"]) > original["parameter_count"],
                      f"{model} wide and deep variants must increase parameter count")
@@ -251,9 +333,13 @@ def select(plan_path, plan_sha, output, *, fit_root=None, source_path=None, cach
         **{key: plan[key] for key in ("expected_commit", "source_manifest_sha256", "cache_manifest_sha256")},
         "candidates": candidates, "winners": winners,
     }
-    if joint_only:
-        result["selection_scope"] = "joint-only"
-    if prior_selection is not None:
+    if scope:
+        result["selection_scope"] = scope
+    if scaled2x:
+        result["scaled2x_references"] = _scaled2x_references(
+            prior_selection, prior_selection_sha, joint_selection, joint_selection_sha, plan, winners,
+        )
+    elif prior_selection is not None:
         result["prior_validation"] = _prior_validation(prior_selection, prior_selection_sha, plan)
     output.mkdir(parents=True, exist_ok=False)
     (output / "validation.md").write_text(_markdown(result, fits), encoding="utf-8")
@@ -299,9 +385,8 @@ def report(selection_path, selection_sha, fit_root, test_root, source_path, outp
     selection = _pinned(selection_path, selection_sha)
     _require(selection["status"] == "passed", "pretest selection did not pass")
     scope = selection.get("selection_scope")
-    _require(scope in (None, "joint-only"), "unknown selection scope")
-    joint_only = scope == "joint-only"
-    variants = ("joint",) if joint_only else _VARIANTS
+    _require(scope in _SCOPED_VARIANTS, "unknown selection scope")
+    variants = _SCOPED_VARIANTS[scope]
     matrix = [(model, variant) for model in _MODELS for variant in variants]
     _require([(row["model"], row["variant"]) for row in selection["candidates"]] == matrix,
              "selection candidate matrix differs")
@@ -310,7 +395,8 @@ def report(selection_path, selection_sha, fit_root, test_root, source_path, outp
     ids = _source_inventory(source)
     source_rows = [row for row in source["records"] if row["split"] == "test"]
     fit_root, test_root = fit_root.resolve(strict=True), test_root.resolve(strict=True)
-    plan = {**selection, "variants": _approved_variants(joint_only)}
+    approved = _approved_variants(joint_only=scope == "joint-only", scaled2x=scope == "scaled2x-only")
+    plan = {**selection, "variants": approved}
     fits, tests = {}, {}
     for row in selection["candidates"]:
         model, variant = row["model"], row["variant"]
@@ -333,15 +419,19 @@ def main(argv=None):
     stages = parser.add_subparsers(dest="stage", required=True)
     pretest = stages.add_parser("select", help="bind four winners from the 12 fit reports")
     joint = stages.add_parser("select-joint", help="bind the four prespecified joint configurations")
-    for stage in (pretest, joint):
+    scaled = stages.add_parser("select-scaled2x", help="bind the four prespecified scaled configurations")
+    for stage in (pretest, joint, scaled):
         stage.add_argument("--plan", type=Path, required=True)
         stage.add_argument("--expected-plan-sha256", required=True)
         stage.add_argument("--output-dir", type=Path, required=True)
         stage.add_argument("--fit-root", type=Path)
         stage.add_argument("--source-manifest", type=Path)
         stage.add_argument("--cache-manifest", type=Path)
-    joint.add_argument("--prior-selection", type=Path)
-    joint.add_argument("--expected-prior-selection-sha256")
+    for stage in (joint, scaled):
+        stage.add_argument("--prior-selection", type=Path, required=stage is scaled)
+        stage.add_argument("--expected-prior-selection-sha256", required=stage is scaled)
+    scaled.add_argument("--joint-selection", type=Path, required=True)
+    scaled.add_argument("--expected-joint-selection-sha256", required=True)
     final = stages.add_parser("report", help="audit and report the four held-out evaluations")
     final.add_argument("--selection", type=Path, required=True)
     final.add_argument("--expected-selection-sha256", required=True)
@@ -351,12 +441,14 @@ def main(argv=None):
     final.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.stage in ("select", "select-joint"):
+        if args.stage != "report":
             selection = select(args.plan, args.expected_plan_sha256, args.output_dir, fit_root=args.fit_root,
                                source_path=args.source_manifest, cache_path=args.cache_manifest,
-                               joint_only=args.stage == "select-joint",
+                               joint_only=args.stage == "select-joint", scaled2x=args.stage == "select-scaled2x",
                                prior_selection=getattr(args, "prior_selection", None),
-                               prior_selection_sha=getattr(args, "expected_prior_selection_sha256", None))
+                               prior_selection_sha=getattr(args, "expected_prior_selection_sha256", None),
+                               joint_selection=getattr(args, "joint_selection", None),
+                               joint_selection_sha=getattr(args, "expected_joint_selection_sha256", None))
             print(f"{_digest(selection)}  {selection}")
         else:
             report(args.selection, args.expected_selection_sha256, args.fit_root, args.test_root,

@@ -113,26 +113,52 @@ winners = selection["winners"]
 require([row["model"] for row in winners] == list(models), "expected exactly one winner for each model")
 candidates = selection["candidates"]
 scope = selection.get("selection_scope")
-if scope == "joint-only":
-    variant_names = ("joint",)
-    require(candidates == winners, "joint selection must bind the sole fit for each architecture")
-else:
-    require(scope is None, "unsupported size ablation selection scope")
-    variant_names = ("original", "wide", "deep")
+scopes = {None: ("original", "wide", "deep"), "joint-only": ("joint",), "scaled2x-only": ("scaled2x",)}
+require(scope in scopes, "unsupported size ablation selection scope")
+variant_names = scopes[scope]
+if scope is not None:
+    require(candidates == winners, "selection must bind the sole fit for each architecture")
 require([(row["model"], row["variant"]) for row in candidates]
         == [(model, variant) for model in models for variant in variant_names],
         "selection candidate inventory differs from its reviewed scope")
-approved_variants = {}
-for model in models:
-    depth = 2 if model == "causal_transformer" else 1
-    approved_variants[model] = (
-        {"joint": {"width": 256, "depth": 2 * depth}} if scope == "joint-only" else {
-            "original": {"width": 128, "depth": depth},
-            "wide": {"width": 256, "depth": depth},
-            "deep": {"width": 128, "depth": 2 * depth},
-        }
-    )
-require(plan["variants"] == approved_variants, "plan width/depth matrix differs from the selection scope")
+if scope == "scaled2x-only":
+    references = plan["scale_references"]
+    ratio_min, ratio_max = plan["scale_ratio_min"], plan["scale_ratio_max"]
+    require((ratio_min, ratio_max) == (1.9, 2.1), "invalid reviewed bounds for the scaled parameter ratio")
+    require(set(plan["variants"]) == set(references) == set(models),
+            "scaled plan must bind one candidate and reference for each architecture")
+    # Tuples are width, depth, trainable parameter count for the reference and scaled fit.
+    geometries = {
+        "current_clip_mlp": ((128, 2, 150018), (208, 3, 302610)),
+        "causal_gru": ((256, 2, 1379842), (344, 3, 2838690)),
+        "future_embedding_gru": ((256, 2, 1544834), (344, 3, 3014946)),
+        "causal_transformer": ((128, 4, 669826), (168, 5, 1321826)),
+    }
+    for model in models:
+        variants, reference = plan["variants"][model], references[model]
+        require(set(variants) == {"scaled2x"}, f"{model} must have one scaled2x variant")
+        capacity = variants["scaled2x"]
+        reference_geometry, scaled_geometry = geometries[model]
+        reference_values = tuple(reference.get(key) for key in ("width", "depth", "parameter_count"))
+        require(
+            set(capacity) == {"width", "depth"}
+            and all(type(value) is int for value in reference_values) and reference_values == reference_geometry
+            and (capacity["width"], capacity["depth"]) == scaled_geometry[:2]
+            and all(type(capacity[key]) is int and capacity[key] > reference[key] for key in ("width", "depth")),
+            f"{model} reference or scaled geometry differs from review",
+        )
+else:
+    approved_variants = {}
+    for model in models:
+        depth = 2 if model == "causal_transformer" else 1
+        approved_variants[model] = (
+            {"joint": {"width": 256, "depth": 2 * depth}} if scope == "joint-only" else {
+                "original": {"width": 128, "depth": depth},
+                "wide": {"width": 256, "depth": depth},
+                "deep": {"width": 128, "depth": 2 * depth},
+            }
+        )
+    require(plan["variants"] == approved_variants, "plan width/depth matrix differs from the selection scope")
 assignments = plan["workers"]
 require(set(assignments) == set(models), "expected four approved GPU assignments")
 workers, uuids = [], set()
@@ -170,6 +196,11 @@ for index, winner in enumerate(winners):
     require(all(type(report["config"][key]) is type(winner[key]) is type(capacity[key]) is int
                 and report["config"][key] == winner[key] == capacity[key] for key in ("width", "depth")),
             f"{model} width/depth differs from review")
+    if scope == "scaled2x-only":
+        count = winner["parameter_count"]
+        require(type(report["parameter_count"]) is type(count) is int and count == geometries[model][1][2]
+                and ratio_min <= count / references[model]["parameter_count"] <= ratio_max,
+                f"{model} parameter count or ratio differs from review")
     require((fit_dir / report["selected_checkpoint"]).resolve(strict=True) == checkpoint
             and digest(checkpoint) == winner["checkpoint_sha256"],
             f"{model} checkpoint differs from the frozen winner")

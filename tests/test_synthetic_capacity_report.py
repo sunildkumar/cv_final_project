@@ -127,24 +127,27 @@ def test_rejects_checkpoint_mutation_before_publishing_selections(tmp_path, comp
     assert not out.exists()
 
 
+def _copy_fit(root, model, variant, size, count):
+    directory = root / model / "deep" / "fit"
+    fit = json.loads((directory / "report.json").read_bytes())
+    out = root / model / variant / "fit"
+    fit["config"].update(size)
+    fit["model_settings"] = capacity._model_settings(model, **size)
+    fit["parameter_count"] = count
+    _write(out / "report.json", fit)
+    (out / "metrics.csv").write_bytes((directory / "metrics.csv").read_bytes())
+    ckpt = out / fit["selected_checkpoint"]
+    ckpt.parent.mkdir()
+    ckpt.write_bytes((directory / fit["selected_checkpoint"]).read_bytes())
+
+
 def test_joint_selects_prespecified_fits_and_compares_pinned_prior(tmp_path, comparison):
     plan, root, source = comparison
     prior = capacity.select(plan, capacity._digest(plan), tmp_path / "prior")
     prior_sha = capacity._digest(prior)
     joint = capacity._approved_variants(joint_only=True)
     for model, sizes in joint.items():
-        directory = root / model / "deep" / "fit"
-        fit = json.loads((directory / "report.json").read_bytes())
-        out = root / model / "joint" / "fit"
-        size = sizes["joint"]
-        fit["config"].update(size)
-        fit["model_settings"] = capacity._model_settings(model, **size)
-        fit["parameter_count"] = 400
-        _write(out / "report.json", fit)
-        (out / "metrics.csv").write_bytes((directory / "metrics.csv").read_bytes())
-        ckpt = out / fit["selected_checkpoint"]
-        ckpt.parent.mkdir()
-        ckpt.write_bytes((directory / fit["selected_checkpoint"]).read_bytes())
+        _copy_fit(root, model, "joint", sizes["joint"], 400)
     plan = _write(tmp_path / "joint-plan.json", {**json.loads(plan.read_bytes()), "variants": joint})
     out = tmp_path / "joint-selection"
     capacity.main([
@@ -167,3 +170,54 @@ def test_joint_selects_prespecified_fits_and_compares_pinned_prior(tmp_path, com
     with pytest.raises(ValueError, match="artifact SHA-256 differs"):
         capacity.select(plan, capacity._digest(plan), tmp_path / "bad", joint_only=True,
                         prior_selection=prior, prior_selection_sha="f" * 64)
+
+
+def test_scaled2x_compares_across_both_archives(tmp_path, comparison):
+    plan, root, source = comparison
+    prior_path = capacity.select(plan, capacity._digest(plan), tmp_path / "prior")
+    prior = json.loads(prior_path.read_bytes())
+    joint_rows = []
+    for model, (width, depth, count) in capacity._SCALED2X_REFERENCE_SIZES.items():
+        deep = next(row for row in prior["candidates"] if row["model"] == model and row["variant"] == "deep")
+        if width == 128:
+            deep.update(parameter_count=count, validation_mean_xy_error_px=1.)
+            joint_rows.append({**deep, "variant": "joint", "width": 256, "validation_mean_xy_error_px": 5.})
+        else:
+            joint_rows.append({**deep, "variant": "joint", "width": width, "depth": depth,
+                               "parameter_count": count, "validation_mean_xy_error_px": 1.})
+    prior["winners"] = [min((row for row in prior["candidates"] if row["model"] == model),
+                            key=lambda row: row["validation_mean_xy_error_px"]) for model in capacity._MODELS]
+    _write(prior_path, prior)
+    joint_selection = _write(tmp_path / "joint.json", {
+        **prior, "selection_scope": "joint-only", "candidates": joint_rows, "winners": joint_rows,
+    })
+    variants = capacity._approved_variants(scaled2x=True)
+    for model, settings in variants.items():
+        _copy_fit(root, model, "scaled2x", settings["scaled2x"], capacity._SCALED2X_SETTINGS[model][2])
+    plan = _write(tmp_path / "scaled-plan.json", {
+        **json.loads(plan.read_bytes()), "variants": variants, "scale_ratio_min": 1.9, "scale_ratio_max": 2.1,
+        "scale_references": {model: dict(zip(capacity._CAPACITY_KEYS, values, strict=True))
+                             for model, values in capacity._SCALED2X_REFERENCE_SIZES.items()},
+        "prior_selection_sha256": capacity._digest(prior_path),
+        "joint_selection_sha256": capacity._digest(joint_selection),
+    })
+    out = tmp_path / "scaled"
+    capacity.main([
+        "select-scaled2x", "--plan", str(plan), "--expected-plan-sha256", capacity._digest(plan),
+        "--output-dir", str(out), "--prior-selection", str(prior_path), "--joint-selection", str(joint_selection),
+        "--expected-prior-selection-sha256", capacity._digest(prior_path),
+        "--expected-joint-selection-sha256", capacity._digest(joint_selection),
+    ])
+    selected = out / "selection.json"
+    binding = json.loads(selected.read_bytes())
+    assert binding["selection_scope"] == "scaled2x-only"
+    assert binding["candidates"] == binding["winners"]
+    assert [row["variant"] for row in binding["scaled2x_references"]["best"].values()] == [
+        "deep", "joint", "joint", "deep",
+    ]
+    assert "Parameter ratio" in (out / "validation.md").read_text()
+
+    test_root, final = tmp_path / "scaled-test", tmp_path / "scaled-summary.md"
+    _write_test_reports(test_root, root, binding["winners"])
+    capacity.report(selected, capacity._digest(selected), root, test_root, source, final)
+    assert final.read_text().count("| scaled2x | 5.0000 |") == 4
