@@ -111,13 +111,34 @@ require(all(selection.get(key) == value for key, value in {
 }.items()), "selection differs from the reviewed plan or is incomplete")
 winners = selection["winners"]
 require([row["model"] for row in winners] == list(models), "expected exactly one winner for each model")
-require(len(selection["candidates"]) == 12, "selection must verify all twelve fits")
+candidates = selection["candidates"]
+scope = selection.get("selection_scope")
+if scope == "joint-only":
+    variant_names = ("joint",)
+    require(candidates == winners, "joint selection must bind the sole fit for each architecture")
+else:
+    require(scope is None, "unsupported size ablation selection scope")
+    variant_names = ("original", "wide", "deep")
+require([(row["model"], row["variant"]) for row in candidates]
+        == [(model, variant) for model in models for variant in variant_names],
+        "selection candidate inventory differs from its reviewed scope")
+approved_variants = {}
+for model in models:
+    depth = 2 if model == "causal_transformer" else 1
+    approved_variants[model] = (
+        {"joint": {"width": 256, "depth": 2 * depth}} if scope == "joint-only" else {
+            "original": {"width": 128, "depth": depth},
+            "wide": {"width": 256, "depth": depth},
+            "deep": {"width": 128, "depth": 2 * depth},
+        }
+    )
+require(plan["variants"] == approved_variants, "plan width/depth matrix differs from the selection scope")
 assignments = plan["workers"]
 require(set(assignments) == set(models), "expected four approved GPU assignments")
 workers, uuids = [], set()
 for index, winner in enumerate(winners):
     model, variant = winner["model"], winner["variant"]
-    require(variant in ("original", "wide", "deep") and winner in selection["candidates"],
+    require(variant in variant_names and winner in candidates,
             f"{model} winner is missing from the frozen validation candidates")
     assignment = assignments[model]
     uuid = assignment["gpu_uuid"]
@@ -146,7 +167,8 @@ for index, winner in enumerate(winners):
     }.items()) and report["config"]["model"] == model,
             f"{model} fit evidence differs from the frozen winner")
     capacity = plan["variants"][model][variant]
-    require(all(report["config"][key] == winner[key] == capacity[key] for key in ("width", "depth")),
+    require(all(type(report["config"][key]) is type(winner[key]) is type(capacity[key]) is int
+                and report["config"][key] == winner[key] == capacity[key] for key in ("width", "depth")),
             f"{model} width/depth differs from review")
     require((fit_dir / report["selected_checkpoint"]).resolve(strict=True) == checkpoint
             and digest(checkpoint) == winner["checkpoint_sha256"],

@@ -81,16 +81,8 @@ def comparison(tmp_path, monkeypatch):
     return plan, root, source
 
 
-def test_binds_validation_winners_and_audits_held_out_predictions(tmp_path, comparison):
-    plan, root, source = comparison
-    pretest = tmp_path / "pretest"
-    selected = capacity.select(plan, capacity._digest(plan), pretest)
-    data = json.loads(selected.read_bytes())
-    assert [winner["variant"] for winner in data["winners"]] == ["wide", "original", "deep", "deep"]
-    assert len(data["candidates"]) == 12
-    assert "Validation error (px)" in (pretest / "validation.md").read_text()
-    test_root = tmp_path / "test"
-    for winner in data["winners"]:
+def _write_test_reports(test_root, root, winners):
+    for winner in winners:
         fit = json.loads((root / winner["fit_report"]).read_bytes())
         model = winner["model"]
         out = test_root / model / "test"
@@ -105,6 +97,17 @@ def test_binds_validation_winners_and_audits_held_out_predictions(tmp_path, comp
                    target_frame=99, target_xy_px=[4., 5.], prediction_xy_px=[7., 9.], xy_error_px=5.)
         _write(out / "predictions.json", {"schema_version": 1, "records": [row]})
 
+
+def test_binds_validation_winners_and_audits_held_out_predictions(tmp_path, comparison):
+    plan, root, source = comparison
+    pretest = tmp_path / "pretest"
+    selected = capacity.select(plan, capacity._digest(plan), pretest)
+    data = json.loads(selected.read_bytes())
+    assert [winner["variant"] for winner in data["winners"]] == ["wide", "original", "deep", "deep"]
+    assert len(data["candidates"]) == 12
+    assert "Validation error (px)" in (pretest / "validation.md").read_text()
+    test_root = tmp_path / "test"
+    _write_test_reports(test_root, root, data["winners"])
     final = tmp_path / "summary.md"
     capacity.report(selected, capacity._digest(selected), root, test_root, source, final)
     assert "## Held-out results" in final.read_text()
@@ -122,3 +125,45 @@ def test_rejects_checkpoint_mutation_before_publishing_selections(tmp_path, comp
     with pytest.raises(ValueError, match="checkpoint SHA differs"):
         capacity.select(plan, capacity._digest(plan), out)
     assert not out.exists()
+
+
+def test_joint_selects_prespecified_fits_and_compares_pinned_prior(tmp_path, comparison):
+    plan, root, source = comparison
+    prior = capacity.select(plan, capacity._digest(plan), tmp_path / "prior")
+    prior_sha = capacity._digest(prior)
+    joint = capacity._approved_variants(joint_only=True)
+    for model, sizes in joint.items():
+        directory = root / model / "deep" / "fit"
+        fit = json.loads((directory / "report.json").read_bytes())
+        out = root / model / "joint" / "fit"
+        size = sizes["joint"]
+        fit["config"].update(size)
+        fit["model_settings"] = capacity._model_settings(model, **size)
+        fit["parameter_count"] = 400
+        _write(out / "report.json", fit)
+        (out / "metrics.csv").write_bytes((directory / "metrics.csv").read_bytes())
+        ckpt = out / fit["selected_checkpoint"]
+        ckpt.parent.mkdir()
+        ckpt.write_bytes((directory / fit["selected_checkpoint"]).read_bytes())
+    plan = _write(tmp_path / "joint-plan.json", {**json.loads(plan.read_bytes()), "variants": joint})
+    out = tmp_path / "joint-selection"
+    capacity.main([
+        "select-joint", "--plan", str(plan), "--expected-plan-sha256", capacity._digest(plan),
+        "--output-dir", str(out), "--prior-selection", str(prior), "--expected-prior-selection-sha256", prior_sha,
+    ])
+    selection = out / "selection.json"
+    binding = json.loads(selection.read_bytes())
+    assert binding["selection_scope"] == "joint-only"
+    assert binding["candidates"] == binding["winners"]
+    assert [row["depth"] for row in binding["winners"]] == [2, 2, 2, 4]
+    assert set(row["width"] for row in binding["winners"]) == {256}
+    assert binding["prior_validation"]["selection_sha256"] == prior_sha
+    assert "Joint minus prior best (px)" in (out / "validation.md").read_text()
+    test_root, final = tmp_path / "joint-test", tmp_path / "joint-summary.md"
+    _write_test_reports(test_root, root, binding["winners"])
+    capacity.report(selection, capacity._digest(selection), root, test_root, source, final)
+    assert final.read_text().count("| joint | 5.0000 |") == 4
+
+    with pytest.raises(ValueError, match="artifact SHA-256 differs"):
+        capacity.select(plan, capacity._digest(plan), tmp_path / "bad", joint_only=True,
+                        prior_selection=prior, prior_selection_sha="f" * 64)

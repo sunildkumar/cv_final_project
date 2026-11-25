@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fit three reviewed size variants serially on one architecture's physical GPU.
+# Fit reviewed size variants serially on one architecture's physical GPU.
 set +x
 set -euo pipefail
 umask 077
@@ -97,12 +97,19 @@ for index, name in enumerate(models):
 index = assignments[model]["gpu_index"]
 gpu = assignments[model]["gpu_uuid"]
 variants = plan["variants"]
-require(set(variants) == set(models), "expected variants for all four architectures")
+require(isinstance(variants, dict) and set(variants) == set(models)
+        and all(isinstance(matrix, dict) for matrix in variants.values()),
+        "expected variants for all four architectures")
+variant_names = ("joint",) if "joint" in variants[model] else ("original", "wide", "deep")
 for name, matrix in variants.items():
     depth = 2 if name == "causal_transformer" else 1
-    approved = {"original": {"width": 128, "depth": depth},
-                "wide": {"width": 256, "depth": depth},
-                "deep": {"width": 128, "depth": 2 * depth}}
+    geometry = {
+        "original": {"width": 128, "depth": depth},
+        "wide": {"width": 256, "depth": depth},
+        "deep": {"width": 128, "depth": 2 * depth},
+        "joint": {"width": 256, "depth": 2 * depth},
+    }
+    approved = {variant: geometry[variant] for variant in variant_names}
     require(matrix == approved and all(type(value) is int for entry in matrix.values() for value in entry.values()),
             f"unapproved width/depth matrix for {name}")
 budget = plan["fit_timeout_seconds"]
@@ -164,10 +171,13 @@ for value in (source, source_sha, cache, cache_sha, evidence, evidence_sha, outp
     line = str(value)
     require(not any(ord(char) < 32 for char in line), "control character in plan field")
     print(line)
+for variant in variant_names:
+    setting = variants[model][variant]
+    print(variant, setting["width"], setting["depth"])
 PY
 ) || fail 'reviewed plan preflight failed'
 mapfile -t fields <<<"$settings"
-[[ ${#fields[@]} == 13 ]] || fail 'incomplete plan preflight'
+[[ ${#fields[@]} == 14 || ${#fields[@]} == 16 ]] || fail 'incomplete plan preflight'
 source=${fields[0]} source_sha=${fields[1]} cache=${fields[2]} cache_sha=${fields[3]}
 evidence=${fields[4]} evidence_sha=${fields[5]} output=${fields[6]} index=${fields[7]}
 gpu=${fields[8]} timeout_seconds=${fields[9]} training_lock=${fields[10]}
@@ -380,14 +390,10 @@ pending.replace(destination / "fit-receipt.json")
 PY
 }
 
-base_depth=1
-[[ $architecture != causal_transformer ]] || base_depth=2
 failures=0
-for variant in original wide deep; do
+for variant_spec in "${fields[@]:13}"; do
     (( interrupted == 0 )) || exit "$interrupted"
-    width=128 depth=$base_depth
-    [[ $variant != wide ]] || width=256
-    [[ $variant != deep ]] || depth=$((2 * base_depth))
+    read -r variant width depth <<<"$variant_spec"
     destination="$output/$variant"
     mkdir -- "$destination"
     stage="$variant-qualification"
@@ -438,4 +444,4 @@ stage=finished
 verify_inputs || fail 'immutable fit inputs changed during worker execution'
 (( interrupted == 0 )) || exit "$interrupted"
 date -u +%FT%TZ > "$output/complete.txt"
-printf 'All three %s candidates fit. Held-out evaluation is a separate operation.\n' "$architecture"
+printf 'Completed all reviewed %s fits.\n' "$architecture"
