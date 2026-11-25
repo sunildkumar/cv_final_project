@@ -1,5 +1,7 @@
 # 2026-11-24 — Synthetic acceleration results
 
+PR [#19](https://github.com/sunildkumar/cv_final_project/pull/19)
+
 ## Work and tooling
 
 Codex coordinated the pinned Lightning campaign on floodcity. The artifact
