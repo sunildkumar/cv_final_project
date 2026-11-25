@@ -1,5 +1,7 @@
 # 2026-11-25 — S5 width and depth ablation
 
+PR [#22](https://github.com/sunildkumar/cv_final_project/pull/22)
+
 ## Work and tooling
 
 Sunil asked to increase width and depth for all four S5 architectures and
