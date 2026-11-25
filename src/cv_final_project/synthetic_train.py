@@ -53,6 +53,8 @@ class TrainingConfig:
     batch_size: int
     aux_weight: float
     num_workers: int = 0
+    width: int | None = None
+    depth: int | None = None
 
     def __post_init__(self):
         if self.model not in _ARCHITECTURES:
@@ -68,6 +70,24 @@ class TrainingConfig:
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be positive and finite")
+        for name in ("width", "depth"):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or value < 1):
+                raise ValueError(f"invalid {name}: {value!r}")
+        if self.model == "causal_transformer" and self.width is not None and self.width % 4:
+            raise ValueError("transformer width must be divisible by 4 attention heads")
+
+
+def _configured_model_settings(config, input_dim, num_future_offsets):
+    settings = _model_settings(config.model, input_dim, num_future_offsets)
+    backbone = settings["baseline"] if config.model == _AUXILIARY else settings
+    if config.width is not None:
+        backbone["hidden_dim"] = config.width
+        if config.model == "causal_transformer":
+            backbone["feedforward_dim"] = 2 * config.width
+    if config.depth is not None:
+        backbone["num_layers"] = config.depth
+    return settings
 
 
 class SyntheticForecastModule(pl.LightningModule):
@@ -234,9 +254,12 @@ def _tracking(stage, output, config, report, mode, project, variant):
     if wandb.run is not None:
         raise RuntimeError("an existing W&B run is active in this process")
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    variant = variant or (
-        f"aux-mse{config.aux_weight:g}" if config.model == _AUXILIARY else "baseline"
-    )
+    if not variant:
+        variant = f"aux-mse{config.aux_weight:g}" if config.model == _AUXILIARY else "baseline"
+        if config.width is not None or config.depth is not None:
+            settings = report["model_settings"]
+            backbone = settings["baseline"] if config.model == _AUXILIARY else settings
+            variant = f"{variant}-w{backbone['hidden_dim']}-d{backbone['num_layers']}"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", variant):
         raise ValueError("variant must be a short run-name component")
     model_label = config.model.replace("_", "-")
@@ -286,7 +309,7 @@ def _report(stage, config, inputs, device, mode):
         "schema_version": 1,
         "stage": stage,
         "status": "failed",
-        "config": asdict(config),
+        "config": {key: value for key, value in asdict(config).items() if value is not None},
         "environment": env,
         "tracking_mode": mode,
         "metric": METRIC,
@@ -313,18 +336,19 @@ def fit(
         val = _loader(source, cache, "validation", config)
         example = train.dataset[0]
         offsets = example["future_embeddings"].shape[0] if config.model == _AUXILIARY else 0
-        settings = _model_settings(config.model, example["observed_embeddings"].shape[-1], offsets)
+        settings = _configured_model_settings(config, example["observed_embeddings"].shape[-1], offsets)
         report["model_settings"] = settings
         report["selection"] = {"monitor": MONITOR, "mode": "min"}
         report["optimizer"] = "Adam"
         report["max_steps"] = len(train) * config.epochs
         report["validation_every_epochs"] = 1
         report["baselines"] = ["last-position persistence", "centroid quadratic fit"]
-        _write_json(output / "plan.json", {**report, "status": "planned"})
         model = SyntheticForecastModule(
             _new_model(config.model, settings), use_future=config.model == _AUXILIARY,
             learning_rate=config.learning_rate, aux_weight=config.aux_weight,
         )
+        report["parameter_count"] = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        _write_json(output / "plan.json", {**report, "status": "planned"})
         checkpoint = ModelCheckpoint(
             dirpath=output / "checkpoints", filename="best", auto_insert_metric_name=False,
             save_top_k=1, save_weights_only=True, monitor=MONITOR, mode="min",
@@ -408,6 +432,9 @@ def evaluate(
             _new_model(config.model, report["model_settings"]), use_future=config.model == _AUXILIARY,
             learning_rate=config.learning_rate, aux_weight=config.aux_weight,
         )
+        report["parameter_count"] = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        if "parameter_count" in selected and selected["parameter_count"] != report["parameter_count"]:
+            raise ValueError("parameter count differs from the selected fit")
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         model.load_state_dict(state["state_dict"], strict=True)
         loggers, run = _tracking("test", output, config, report, tracking, wandb_project, variant)
@@ -457,6 +484,8 @@ def main(argv=None):
     train.add_argument("--batch-size", type=int, required=True)
     train.add_argument("--aux-weight", type=float, required=True)
     train.add_argument("--num-workers", type=int, default=0)
+    train.add_argument("--width", type=int, help="override the forecasting backbone's hidden width")
+    train.add_argument("--depth", type=int, help="override the forecasting backbone's layer count")
     test.add_argument("--fit-report", type=Path, required=True)
     args = parser.parse_args(argv)
     paths = (args.source_manifest, args.cache_manifest, args.output)
@@ -466,7 +495,7 @@ def main(argv=None):
         if args.stage == "fit":
             config = TrainingConfig(
                 args.model, args.seed, args.epochs, args.learning_rate, args.batch_size,
-                args.aux_weight, args.num_workers,
+                args.aux_weight, args.num_workers, width=args.width, depth=args.depth,
             )
             report = fit(*paths, config=config, **options)
         else:

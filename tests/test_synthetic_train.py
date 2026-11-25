@@ -83,6 +83,7 @@ def test_validation_selects_and_test_uses_one_frozen_checkpoint(tmp_path, data):
     fit_dir = tmp_path / "fit"
     fit = synthetic_train.fit(*manifests, fit_dir, config=_config(), device="cpu")
     assert fit["status"] == "passed", fit
+    assert "width" not in fit["config"] and "depth" not in fit["config"]
     assert fit["split_counts"] == {"train": 3, "validation": 2, "test": 3}
     assert fit["optimizer_steps"] == 4
     assert fit["selection"] == {"mode": "min", "monitor": synthetic_train.MONITOR}
@@ -110,6 +111,8 @@ def test_validation_selects_and_test_uses_one_frozen_checkpoint(tmp_path, data):
         np.savez(path, **payload)
     test_dir = tmp_path / "test"
     fit_report = fit_dir / "report.json"
+    # Replicate the schema emitted before capacity and parameter metadata were added.
+    fit_report.write_text(json.dumps({key: value for key, value in fit.items() if key != "parameter_count"}))
     evaluated = synthetic_train.evaluate(*manifests, test_dir, fit_report=fit_report, device="cpu")
     assert evaluated["status"] == "passed", evaluated
     assert evaluated["selected_checkpoint_sha256"] == digest
@@ -129,6 +132,55 @@ def test_validation_selects_and_test_uses_one_frozen_checkpoint(tmp_path, data):
     checkpoint.write_bytes(b"tampered")
     with pytest.raises(ValueError, match="checkpoint hash"):
         synthetic_train.evaluate(*manifests, tmp_path / "tampered", fit_report=fit_report, device="cpu")
+
+
+@pytest.mark.parametrize("model", synthetic_train._ARCHITECTURES)
+def test_capacity_cli_round_trips_effective_settings_and_parameter_count(tmp_path, data, model):
+    (source, cache), _, test = data
+    fit_dir, test_dir = tmp_path / "fit", tmp_path / "test"
+    args = ["--source-manifest", str(source), "--cache-manifest", str(cache), "--device", "cpu"]
+    assert synthetic_train.main([
+        "fit", *args, "--output", str(fit_dir), "--model", model, "--seed", "2026",
+        "--epochs", "1", "--learning-rate", "0.003", "--batch-size", "2",
+        "--aux-weight", "0.2", "--width", "12", "--depth", "3",
+    ]) == 0
+    fit_report = fit_dir / "report.json"
+    fit = json.loads(fit_report.read_text())
+    plan = json.loads((fit_dir / "plan.json").read_text())
+    assert fit["config"]["width"] == 12 and fit["config"]["depth"] == 3
+    settings = fit["model_settings"]
+    backbone = settings["baseline"] if model == synthetic_train._AUXILIARY else settings
+    assert backbone["hidden_dim"] == 12 and backbone["num_layers"] == 3
+    if model == "causal_transformer":
+        assert backbone["num_heads"] == 4 and backbone["feedforward_dim"] == 24
+    if model == synthetic_train._AUXILIARY:
+        assert settings["future_head"]["hidden_dim"] == 128
+        assert settings["future_head"]["num_layers"] == 1
+    instantiated = synthetic_train._new_model(model, settings)
+    expected_count = sum(p.numel() for p in instantiated.parameters() if p.requires_grad)
+    assert plan["parameter_count"] == fit["parameter_count"] == expected_count
+    assert plan["model_settings"] == settings
+
+    for path, payload in test.items():
+        np.savez(path, **payload)
+    assert synthetic_train.main([
+        "test", *args, "--output", str(test_dir), "--fit-report", str(fit_report),
+    ]) == 0
+    evaluated = json.loads((test_dir / "report.json").read_text())
+    assert evaluated["config"] == fit["config"]
+    assert evaluated["model_settings"] == settings
+    assert evaluated["selected_checkpoint_sha256"] == fit["selected_checkpoint_sha256"]
+    assert evaluated["parameter_count"] == expected_count
+
+
+@pytest.mark.parametrize("overrides, expected", [
+    ({"width": 0}, "invalid width"),
+    ({"depth": False}, "invalid depth"),
+    ({"width": 15}, "width must be divisible by 4"),
+])
+def test_rejects_invalid_capacity(overrides, expected):
+    with pytest.raises(ValueError, match=expected):
+        synthetic_train.TrainingConfig("causal_transformer", 2026, 1, 0.003, 2, 0.2, **overrides)
 
 
 def test_baseline_logs_pixel_error_without_auxiliary_loss(tmp_path, data):
