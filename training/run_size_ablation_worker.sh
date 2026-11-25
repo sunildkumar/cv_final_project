@@ -38,7 +38,7 @@ import sys
 plan_path, plan_sha, head, boot, model = sys.argv[1:]
 models = ("current_clip_mlp", "causal_gru", "future_embedding_gru", "causal_transformer")
 counts = {"train": 5000, "validation": 2500, "test": 2500}
-fixed = {"seed": 2026, "epochs": 60, "batch_size": 128, "learning_rate": 0.001,
+fixed = {"seed": 2026, "batch_size": 128, "learning_rate": 0.001,
          "aux_weight": 0.1, "num_workers": 2, "wandb_project": "synthetic-forecasting"}
 revision = "b3c1679b7c34d3255ef3547f27c7b226aefab26f"
 
@@ -100,16 +100,26 @@ variants = plan["variants"]
 require(isinstance(variants, dict) and set(variants) == set(models)
         and all(isinstance(matrix, dict) for matrix in variants.values()),
         "expected variants for all four architectures")
-single_variant = next((name for name in ("joint", "scaled2x") if name in variants[model]), None)
+single_variant = next((name for name in ("joint", "scaled2x", "long2x") if name in variants[model]), None)
 variant_names = (single_variant,) if single_variant else ("original", "wide", "deep")
+stop_on_overfit = single_variant == "long2x"
+epochs = 120 if stop_on_overfit else 60
+require(type(plan.get("epochs")) is int and plan["epochs"] == epochs
+        and plan.get("stop_on_overfit", False) is stop_on_overfit,
+        "epoch budget or overfit-stop flag differs from the reviewed mode")
+scaled = single_variant in ("scaled2x", "long2x")
+long_geometry = {
+    "current_clip_mlp": (208, 3), "causal_gru": (344, 3),
+    "future_embedding_gru": (344, 3), "causal_transformer": (168, 5),
+}
 references = plan.get("scale_references")
-if single_variant == "scaled2x":
+if scaled:
     require(isinstance(references, dict) and set(references) == set(models),
             "expected scale references for all four architectures")
     require((plan.get("scale_ratio_min"), plan.get("scale_ratio_max")) == (1.9, 2.1),
-            "scaled2x ratio bounds must be [1.9, 2.1]")
+            "scale ratio bounds must be [1.9, 2.1]")
 else:
-    require(references is None, "scale references are only valid for scaled2x")
+    require(references is None, "scale references are only valid for scaled2x and long2x")
 
 
 def positive_dimensions(setting, keys):
@@ -121,7 +131,7 @@ for name, matrix in variants.items():
     require(set(matrix) == set(variant_names)
             and all(positive_dimensions(entry, {"width", "depth"}) for entry in matrix.values()),
             f"unapproved width/depth matrix for {name}")
-    if single_variant == "scaled2x":
+    if scaled:
         reference = references[name]
         setting = matrix[single_variant]
         require(positive_dimensions(reference, {"width", "depth", "parameter_count"})
@@ -129,6 +139,9 @@ for name, matrix in variants.items():
                 f"scaled width and depth must both exceed the reference for {name}")
         require(name != "causal_transformer" or setting["width"] % 4 == reference["width"] % 4 == 0,
                 "transformer widths must be divisible by four attention heads")
+        if stop_on_overfit:
+            require((setting["width"], setting["depth"]) == long_geometry[name],
+                    f"long2x must keep the balanced geometry for {name}")
         continue
     depth = 2 if name == "causal_transformer" else 1
     geometry = {
@@ -194,24 +207,27 @@ minimum = plan.get("minimum_free_bytes", 1024**3)
 require(type(minimum) is int and minimum > 0 and shutil.disk_usage(root).free >= minimum,
         "insufficient free space for the reviewed disk budget")
 for value in (source, source_sha, cache, cache_sha, evidence, evidence_sha, output, index, gpu, budget,
-              plan["training_lock_sha256"], encoder_lock, producer):
+              plan["training_lock_sha256"], encoder_lock, producer, epochs, int(stop_on_overfit)):
     line = str(value)
     require(not any(ord(char) < 32 for char in line), "control character in plan field")
     print(line)
 for variant in variant_names:
     setting = variants[model][variant]
-    reference = (references[model] if variant == "scaled2x"
+    reference = (references[model] if scaled
                  else dict.fromkeys(("width", "depth", "parameter_count"), 0))
     print(variant, setting["width"], setting["depth"], reference["width"], reference["depth"],
           reference["parameter_count"])
 PY
 ) || fail 'reviewed plan preflight failed'
 mapfile -t fields <<<"$settings"
-[[ ${#fields[@]} == 14 || ${#fields[@]} == 16 ]] || fail 'incomplete plan preflight'
+[[ ${#fields[@]} == 16 || ${#fields[@]} == 18 ]] || fail 'incomplete plan preflight'
 source=${fields[0]} source_sha=${fields[1]} cache=${fields[2]} cache_sha=${fields[3]}
 evidence=${fields[4]} evidence_sha=${fields[5]} output=${fields[6]} index=${fields[7]}
 gpu=${fields[8]} timeout_seconds=${fields[9]} training_lock=${fields[10]}
 encoder_lock=${fields[11]} producer=${fields[12]}
+epochs=${fields[13]} stop_on_overfit=${fields[14]}
+budget_args=(--epochs "$epochs")
+if (( stop_on_overfit )); then budget_args+=(--stop-on-overfit); fi
 
 # Keep only this device reserved until all serial attempts have exited.
 lock="/run/lock/cv-final-project-${gpu}.lock"
@@ -381,37 +397,92 @@ PY
 }
 
 verify_fit() {
-    "$python" - "$1" "$architecture" "$2" "$3" "$head" "$source_sha" "$cache_sha" <<'PY'
+    "$python" - "$1" "$architecture" "$2" "$3" "$head" "$source_sha" "$cache_sha" \
+        "$epochs" "$stop_on_overfit" <<'PY'
 import hashlib
 import json
 import math
 from pathlib import Path
 import sys
 
-destination, model, width, depth, head, source_sha, cache_sha = sys.argv[1:]
+destination, model, width, depth, head, source_sha, cache_sha, epoch_arg, stop_arg = sys.argv[1:]
+epochs = int(epoch_arg)
+stop_on_overfit = stop_arg == "1"
 destination = Path(destination).resolve()
 fit_root = destination / "fit"
 report_path = fit_root / "report.json"
 raw = report_path.read_bytes()
 report = json.loads(raw)
 expected_config = {
-    "model": model, "seed": 2026, "epochs": 60, "batch_size": 128, "learning_rate": 0.001,
+    "model": model, "seed": 2026, "epochs": epochs, "batch_size": 128, "learning_rate": 0.001,
     "aux_weight": 0.1, "num_workers": 2, "width": int(width), "depth": int(depth),
 }
+if stop_on_overfit:
+    expected_config["stop_on_overfit"] = True
+steps_per_epoch = math.ceil(5000 / expected_config["batch_size"])
 expected_report = {
     "stage": "fit", "status": "passed", "config": expected_config, "tracking_mode": "online",
     "source_manifest_sha256": source_sha, "cache_manifest_sha256": cache_sha,
-    "optimizer_steps": 2400, "max_steps": 2400,
+    "max_steps": steps_per_epoch * epochs,
     "selection": {"monitor": "validation/mean_xy_error_px", "mode": "min"},
     "split_counts": {"train": 5000, "validation": 2500, "test": 2500},
 }
 if any(report.get(key) != value for key, value in expected_report.items()):
     raise SystemExit("fit report does not certify the reviewed launch")
+if stop_on_overfit:
+    rule = {
+        "minimum_confirmation_epoch": 40, "block_epochs": 5, "validation_increase_fraction": 0.10,
+        "training_decrease_fraction": 0.02, "consecutive_blocks": 3, "metric": "mean_xy_error_px",
+    }
+    stopping = report.get("stopping")
+    if (report.get("overfit_stopping_rule") != rule or not isinstance(stopping, dict)
+            or report.get("optimizer") != "Adam" or report.get("validation_every_epochs") != 1):
+        raise SystemExit("fit report lacks the reviewed overfit stopping rule")
+    block_size = rule["block_epochs"]
+    confirmations = rule["consecutive_blocks"]
+    earliest = rule["minimum_confirmation_epoch"] + block_size * (confirmations - 1)
+    completed = stopping.get("epoch")
+    if (type(completed) is not int or not earliest <= completed <= epochs or completed % block_size
+            or stopping.get("stopped_early") is not (completed < epochs)):
+        raise SystemExit("fit report includes an invalid completed epoch")
+    reason = stopping.get("reason")
+    if reason == "overfit":
+        def checked_block(key):
+            block = stopping.get(key, {})
+            fields = ("first_epoch", "last_epoch", "training_mean_xy_error_px", "validation_mean_xy_error_px")
+            if not isinstance(block, dict) or set(block) != set(fields):
+                raise SystemExit("overfit report lacks a complete evidence block")
+            first, last, train, validation = (block[field] for field in fields)
+            if (type(first) is not int or type(last) is not int or last % block_size
+                    or not 1 <= first == last - block_size + 1 <= last <= completed
+                    or any(type(value) not in (int, float) or not math.isfinite(value) or value < 0
+                           for value in (train, validation))):
+                raise SystemExit("overfit report has invalid evidence metrics or epoch bounds")
+            return last, train, validation
+
+        ref_end, ref_train, ref_val = checked_block("reference_block")
+        last_end, last_train, last_val = checked_block("latest_block")
+        reported_confirmations = stopping.get("consecutive_confirming_blocks")
+        if (last_end != completed or ref_end > last_end - confirmations * block_size
+                or type(reported_confirmations) is not int or reported_confirmations != confirmations
+                or not last_train < ref_train or last_train > ref_train * (1 - rule["training_decrease_fraction"])
+                or not last_val > ref_val or last_val < ref_val * (1 + rule["validation_increase_fraction"])):
+            raise SystemExit("reported overfit evidence does not meet the reviewed stopping thresholds")
+    elif (reason != "epoch_budget" or completed != epochs
+          or set(stopping) != {"reason", "epoch", "stopped_early"}):
+        raise SystemExit("fit report includes an invalid stopping reason")
+else:
+    completed = epochs
+optimizer_steps = report.get("optimizer_steps")
+if type(optimizer_steps) is not int or optimizer_steps != steps_per_epoch * completed:
+    raise SystemExit("fit optimizer steps differ from the completed epoch budget")
 if report["environment"].get("git_revision") != head or report["environment"].get("git_dirty") is not False:
     raise SystemExit("fit ran against a different or dirty source revision")
 qualification = json.loads((destination / "qualification.json").read_bytes())
 if report["model_settings"] != qualification["model_settings"]:
     raise SystemExit("fit geometry differs from its CUDA qualification")
+if stop_on_overfit and (qualification.get("status") != "passed" or "scale_reference" not in qualification):
+    raise SystemExit("long2x fit requires passing scale qualification evidence")
 if "scale_reference" in qualification and report.get("parameter_count") != qualification["parameter_count"]:
     raise SystemExit("fit parameter count differs from its CUDA qualification")
 relative = Path(report["selected_checkpoint"])
@@ -436,6 +507,8 @@ receipt = {
     "selected_checkpoint_sha256": checkpoint_sha, "validation_mean_xy_error_px": score,
     "wandb_url": run["url"],
 }
+if stop_on_overfit:
+    receipt.update(stopping=stopping, optimizer_steps=optimizer_steps)
 pending = destination / "fit-receipt.tmp"
 pending.write_text(json.dumps(receipt, indent=2, allow_nan=False) + "\n")
 pending.replace(destination / "fit-receipt.json")
@@ -443,7 +516,7 @@ PY
 }
 
 failures=0
-for variant_spec in "${fields[@]:13}"; do
+for variant_spec in "${fields[@]:15}"; do
     (( interrupted == 0 )) || exit "$interrupted"
     read -r variant width depth reference_width reference_depth reference_count <<<"$variant_spec"
     destination="$output/$variant"
@@ -471,7 +544,7 @@ for variant_spec in "${fields[@]:13}"; do
     printf 'Fitting %s %s at width %s, depth %s.\n' "$architecture" "$variant" "$width" "$depth"
     timeout --kill-after=30s "${timeout_seconds}s" "${runtime[@]}" -m cv_final_project.synthetic_train fit \
         --source-manifest "$source" --cache-manifest "$cache" --output "$destination/fit" \
-        --model "$architecture" --seed 2026 --epochs 60 --learning-rate 0.001 --batch-size 128 \
+        --model "$architecture" --seed 2026 "${budget_args[@]}" --learning-rate 0.001 --batch-size 128 \
         --aux-weight 0.1 --num-workers 2 --width "$width" --depth "$depth" --device cuda:0 \
         --tracking online --wandb-project synthetic-forecasting --variant "size-$variant" \
         > "$destination/fit.log" 2>&1 || rc=$?

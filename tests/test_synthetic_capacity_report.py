@@ -221,3 +221,91 @@ def test_scaled2x_compares_across_both_archives(tmp_path, comparison):
     _write_test_reports(test_root, root, binding["winners"])
     capacity.report(selected, capacity._digest(selected), root, test_root, source, final)
     assert final.read_text().count("| scaled2x | 5.0000 |") == 4
+
+
+def _duration_fit(root, model, variant, curve, *, stopping=None):
+    settings = capacity._approved_variants(scaled2x=stopping is None, long2x=stopping is not None)
+    _copy_fit(root, model, variant, settings[model][variant], capacity._SCALED2X_SETTINGS[model][2])
+    directory = root / model / variant / "fit"
+    report_path = directory / "report.json"
+    fit = json.loads(report_path.read_bytes())
+    epochs = len(curve) if stopping is None else 120
+    fit["config"]["epochs"] = epochs
+    fit.update(max_steps=epochs, optimizer_steps=len(curve), validation_mean_xy_error_px=min(val for _, val in curve))
+    if stopping is not None:
+        fit["config"]["stop_on_overfit"] = True
+        fit.update(stopping=stopping, overfit_stopping_rule=capacity._OVERFIT)
+    _write(report_path, fit)
+    rows = []
+    for epoch, (training, validation) in enumerate(curve):
+        row = {"epoch": epoch}
+        for split, score in (("train", training), ("validation", validation)):
+            count = capacity._COUNTS[split]
+            metrics = dict(loss=.5, xy_mse=.5, mean_xy_error_px=score, sample_count=count)
+            if model == capacity._JOINT:
+                metrics.update(aux_mse=.4, aux_valid_count=count)
+            row.update({f"{split}/{key}": value for key, value in metrics.items()})
+        rows.append(row)
+    with (directory / "metrics.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    return report_path
+
+
+def test_long2x_replays_both_stopping_paths_and_audits_archive(tmp_path, comparison, monkeypatch):
+    base_plan, root, source = comparison
+    base = json.loads(base_plan.read_bytes())
+    monkeypatch.setitem(capacity._BUDGET, "epochs", 60)
+    ids = capacity._source_inventory(json.loads(source.read_bytes()))
+    archive_plan = {**base, "epochs": 60, "variants": capacity._approved_variants(scaled2x=True)}
+    archived = []
+    for model in capacity._MODELS:
+        _duration_fit(root, model, "scaled2x", [(10., 10.)] * 60)
+        row, _ = capacity._fit(root, model, "scaled2x", archive_plan, ids)
+        archived.append(row)
+    archive = _write(tmp_path / "balanced-selection.json", {
+        **archive_plan, "status": "passed", "selection_scope": "scaled2x-only",
+        "candidates": archived, "winners": archived,
+    })
+    early = {"reason": "overfit", "epoch": 50, "stopped_early": True, "consecutive_confirming_blocks": 3,
+             "reference_block": dict(first_epoch=1, last_epoch=5, training_mean_xy_error_px=10.,
+                                     validation_mean_xy_error_px=10.),
+             "latest_block": dict(first_epoch=46, last_epoch=50, training_mean_xy_error_px=8.,
+                                  validation_mean_xy_error_px=12.)}
+    full = {"reason": "epoch_budget", "epoch": 120, "stopped_early": False}
+    for index, model in enumerate(capacity._MODELS):
+        curve = [(10., 10.)] * 35 + [(8., 12.)] * 15 if index == 0 else [(10., 120 - e) for e in range(120)]
+        _duration_fit(root, model, "long2x", curve, stopping=early if index == 0 else full)
+    plan = _write(tmp_path / "long-plan.json", {
+        **base, "epochs": 120, "stop_on_overfit": True, "variants": capacity._approved_variants(long2x=True),
+        "scaled_selection_sha256": capacity._digest(archive), "scaled_fit_root": str(root),
+    })
+    out = tmp_path / "long"
+    capacity.main([
+        "select-long2x", "--plan", str(plan), "--expected-plan-sha256", capacity._digest(plan), "--output-dir", str(out),
+        "--scaled-selection", str(archive), "--expected-scaled-selection-sha256", capacity._digest(archive),
+    ])
+    selected = out / "selection.json"
+    binding = json.loads(selected.read_bytes())
+    assert binding["selection_scope"] == "long2x-only"
+    assert binding["candidates"] == binding["winners"]
+    models = binding["long2x_comparison"]["models"]
+    assert models["current_clip_mlp"]["prefix_epochs"] == 50
+    assert models["current_clip_mlp"]["archived_prefix_replay"]["max_absolute_validation_difference_px"] == 2.
+    assert models["causal_gru"]["prefix_best"]["epoch"] == 60
+    assert models["causal_gru"]["full_best"]["epoch"] == 120
+
+    test_root, final = tmp_path / "long-test", tmp_path / "long-summary.md"
+    _write_test_reports(test_root, root, binding["winners"])
+    capacity.report(selected, capacity._digest(selected), root, test_root, source, final)
+    assert "50/60" in final.read_text()
+    assert final.read_text().count("| long2x | 5.0000 |") == 4
+
+    report_path = root / "current_clip_mlp/long2x/fit/report.json"
+    invalid = json.loads(report_path.read_bytes())
+    invalid["stopping"]["latest_block"]["validation_mean_xy_error_px"] = 99.
+    _write(report_path, invalid)
+    with pytest.raises(ValueError, match="stopping latest_block"):
+        capacity.select(plan, capacity._digest(plan), tmp_path / "invalid", long2x=True,
+                        scaled_selection=archive, scaled_selection_sha=capacity._digest(archive))

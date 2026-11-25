@@ -28,6 +28,7 @@ settings=$("$python" - "$plan" "$plan_sha" "$selection" "$selection_sha" "$outpu
 from collections import Counter
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -113,7 +114,12 @@ winners = selection["winners"]
 require([row["model"] for row in winners] == list(models), "expected exactly one winner for each model")
 candidates = selection["candidates"]
 scope = selection.get("selection_scope")
-scopes = {None: ("original", "wide", "deep"), "joint-only": ("joint",), "scaled2x-only": ("scaled2x",)}
+scopes = {
+    None: ("original", "wide", "deep"),
+    "joint-only": ("joint",),
+    "scaled2x-only": ("scaled2x",),
+    "long2x-only": ("long2x",),
+}
 require(scope in scopes, "unsupported size ablation selection scope")
 variant_names = scopes[scope]
 if scope is not None:
@@ -121,7 +127,24 @@ if scope is not None:
 require([(row["model"], row["variant"]) for row in candidates]
         == [(model, variant) for model in models for variant in variant_names],
         "selection candidate inventory differs from its reviewed scope")
-if scope == "scaled2x-only":
+scaled = scope in ("scaled2x-only", "long2x-only")
+long_run = scope == "long2x-only"
+if long_run:
+    protocol = {
+        "epochs": 120, "batch_size": 128, "seed": 2026, "learning_rate": 0.001,
+        "aux_weight": 0.1, "num_workers": 2, "stop_on_overfit": True,
+    }
+    stopping_rule = {
+        "minimum_confirmation_epoch": 40, "block_epochs": 5, "validation_increase_fraction": 0.10,
+        "training_decrease_fraction": 0.02, "consecutive_blocks": 3, "metric": "mean_xy_error_px",
+    }
+    require(all(type(plan.get(key)) is type(value) and plan[key] == value
+                for key, value in protocol.items()), "unexpected long2x training protocol")
+    require(plan.get("overfit_stopping_rule", stopping_rule) == stopping_rule,
+            "unexpected reviewed overfit stopping rule")
+    steps_per_epoch = (counts["train"] + protocol["batch_size"] - 1) // protocol["batch_size"]
+if scaled:
+    scaled_variant = variant_names[0]
     references = plan["scale_references"]
     ratio_min, ratio_max = plan["scale_ratio_min"], plan["scale_ratio_max"]
     require((ratio_min, ratio_max) == (1.9, 2.1), "invalid reviewed bounds for the scaled parameter ratio")
@@ -136,8 +159,8 @@ if scope == "scaled2x-only":
     }
     for model in models:
         variants, reference = plan["variants"][model], references[model]
-        require(set(variants) == {"scaled2x"}, f"{model} must have one scaled2x variant")
-        capacity = variants["scaled2x"]
+        require(set(variants) == {scaled_variant}, f"{model} must have one {scaled_variant} variant")
+        capacity = variants[scaled_variant]
         reference_geometry, scaled_geometry = geometries[model]
         reference_values = tuple(reference.get(key) for key in ("width", "depth", "parameter_count"))
         require(
@@ -196,11 +219,45 @@ for index, winner in enumerate(winners):
     require(all(type(report["config"][key]) is type(winner[key]) is type(capacity[key]) is int
                 and report["config"][key] == winner[key] == capacity[key] for key in ("width", "depth")),
             f"{model} width/depth differs from review")
-    if scope == "scaled2x-only":
+    if scaled:
         count = winner["parameter_count"]
         require(type(report["parameter_count"]) is type(count) is int and count == geometries[model][1][2]
                 and ratio_min <= count / references[model]["parameter_count"] <= ratio_max,
                 f"{model} parameter count or ratio differs from review")
+    if long_run:
+        require(all(type(report["config"].get(key)) is type(value) and report["config"][key] == value
+                    for key, value in protocol.items()) and report["overfit_stopping_rule"] == stopping_rule,
+                f"{model} long2x fit protocol differs from review")
+        stop = report["stopping"]
+        epoch, stop_reason = stop["epoch"], stop["reason"]
+        require(type(epoch) is int and 1 <= epoch <= protocol["epochs"]
+                and stop["stopped_early"] is (epoch < protocol["epochs"])
+                and type(report["optimizer_steps"]) is int and report["optimizer_steps"] == epoch * steps_per_epoch
+                and report["max_steps"] == protocol["epochs"] * steps_per_epoch,
+                f"{model} completed epoch, optimizer steps, or epoch budget differ from review")
+        if stop_reason == "epoch_budget":
+            require(epoch == protocol["epochs"], f"{model} did not reach its reported epoch budget")
+        else:
+            block_epochs = stopping_rule["block_epochs"]
+            confirmations = stopping_rule["consecutive_blocks"]
+            earliest = stopping_rule["minimum_confirmation_epoch"] + (confirmations - 1) * block_epochs
+            require(stop_reason == "overfit" and earliest <= epoch and epoch % block_epochs == 0
+                    and stop["consecutive_confirming_blocks"] == confirmations,
+                    f"{model} reported an invalid overfit stopping epoch")
+            earlier, latest = stop["reference_block"], stop["latest_block"]
+            require(earlier["last_epoch"] % block_epochs == 0
+                    and block_epochs <= earlier["last_epoch"] <= epoch - confirmations * block_epochs
+                    and earlier["first_epoch"] == earlier["last_epoch"] - block_epochs + 1
+                    and latest["last_epoch"] == epoch and latest["first_epoch"] == epoch - block_epochs + 1,
+                    f"{model} reported invalid overfit block timing")
+            train, val = "training_mean_xy_error_px", "validation_mean_xy_error_px"
+            require(all(type(block[key]) in (int, float) and math.isfinite(block[key]) and block[key] >= 0
+                        for block in (earlier, latest) for key in (train, val))
+                    and latest[train] < earlier[train]
+                    and latest[train] <= earlier[train] * (1 - stopping_rule["training_decrease_fraction"])
+                    and latest[val] > earlier[val]
+                    and latest[val] >= earlier[val] * (1 + stopping_rule["validation_increase_fraction"]),
+                    f"{model} reported overfit block fails the reviewed train/validation divergence")
     require((fit_dir / report["selected_checkpoint"]).resolve(strict=True) == checkpoint
             and digest(checkpoint) == winner["checkpoint_sha256"],
             f"{model} checkpoint differs from the frozen winner")
