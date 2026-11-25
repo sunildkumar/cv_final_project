@@ -62,6 +62,20 @@ mean Euclidean XY error in pixels, and sample count. The auxiliary model
 also records masked future embedding MSE and its valid target count. Test
 writes ordered per-example predictions for comparison and visualization.
 
+### Stop on sustained overfitting
+
+For a longer standalone fit, use `--epochs 120 --stop-on-overfit`. The
+optional rule compares nonoverlapping five-epoch averages of train and
+validation mean Euclidean XY error. The reference is the earlier block with
+the lowest average validation error. Starting with the block ending at
+epoch 40, three consecutive blocks must have at least 10% higher validation
+error and at least 2% lower training error than the reference. A new best
+validation block or a nonconfirming block resets the count.
+
+The first possible early stop is epoch 50. The epoch limit still caps the run.
+The checkpoint is chosen by the lowest single-epoch validation XY error.
+The fit report and W&B summary record the stopping epoch and reason.
+
 ## Run the reviewed S5c comparison
 
 Run from a clean checkout of the reviewed commit on floodcity. Use the prepared
