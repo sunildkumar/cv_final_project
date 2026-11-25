@@ -1,8 +1,10 @@
 # 2026-11-24 — LIBERO embeddings; Dataset
 
-PR: pending creation. Implementation on `codex/libero-embedding-dataset` from
-main 3579703. Aditya requested publication on November 25, 2026. The log retains
-its November 24 creation date per the repository naming convention.
+PR: https://github.com/sunildkumar/cv_final_project/pull/20
+
+Implementation on `codex/libero-embedding-dataset` from main 3579703. Aditya
+requested publication on November 25, 2026. The log retains its November 24
+creation date per the repository naming convention.
 
 ## Work and tooling
 
@@ -70,6 +72,10 @@ by the new tests. A fake encoder intentionally produces width-5 embeddings.
   implementation branch still starts at current main 3579703. No rebase or
   implementation changes were needed. CI outcomes will be reported only after
   an actual run; the local verification above is from November 24.
+- Committed the implementation as 09f6ff0, pushed the new branch, and opened
+  PR #20 against main using the repository template and agent-log link. No merge
+  performed. This log-link update records the actual publication outcome; no
+  remote CI pass is claimed here.
 
 ## Remaining limitations
 
