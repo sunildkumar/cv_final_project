@@ -36,7 +36,7 @@ def _select(source):
     return config, records, index, test[index], speeds[index]
 
 
-def _selected_models(run_root, source_hash):
+def _selected_models(run_root, source_hash, device):
     import torch
     from .synthetic_single_fit import _ARCHITECTURES, _new_model
 
@@ -51,6 +51,7 @@ def _selected_models(run_root, source_hash):
     )
     _require(checksum_path.read_text() == checksums, "selection checksum inventory differs")
     models = {}
+    batch_sizes = set()
     for binding in selection:
         name = binding["model"]
         fit_path = _resolve(run_root, binding["fit_report"])
@@ -75,8 +76,12 @@ def _selected_models(run_root, source_hash):
                  f"{name} checkpoint must contain the trained forecasting model")
         model = _new_model(name, fit["model_settings"])
         model.load_state_dict({key.removeprefix("model."): value for key, value in state.items()}, strict=True)
-        models[name] = model.eval()
-    return models, _digest(path), _digest(checksum_path)
+        batch_size = fit["config"]["batch_size"]
+        _require(type(batch_size) is int and batch_size > 0, f"{name} has an invalid evaluation batch size")
+        batch_sizes.add(batch_size)
+        models[name] = model.to(device).eval()
+    _require(len(batch_sizes) == 1, "selected models must share the same evaluation batch size")
+    return models, batch_sizes.pop(), _digest(path), _digest(checksum_path)
 
 
 def _load_encoder(device):
@@ -102,23 +107,26 @@ def _rolling_inputs(frames, cutoff):
     return [list(bounds) for bounds in ranges], np.ascontiguousarray(clipped.transpose(0, 4, 1, 2, 3))
 
 
-def _rolling_predictions(encoder, models, frames, width, height):
+def _rolling_predictions(encoder, models, frames, width, height, device, batch_size, row_index):
     import torch
     from .synthetic_single_fit import _AUXILIARY
 
     rows = []
-    scale = torch.tensor([width - 1, height - 1], dtype=torch.float32)
+    scale = torch.tensor([width - 1, height - 1], dtype=torch.float32, device=device)
     with torch.inference_mode():
         for cutoff in CUTOFFS:
             ranges, clips = _rolling_inputs(frames, cutoff)
-            observed = torch.from_numpy(_embeddings(encoder, clips, width=1024))[None]
+            observed = torch.from_numpy(_embeddings(encoder, clips, width=1024)).to(device)
+            # Reproduce the evaluation kernel geometry without bringing other test
+            # examples into the forecast. These architectures have no batch coupling.
+            observed = observed[None].repeat(batch_size, 1, 1)
             predictions = {}
             for name, model in models.items():
                 output = model(observed)
                 xy = output[0] if name == _AUXILIARY else output
-                _require(xy.shape == (1, 2) and torch.isfinite(xy).all(),
+                _require(xy.shape == (batch_size, 2) and torch.isfinite(xy).all(),
                          f"{name} returned invalid XY at cutoff {cutoff}")
-                predictions[name] = (xy[0] * scale).tolist()
+                predictions[name] = (xy[row_index] * scale).tolist()
             rows.append({
                 "cutoff_frame": cutoff, "target_frame": cutoff + TARGET_OFFSET,
                 "observed_clip_ranges": ranges, "predicted_xy": predictions,
@@ -143,9 +151,26 @@ def forecast(source_manifest, run_root, device, *, load_encoder=_load_encoder):
     frames_count = OBSERVED_FRAMES + FUTURE_FRAMES
     _require(frames.shape == (frames_count, config.height, config.width, 3),
              "decoded source is missing frames or has different geometry")
-    models, binding_hash, checksum_hash = _selected_models(run_root, source_hash)
+    if device == "cuda:0":
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    models, configured_batch, binding_hash, checksum_hash = _selected_models(run_root, source_hash, device)
+    batch_start = index // configured_batch * configured_batch
+    batch_size = min(configured_batch, len(test_records) - batch_start)
+    row_index = index - batch_start
     encoder = load_encoder(device)
-    predictions = _rolling_predictions(encoder, models, frames, config.width, config.height)
+    previous_mode = torch.are_deterministic_algorithms_enabled()
+    previous_warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+    previous_cudnn_deterministic = torch.backends.cudnn.deterministic
+    try:
+        if device == "cuda:0":
+            torch.use_deterministic_algorithms(True)
+            torch.backends.cudnn.deterministic = True
+        predictions = _rolling_predictions(
+            encoder, models, frames, config.width, config.height, device, batch_size, row_index,
+        )
+    finally:
+        torch.use_deterministic_algorithms(previous_mode, warn_only=previous_warn_only)
+        torch.backends.cudnn.deterministic = previous_cudnn_deterministic
 
     # Access exact target positions and saved test predictions only after all rolling predictions.
     times = np.arange(frames_count) * config.dt
@@ -187,7 +212,13 @@ def forecast(source_manifest, run_root, device, *, load_encoder=_load_encoder):
             "encoder_device": device,
             "encoder_clip_batch_size": 2,
             "encoder_gpu_uuid": os.environ.get("CUDA_VISIBLE_DEVICES") if device == "cuda:0" else None,
-            "predictor_device": "cpu",
+            "predictor_device": device,
+            "predictor_configured_batch_size": configured_batch,
+            "predictor_effective_batch_size": batch_size,
+            "predictor_row_index_in_batch": row_index,
+            "predictor_replicates_selected_input": True,
+            "predictor_cuda_deterministic": device == "cuda:0",
+            "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
             "environment": _environment(),
             "torch": str(torch.__version__),
             "torch_cuda": torch.version.cuda,
