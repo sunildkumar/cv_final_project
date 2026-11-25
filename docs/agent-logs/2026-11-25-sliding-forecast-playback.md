@@ -1,5 +1,7 @@
 # 2026-11-25 — Sliding forecast playback
 
+PR [#21](https://github.com/sunildkumar/cv_final_project/pull/21)
+
 ## Work and tooling
 
 Codex agents implemented the forecast and rendering tools and reviewed the
@@ -23,6 +25,8 @@ and an inference at each available frame.
 The [experiment report](../experiments/s5-sliding-forecast.md) records the
 sample-selection rule, 38 causal cutoffs, original checkpoint checks, and
 reproduction commands. The local H.264 playback contains 161 frames at 9 fps.
+The base CPU suite passed 116 tests with 11 skips. The encoder CPU suite
+passed 221 tests with one skip.
 
 ## Remaining limitations
 
