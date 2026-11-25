@@ -20,7 +20,7 @@ from .video.encoder import MODEL_ID, MODEL_REVISION, FrozenVJEPAEncoder
 from .video.folder_cache import _decoded_sha256, _embeddings
 
 
-CUTOFFS = tuple(range(CUTOFF_FRAME, 109, 3))
+CUTOFFS = tuple(range(CUTOFF_FRAME, OBSERVED_FRAMES + FUTURE_FRAMES - TARGET_OFFSET))
 REFERENCE_TOLERANCE_PX = 1e-3
 
 
@@ -139,7 +139,7 @@ def forecast(source_manifest, run_root, device, *, load_encoder=_load_encoder):
     record = test_records[index]
     _require(record["sample_id"] == sample.sample_id and record["trajectory_id"] == _trajectory_id(sample),
              "selected source trajectory differs from the deterministic generator")
-    frames = _paired_frames(source_path.parent, record)
+    frames = np.ascontiguousarray(_paired_frames(source_path.parent, record))
     frames_count = OBSERVED_FRAMES + FUTURE_FRAMES
     _require(frames.shape == (frames_count, config.height, config.width, 3),
              "decoded source is missing frames or has different geometry")
