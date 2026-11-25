@@ -25,6 +25,11 @@ extra variants, and incorrect dimensions. The evaluator rejected an altered
 checkpoint and an incorrect joint depth. The report tests cover both the original
 capacity protocol and the joint ordering and binding.
 
+The base CPU suite passed 115 tests with 10 skips. The encoder CPU suite
+passed 219 tests with one skip. All four 60-epoch GPU fits and four
+post-binding test evaluations completed. Their eight online W&B links
+are in the [standalone report](../experiments/s5-joint-capacity.md).
+
 ## Remaining limitations
 
 The comparison uses one seed and the synthetic acceleration split from S5.
