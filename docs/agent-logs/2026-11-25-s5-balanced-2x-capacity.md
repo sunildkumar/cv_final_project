@@ -1,5 +1,7 @@
 # 2026-11-25 — S5 balanced 2× capacity
 
+PR [#24](https://github.com/sunildkumar/cv_final_project/pull/24)
+
 ## Work and tooling
 
 Sunil requested a roughly twofold parameter increase, with both width and depth
