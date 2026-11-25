@@ -136,7 +136,7 @@ def _cards(payload, positions, pixels):
             goal = row["target_frame"]
             draw.text((size[0] - 20, 52), f"Target {goal / FPS:0.2f} s   |   Forecast {count:02d}/{len(payload['predictions'])}",
                       font=body, fill=_TRUE, anchor="rt")
-            draw.text((size[0] // 2, 53), "Every frame · 4× slower", font=body,
+            draw.text((size[0] // 2, 53), "Every frame · 4x slower", font=body,
                       fill=_MUTED, anchor="mt")
         for item, (label, color) in enumerate(legend):
             draw.text((20 + item * ((size[0] - 38) // 3), 80), text=label,
