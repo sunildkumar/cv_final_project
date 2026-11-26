@@ -1,5 +1,7 @@
 # 2026-11-25 — S5 240-epoch training
 
+PR [#26](https://github.com/sunildkumar/cv_final_project/pull/26)
+
 ## Work and tooling
 
 Sunil authorized extending the four S5 balanced models to a 240-epoch
