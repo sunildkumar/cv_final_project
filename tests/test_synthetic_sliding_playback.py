@@ -73,3 +73,29 @@ def test_refuses_missing_cutoff(forecasts, tmp_path):
     forecasts.write_text(json.dumps(payload))
     with pytest.raises(ValueError, match="every forecast cutoff"):
         render_video(forecasts, tmp_path / "missing.mp4")
+
+
+@pytest.mark.parametrize("include_last", [False, True])
+def test_stride_and_hold_set_video_length(forecasts, tmp_path, include_last):
+    payload = json.loads(forecasts.read_text())
+    payload["stride"] = 8
+    predictions = payload["predictions"]
+    payload["predictions"] = predictions[::8]
+    if include_last:
+        payload["predictions"].append(predictions[-1])
+    forecasts.write_text(json.dumps(payload))
+    output = render_video(forecasts, tmp_path / "strided.mp4", hold_frames=2)
+    with av.open(str(output)) as container:
+        assert sum(1 for _ in container.decode(video=0)) == 9 + 2 * (5 + int(include_last))
+
+
+def test_requires_positive_playback_and_forecast_cadence(forecasts, tmp_path):
+    output = tmp_path / "invalid.mp4"
+    with pytest.raises(ValueError, match="hold frames must be a positive integer"):
+        render_video(forecasts, output, hold_frames=0)
+    payload = json.loads(forecasts.read_text())
+    payload["stride"] = 0
+    forecasts.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="forecast stride must be a positive integer"):
+        render_video(forecasts, output)
+    assert not output.exists()

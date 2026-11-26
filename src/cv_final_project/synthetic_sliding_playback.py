@@ -21,7 +21,7 @@ from .synthetic_video import (
 
 
 _FRAME_COUNT = OBSERVED_FRAMES + FUTURE_FRAMES
-_CUTOFFS = tuple(range(CUTOFF_FRAME, _FRAME_COUNT - TARGET_OFFSET))
+_LAST_CUTOFF = _FRAME_COUNT - TARGET_OFFSET - 1
 _HOLD_FRAMES = 4
 _SCALE = 4
 _BG, _CARD, _INK, _MUTED = "#101722", "#1b2737", "#eff5ff", "#a9b9d0"
@@ -69,14 +69,19 @@ def _read_forecasts(path):
     _close(np.asarray(record["target_xy"], dtype=np.float64), sample.target_positions[0],
            "recorded original target differs from the locally reproduced trajectory")
     rows = payload["predictions"]
-    _require(isinstance(rows, list) and len(rows) == len(_CUTOFFS),
-             "expected every forecast cutoff from frame 72 through 109")
-    for row, expected_cutoff in zip(rows, _CUTOFFS, strict=True):
+    stride = payload.get("stride", 1)
+    _require(type(stride) is int and stride > 0, "forecast stride must be a positive integer")
+    expected_cutoffs = list(range(CUTOFF_FRAME, _LAST_CUTOFF + 1, stride))
+    _require(isinstance(rows, list), "expected a list of forecasts")
+    cutoffs = [row["cutoff_frame"] for row in rows]
+    if expected_cutoffs[-1] != _LAST_CUTOFF and cutoffs and cutoffs[-1] == _LAST_CUTOFF:
+        expected_cutoffs.append(_LAST_CUTOFF)
+    _require(cutoffs == expected_cutoffs, f"expected every forecast cutoff for frame stride {stride}")
+    for row in rows:
         cutoff, target = row["cutoff_frame"], row["target_frame"]
         _require(
-            type(cutoff) is int and type(target) is int
-            and cutoff == expected_cutoff and target == cutoff + TARGET_OFFSET,
-            "cutoffs must cover every source frame and have a frame-aligned +3 s target",
+            type(cutoff) is int and type(target) is int and target == cutoff + TARGET_OFFSET,
+            "cutoffs must have a frame-aligned +3 s target",
         )
         _require(row["observed_clip_ranges"] == [[cutoff - 72, cutoff - 9], [cutoff - 63, cutoff]],
                  "observed clips must follow the approved two-window profile")
@@ -111,13 +116,15 @@ def _timeline(draw, width, height, font, index, row):
         draw.line((goal, y - 9, goal, y + 11), fill=_TRUE, width=3)
 
 
-def _cards(payload, positions, pixels):
+def _cards(payload, positions, pixels, hold_frames):
     height, width = pixels.shape[1:3]
     side = (width * _SCALE, height * _SCALE)
     panel_width, panel_height = side[0] + 26, side[1] + 57
     size = (panel_width * 2 + 48, panel_height * 2 + 194)
     size = tuple(value + value % 2 for value in size)
     headline, title, body = (ImageFont.load_default(size=points) for points in (24, 18, 15))
+    stride = payload.get("stride", 1)
+    cadence = "Every frame" if stride == 1 else f"Stride {stride}"
     legend = (
         ("White shape: current observation", "#ffffff"),
         ("Cyan ring: true +3 s position", _TRUE),
@@ -136,7 +143,7 @@ def _cards(payload, positions, pixels):
             goal = row["target_frame"]
             draw.text((size[0] - 20, 52), f"Target {goal / FPS:0.2f} s   |   Forecast {count:02d}/{len(payload['predictions'])}",
                       font=body, fill=_TRUE, anchor="rt")
-            draw.text((size[0] // 2, 53), "Every frame · 4x slower", font=body,
+            draw.text((size[0] // 2, 53), f"{cadence} · Hold {hold_frames}", font=body,
                       fill=_MUTED, anchor="mt")
         for item, (label, color) in enumerate(legend):
             draw.text((20 + item * ((size[0] - 38) // 3), 80), text=label,
@@ -171,17 +178,18 @@ def _cards(payload, positions, pixels):
         yield render(frame, None, 0)
     for count, row in enumerate(payload["predictions"], start=1):
         feature = render(row["cutoff_frame"], row, count)
-        for _ in range(_HOLD_FRAMES):
+        for _ in range(hold_frames):
             yield feature
 
 
-def render_video(forecasts, output):
+def render_video(forecasts, output, *, hold_frames=_HOLD_FRAMES):
     """Render an MP4 from immutable user-selected predictions, on CPU only."""
     output = Path(output)
     _require(output.suffix.lower() == ".mp4" and not output.exists(), "output must be a fresh MP4 path")
+    _require(type(hold_frames) is int and hold_frames > 0, "hold frames must be a positive integer")
     payload, positions, pixels = _read_forecasts(forecasts)
     output.parent.mkdir(parents=True, exist_ok=True)
-    frames = iter(_cards(payload, positions, pixels))
+    frames = iter(_cards(payload, positions, pixels, hold_frames))
     first = next(frames)
     with output.open("xb") as handle, av.open(handle, mode="w", format="mp4") as container:
         stream = container.add_stream("libx264", rate=FPS)
@@ -202,9 +210,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--forecasts", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--hold-frames", type=int, default=_HOLD_FRAMES,
+                        help="video frames to display each forecast for (default: %(default)s)")
     args = parser.parse_args(argv)
     try:
-        print(render_video(args.forecasts, args.output))
+        print(render_video(args.forecasts, args.output, hold_frames=args.hold_frames))
     except (KeyError, OSError, ValueError) as exc:
         parser.exit(2, f"sliding playback: {exc}\n")
 
