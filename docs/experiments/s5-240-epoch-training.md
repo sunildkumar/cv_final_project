@@ -49,9 +49,8 @@ root, recompute the plan digest, load the authorized Forge W&B credential,
 and launch one worker per assigned A100 as in
 [the 120-epoch procedure](s5-extended-training.md#reproduce).
 
-The selection command takes the archived **120-epoch** fit root and selection
-rather than the 60-epoch archive. The exact paths and selection digest are in
-the frozen 240-epoch plan. The test launcher takes the new frozen selection.
+The selection command takes the archived **120-epoch** fit root and selection.
+The frozen 240-epoch plan records their exact paths and the selection digest. The test launcher takes the new frozen selection.
 
 Artifacts are under `/millcreek/home/sunil/cv_final_project/outputs/s5-longer-240.rwe1C5` on floodcity. This comparison uses one
 training seed and the same synthetic test split as the earlier S5 studies.
