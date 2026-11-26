@@ -1,5 +1,7 @@
 # 2026-11-25 — S5 configurable replay
 
+PR: [#27](https://github.com/sunildkumar/cv_final_project/pull/27)
+
 ## Work and tooling
 
 Sunil requested a fresh four-model replay and a reusable script. Codex
