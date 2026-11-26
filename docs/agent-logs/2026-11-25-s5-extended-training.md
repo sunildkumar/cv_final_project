@@ -26,6 +26,14 @@ seed, and balanced-2× model settings as the 60-epoch references.
 The callback passed CPU tests that cover matching epoch metrics, reset behavior,
 budget ceilings, and preservation of the lowest-error validation checkpoint.
 
+All four 120-epoch fits and four held-out evaluations passed. The independent
+auditor recomputed the stopping rule from the CSV traces and found zero
+absolute train/validation pixel error differences for the first 60 epochs
+versus the archive. The base CPU suite passed 117 tests with ten skips. The
+encoder CPU suite passed 221 tests with one skip. The focused Lightning and
+artifact tests passed 26. The [experiment report](../experiments/s5-extended-training.md)
+links the eight online W&B runs and the exact run plan.
+
 ## Remaining limitations
 
 The comparison uses one training seed and the synthetic split from S5.
