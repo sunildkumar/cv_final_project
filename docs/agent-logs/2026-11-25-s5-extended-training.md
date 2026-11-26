@@ -1,5 +1,7 @@
 # 2026-11-25 — Extended S5 training
 
+PR [#25](https://github.com/sunildkumar/cv_final_project/pull/25)
+
 ## Work and tooling
 
 Sunil authorized the longer S5 fits with the sustained-overfit stopping rule.
