@@ -26,6 +26,7 @@ _SCOPED_VARIANTS = {
 }
 _SELECTION = {"monitor": _MONITOR, "mode": "min"}
 _LONG_EPOCHS = 120
+_LONG_CEILINGS = (_LONG_EPOCHS, 240)
 _OVERFIT = {
     "minimum_confirmation_epoch": 40, "block_epochs": 5,
     "validation_increase_fraction": 0.10, "training_decrease_fraction": 0.02,
@@ -143,7 +144,12 @@ def _error_curve(path, epochs):
     return [(train[epoch], validation[epoch]) for epoch in range(epochs)]
 
 
-def _stop_summary(curve):
+def _long_ceiling(value):
+    _require(type(value) is int and value in _LONG_CEILINGS, "long2x ceiling must be 120 or 240 epochs")
+    return value
+
+
+def _stop_summary(curve, max_epochs):
     block_size = _OVERFIT["block_epochs"]
     reference, consecutive = None, 0
     for epoch in range(block_size, len(curve) + 1, block_size):
@@ -162,14 +168,14 @@ def _stop_summary(curve):
                     and training < best_train and training <= best_train * (1 - _OVERFIT["training_decrease_fraction"]))
         consecutive = consecutive + 1 if confirms else 0
         if consecutive == _OVERFIT["consecutive_blocks"]:
-            return {"reason": "overfit", "epoch": epoch, "stopped_early": epoch < _LONG_EPOCHS,
+            return {"reason": "overfit", "epoch": epoch, "stopped_early": epoch < max_epochs,
                     "reference_block": reference, "latest_block": block,
                     "consecutive_confirming_blocks": consecutive}
-    return {"reason": "epoch_budget", "epoch": _LONG_EPOCHS, "stopped_early": False}
+    return {"reason": "epoch_budget", "epoch": max_epochs, "stopped_early": False}
 
 
-def _validate_stop(fit, curve, model):
-    reported, replayed = fit["stopping"], _stop_summary(curve)
+def _validate_stop(fit, curve, model, max_epochs):
+    reported, replayed = fit["stopping"], _stop_summary(curve, max_epochs)
     _require(replayed["epoch"] == len(curve) and reported.keys() == replayed.keys(),
              f"{model} stopping evidence differs from the curve")
     for key, value in replayed.items():
@@ -192,7 +198,7 @@ def _fit(root, model, variant, plan, ids):
     config = {"model": model, **_BUDGET, **settings}
     long = variant == "long2x"
     if long:
-        config.update(epochs=_LONG_EPOCHS, stop_on_overfit=True)
+        config.update(epochs=_long_ceiling(plan["epochs"]), stop_on_overfit=True)
     fit = _artifact(fit_path)
     _validate_report(fit, "fit", config, plan, ids)
     epochs = config["epochs"]
@@ -213,7 +219,7 @@ def _fit(root, model, variant, plan, ids):
     csv_path = _resolve(directory, fit["metrics_csv"])
     score = _fit_curve(csv_path, epochs_completed, _COUNTS, model == _JOINT)
     if long:
-        _validate_stop(fit, _error_curve(csv_path, epochs_completed), model)
+        _validate_stop(fit, _error_curve(csv_path, epochs_completed), model, epochs)
     _close(fit["validation_mean_xy_error_px"], score, f"{model}/{variant} validation minimum")
     ckpt = _resolve(directory, fit["selected_checkpoint"])
     checkpoint_sha = _digest(ckpt)
@@ -230,10 +236,12 @@ def _fit(root, model, variant, plan, ids):
 
 def _markdown(selection, fits, tests=None):
     scope = selection.get("selection_scope")
+    duration_comparison = selection.get("long2x_comparison", {})
+    max_epochs = duration_comparison.get("max_epochs", _LONG_EPOCHS)
     if scope == "long2x-only":
         title = "S5 training-duration follow-up"
         method = ("The balanced 2× configurations were refit from the same seed. "
-                  "Training ran for up to 120 epochs, with earlier stopping after sustained train/validation divergence. "
+                  f"Training ran for up to {max_epochs} epochs, with earlier stopping after sustained train/validation divergence. "
                   "Each fit's checkpoint minimizes validation mean Euclidean XY error.")
     elif scope == "scaled2x-only":
         title = "S5 approximately doubled parameter follow-up"
@@ -248,7 +256,7 @@ def _markdown(selection, fits, tests=None):
         title = "S5 width/depth ablation" if tests else "S5 width/depth validation selections"
         method = ("For each architecture, the variant with the lowest validation mean Euclidean XY error "
                   "was selected. Exact ties favor original, then wide, then deep.")
-    duration = f"up to {_LONG_EPOCHS}" if scope == "long2x-only" else str(_BUDGET["epochs"])
+    duration = f"up to {max_epochs}" if scope == "long2x-only" else str(_BUDGET["epochs"])
     lines = [
         f"# {title}", "", method,
         f"Each fit used Adam at learning rate {_BUDGET['learning_rate']:g}, "
@@ -299,22 +307,24 @@ def _markdown(selection, fits, tests=None):
             delta = row["validation_mean_xy_error_px"] - prior_score
             lines.append(f"| {_MODELS[model]} | {baseline['variant']} | {baseline['parameter_count']:,} | "
                          f"{ratio:.3f}× | {prior_score:.4f} | {delta:+.4f} |")
-    duration_comparison = selection.get("long2x_comparison")
     if duration_comparison:
+        comparison_epochs = duration_comparison.get("comparison_epochs", _BUDGET["epochs"])
         lines += [
             "", "## Validation comparison by training duration", "",
-            f"Archived balanced selection SHA-256 `{duration_comparison['scaled_selection_sha256']}`", "",
-            "| Architecture | Epochs completed | Stop | Prefix coverage | Prefix best (px) | Full run best (px) | Full minus prefix (px) | Archived 60-epoch best (px) | Full minus archived (px) |",
-            "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            f"Archived selection SHA-256 `{duration_comparison['scaled_selection_sha256']}`", "",
+            f"| Architecture | Epochs completed | Stop | Prefix coverage | Prefix best (px) | Full run best (px) | Full minus prefix (px) | Archived coverage | Archived best (px) | Full minus archived (px) |",
+            "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for model, comparison in duration_comparison["models"].items():
             prefix = comparison["prefix_best"]
             full = comparison["full_best"]
             archived = comparison["archived_best"]["validation_mean_xy_error_px"]
+            archive_completed = comparison["archived_best"].get("completed_epochs", comparison_epochs)
             lines.append(f"| {_MODELS[model]} | {comparison['completed_epochs']} | {comparison['stop_reason']} | "
-                         f"{comparison['prefix_epochs']}/60 | {prefix['validation_mean_xy_error_px']:.4f} (epoch {prefix['epoch']}) | "
+                         f"{comparison['prefix_epochs']}/{comparison_epochs} | {prefix['validation_mean_xy_error_px']:.4f} (epoch {prefix['epoch']}) | "
                          f"{full['validation_mean_xy_error_px']:.4f} (epoch {full['epoch']}) | "
-                         f"{full['validation_mean_xy_error_px'] - prefix['validation_mean_xy_error_px']:+.4f} | {archived:.4f} | "
+                         f"{full['validation_mean_xy_error_px'] - prefix['validation_mean_xy_error_px']:+.4f} | "
+                         f"{archive_completed}/{comparison_epochs} | {archived:.4f} | "
                          f"{full['validation_mean_xy_error_px'] - archived:+.4f} |")
         if duration_comparison["archive_curves_audited"]:
             lines += [
@@ -323,7 +333,7 @@ def _markdown(selection, fits, tests=None):
             ]
             for model, comparison in duration_comparison["models"].items():
                 replay = comparison["archived_prefix_replay"]
-                lines.append(f"| {_MODELS[model]} | {comparison['prefix_epochs']} | "
+                lines.append(f"| {_MODELS[model]} | {replay.get('compared_epochs', comparison['prefix_epochs'])} | "
                              f"{replay['max_absolute_train_difference_px']:.6g} | "
                              f"{replay['max_absolute_validation_difference_px']:.6g} |")
     if tests:
@@ -350,7 +360,8 @@ def _prior_candidates(path, sha, plan, scope):
     rows = prior["candidates"]
     _require([(row["model"], row["variant"]) for row in rows] == expected,
              "prior candidate matrix differs")
-    sizes = _approved_variants(joint_only=scope == "joint-only", scaled2x=scope == "scaled2x-only")
+    sizes = _approved_variants(joint_only=scope == "joint-only", scaled2x=scope == "scaled2x-only",
+                               long2x=scope == "long2x-only")
     scores = {model: {} for model in _MODELS}
     for row in rows:
         model, variant = row["model"], row["variant"]
@@ -395,9 +406,18 @@ def _best_epoch(curve):
 
 
 def _long2x_comparison(archive, archive_sha, archive_root, plan, ids, root, winners, fits):
-    prior, _ = _prior_candidates(archive, archive_sha, plan, "scaled2x-only")
+    max_epochs = _long_ceiling(plan["epochs"])
+    long_archive = max_epochs > _LONG_EPOCHS
+    comparison_epochs = _LONG_EPOCHS if long_archive else _BUDGET["epochs"]
+    archive_scope, archive_variant = ("long2x-only", "long2x") if long_archive else ("scaled2x-only", "scaled2x")
+    _require(not long_archive or archive_root is not None, "240-epoch comparison requires the archived fit root")
+    prior, _ = _prior_candidates(archive, archive_sha, plan, archive_scope)
     archive_data = _pinned(archive, archive_sha)
-    archive_plan = {**archive_data, "variants": _approved_variants(scaled2x=True)}
+    if long_archive:
+        _require(archive_data["long2x_comparison"].get("max_epochs", _LONG_EPOCHS) == comparison_epochs,
+                 "240-epoch comparison requires the archived 120-epoch ceiling")
+    archive_plan = {**archive_data, "epochs": comparison_epochs,
+                    "variants": _approved_variants(scaled2x=not long_archive, long2x=long_archive)}
     models = {}
     for row, saved in zip(winners, prior, strict=True):
         model = row["model"]
@@ -405,7 +425,7 @@ def _long2x_comparison(archive, archive_sha, archive_root, plan, ids, root, winn
         report = fits[(model, "long2x")]
         completed = report["stopping"]["epoch"]
         curve = _error_curve(_resolve(root, row["metrics_csv"]), completed)
-        prefix = curve[:_BUDGET["epochs"]]
+        prefix = curve[:comparison_epochs]
         summary = {
             "completed_epochs": completed, "stop_reason": report["stopping"]["reason"],
             "prefix_epochs": len(prefix), "prefix_best": _best_epoch(prefix), "full_best": _best_epoch(curve),
@@ -413,17 +433,21 @@ def _long2x_comparison(archive, archive_sha, archive_root, plan, ids, root, winn
                                                          "checkpoint_sha256", "metrics_csv_sha256")},
         }
         if archive_root is not None:
-            audited, _ = _fit(archive_root, model, "scaled2x", archive_plan, ids)
+            audited, archived_fit = _fit(archive_root, model, archive_variant, archive_plan, ids)
             _require(audited == saved, f"{model} archived fit differs from its binding")
-            archive_curve = _error_curve(_resolve(archive_root, saved["metrics_csv"]), _BUDGET["epochs"])
+            archive_completed = archived_fit["stopping"]["epoch"] if long_archive else comparison_epochs
+            archive_curve = _error_curve(_resolve(archive_root, saved["metrics_csv"]), archive_completed)
             summary["archived_best"].update(_best_epoch(archive_curve))
+            summary["archived_best"]["completed_epochs"] = archive_completed
+            overlap = min(len(prefix), archive_completed)
             differences = [(abs(train - old_train), abs(val - old_val))
-                           for (train, val), (old_train, old_val) in zip(prefix, archive_curve[:len(prefix)], strict=True)]
+                           for (train, val), (old_train, old_val) in zip(prefix[:overlap], archive_curve[:overlap], strict=True)]
             train, validation = map(max, zip(*differences, strict=True))
-            summary["archived_prefix_replay"] = {"max_absolute_train_difference_px": train,
+            summary["archived_prefix_replay"] = {"compared_epochs": overlap, "max_absolute_train_difference_px": train,
                                                  "max_absolute_validation_difference_px": validation}
         models[model] = summary
-    return {"scaled_selection_sha256": archive_sha, "archive_curves_audited": archive_root is not None,
+    return {"scaled_selection_sha256": archive_sha, "max_epochs": max_epochs, "comparison_epochs": comparison_epochs,
+            "archive_curves_audited": archive_root is not None,
             "models": models}
 
 
@@ -433,7 +457,7 @@ def select(plan_path, plan_sha, output, *, fit_root=None, source_path=None, cach
            scaled_fit_root=None):
     """Verify all required fits and bind the four permitted held-out checkpoints."""
     plan = _pinned(plan_path, plan_sha)
-    budget = {**_BUDGET, "epochs": _LONG_EPOCHS, "stop_on_overfit": True} if long2x else _BUDGET
+    budget = {**_BUDGET, "epochs": _long_ceiling(plan["epochs"]), "stop_on_overfit": True} if long2x else _BUDGET
     _require(all(type(plan.get(key)) is type(value) and plan[key] == value
                  for key, value in budget.items()), "fit plan budget differs")
     _require(sum((joint_only, scaled2x, long2x)) <= 1, "select one follow-up scope")
@@ -449,10 +473,10 @@ def select(plan_path, plan_sha, output, *, fit_root=None, source_path=None, cach
     _require(scaled2x == (joint_selection is not None) and (not scaled2x or prior_selection is not None),
              "scaled2x requires pinned prior and joint selections")
     _require((scaled_selection is None) == (scaled_selection_sha is None) and long2x == (scaled_selection is not None),
-             "long2x requires a pinned balanced selection")
+             "long2x requires a pinned comparison selection")
     if long2x:
         _require(plan.get("scaled_selection_sha256", scaled_selection_sha) == scaled_selection_sha,
-                 "long2x plan balanced selection SHA-256 differs")
+                 "long2x plan comparison selection SHA-256 differs")
         _require(plan.get("overfit_stopping_rule", _OVERFIT) == _OVERFIT, "long2x plan stopping rule differs")
     if scaled2x:
         expected_references = {model: dict(zip(_CAPACITY_KEYS, values, strict=True))
@@ -558,6 +582,8 @@ def report(selection_path, selection_sha, fit_root, test_root, source_path, outp
     approved = _approved_variants(joint_only=scope == "joint-only", scaled2x=scope == "scaled2x-only",
                                  long2x=scope == "long2x-only")
     plan = {**selection, "variants": approved}
+    if scope == "long2x-only":
+        plan["epochs"] = _long_ceiling(selection["long2x_comparison"].get("max_epochs", _LONG_EPOCHS))
     fits, tests = {}, {}
     for row in selection["candidates"]:
         model, variant = row["model"], row["variant"]

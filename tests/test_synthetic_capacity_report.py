@@ -223,13 +223,13 @@ def test_scaled2x_compares_across_both_archives(tmp_path, comparison):
     assert final.read_text().count("| scaled2x | 5.0000 |") == 4
 
 
-def _duration_fit(root, model, variant, curve, *, stopping=None):
+def _duration_fit(root, model, variant, curve, *, stopping=None, max_epochs=120):
     settings = capacity._approved_variants(scaled2x=stopping is None, long2x=stopping is not None)
     _copy_fit(root, model, variant, settings[model][variant], capacity._SCALED2X_SETTINGS[model][2])
     directory = root / model / variant / "fit"
     report_path = directory / "report.json"
     fit = json.loads(report_path.read_bytes())
-    epochs = len(curve) if stopping is None else 120
+    epochs = len(curve) if stopping is None else max_epochs
     fit["config"]["epochs"] = epochs
     fit.update(max_steps=epochs, optimizer_steps=len(curve), validation_mean_xy_error_px=min(val for _, val in curve))
     if stopping is not None:
@@ -303,9 +303,46 @@ def test_long2x_replays_both_stopping_paths_and_audits_archive(tmp_path, compari
     assert final.read_text().count("| long2x | 5.0000 |") == 4
 
     report_path = root / "current_clip_mlp/long2x/fit/report.json"
-    invalid = json.loads(report_path.read_bytes())
+    original = report_path.read_bytes()
+    invalid = json.loads(original)
     invalid["stopping"]["latest_block"]["validation_mean_xy_error_px"] = 99.
     _write(report_path, invalid)
     with pytest.raises(ValueError, match="stopping latest_block"):
         capacity.select(plan, capacity._digest(plan), tmp_path / "invalid", long2x=True,
                         scaled_selection=archive, scaled_selection_sha=capacity._digest(archive))
+    report_path.write_bytes(original)
+
+    archived_root = tmp_path / "archived-120"
+    for index, model in enumerate(capacity._MODELS):
+        (archived_root / model).mkdir(parents=True)
+        (root / model / "long2x").rename(archived_root / model / "long2x")
+        if index == 0:
+            _duration_fit(root, model, "long2x", [(10., 10.)] * 35 + [(8., 12.)] * 15,
+                          stopping=early, max_epochs=240)
+        else:
+            declining = [(10., 120 - epoch / 2) for epoch in range(240)]
+            _duration_fit(root, model, "long2x", declining, max_epochs=240,
+                          stopping={"reason": "epoch_budget", "epoch": 240, "stopped_early": False})
+    plan_240 = _write(tmp_path / "long-plan-240.json", {
+        **json.loads(plan.read_bytes()), "epochs": 240, "scaled_fit_root": str(archived_root),
+        "scaled_selection_sha256": capacity._digest(selected),
+    })
+    selection_240 = capacity.select(plan_240, capacity._digest(plan_240), tmp_path / "long-240", long2x=True,
+                                    scaled_selection=selected, scaled_selection_sha=capacity._digest(selected))
+    binding_240 = json.loads(selection_240.read_bytes())
+    comparison_240 = binding_240["long2x_comparison"]
+    assert comparison_240["max_epochs"] == 240
+    assert comparison_240["comparison_epochs"] == 120
+    early_comparison = comparison_240["models"]["current_clip_mlp"]
+    assert early_comparison["archived_best"]["completed_epochs"] == 50
+    assert early_comparison["archived_prefix_replay"] == {"compared_epochs": 50,
+                                                         "max_absolute_train_difference_px": 0.,
+                                                         "max_absolute_validation_difference_px": 0.}
+    gru_comparison = comparison_240["models"]["causal_gru"]
+    assert gru_comparison["prefix_best"]["epoch"] == 120
+    assert gru_comparison["full_best"]["epoch"] == 240
+    assert gru_comparison["archived_prefix_replay"]["max_absolute_validation_difference_px"] == 59.5
+    test_240, final_240 = tmp_path / "long-test-240", tmp_path / "long-summary-240.md"
+    _write_test_reports(test_240, root, binding_240["winners"])
+    capacity.report(selection_240, capacity._digest(selection_240), root, test_240, source, final_240)
+    assert "50/120" in final_240.read_text()

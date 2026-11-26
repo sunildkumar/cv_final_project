@@ -130,8 +130,11 @@ require([(row["model"], row["variant"]) for row in candidates]
 scaled = scope in ("scaled2x-only", "long2x-only")
 long_run = scope == "long2x-only"
 if long_run:
+    epoch_budget = plan["epochs"]
+    require(type(epoch_budget) is int and epoch_budget in (120, 240),
+            "long2x requires a reviewed budget of 120 or 240 epochs")
     protocol = {
-        "epochs": 120, "batch_size": 128, "seed": 2026, "learning_rate": 0.001,
+        "epochs": epoch_budget, "batch_size": 128, "seed": 2026, "learning_rate": 0.001,
         "aux_weight": 0.1, "num_workers": 2, "stop_on_overfit": True,
     }
     stopping_rule = {

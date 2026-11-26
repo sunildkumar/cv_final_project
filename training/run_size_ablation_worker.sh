@@ -103,8 +103,9 @@ require(isinstance(variants, dict) and set(variants) == set(models)
 single_variant = next((name for name in ("joint", "scaled2x", "long2x") if name in variants[model]), None)
 variant_names = (single_variant,) if single_variant else ("original", "wide", "deep")
 stop_on_overfit = single_variant == "long2x"
-epochs = 120 if stop_on_overfit else 60
-require(type(plan.get("epochs")) is int and plan["epochs"] == epochs
+epochs = plan.get("epochs")
+allowed_epochs = (120, 240) if stop_on_overfit else (60,)
+require(type(epochs) is int and epochs in allowed_epochs
         and plan.get("stop_on_overfit", False) is stop_on_overfit,
         "epoch budget or overfit-stop flag differs from the reviewed mode")
 scaled = single_variant in ("scaled2x", "long2x")
