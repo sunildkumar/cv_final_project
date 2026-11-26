@@ -24,6 +24,12 @@ the 240-epoch budget, early stop reports, and invalid checkpoint and
 optimizer-step evidence. The report auditor compares the overlapping
 training and validation curves with the pinned 120-epoch archive.
 
+All four fits and checkpoint evaluations passed the artifact audit.
+The base CPU suite passed 117 tests with ten skips. The encoder CPU
+suite passed 221 tests with one skip, and 26 focused tests passed.
+The [experiment report](../experiments/s5-240-epoch-training.md) records
+stopping outcomes and the archived comparison.
+
 ## Remaining limitations
 
 The comparison uses one training seed and the same synthetic split as S5.
