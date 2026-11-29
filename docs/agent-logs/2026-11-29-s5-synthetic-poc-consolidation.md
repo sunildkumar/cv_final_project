@@ -1,5 +1,7 @@
 # 2026-11-29 — S5 synthetic POC consolidation
 
+PR [#28](https://github.com/sunildkumar/cv_final_project/pull/28)
+
 ## Work and tooling
 
 Sunil requested one review of the remaining synthetic proof-of-concept work.
