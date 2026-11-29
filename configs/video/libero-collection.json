@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "suite": "libero_10",
+  "task_ids": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  "episodes_per_task": 100,
+  "natural_attempts_per_task": 80,
+  "max_attempts_per_task": 150,
+  "min_failures_per_task": 20,
+  "min_successes_per_task": 20,
+  "max_steps": 600,
+  "fps": 20,
+  "seed": 2026,
+  "policy_id": "lerobot/pi0_libero_finetuned",
+  "policy_revision": "45dcc8fc0e02601c8ccf0554fbd1d26a55070c1f",
+  "assets_revision": "0b3ea86be5fe169d0fd036ae63d1070ec09e90f6",
+  "repo_id": "aditya-jain/libero-event-forecasting",
+  "public": true,
+  "noise_std": 0.35,
+  "intervention_start_fraction": 0.25
+}

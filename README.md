@@ -105,3 +105,10 @@ pattern. The [saved-embedding guide](docs/libero-embedding-data.md) covers the
 common tensor interface, explicit episode/task splits, masks, and optional
 robotics targets. A task-neutral reader also supports the common folder
 embedder's cache format; the existing synthetic training path is unchanged.
+
+For generated LIBERO trajectories including measured unsuccessful outcomes,
+see the [collection and Hugging Face handoff](docs/libero-collection.md). It
+provides a bounded pilot, a 1,000-video collection plan, resume/verification,
+native Hugging Face video-dataset packaging, explicit censored event labels and
+upload instructions for Sunil's GPU agent. Local checks use CPU fixtures;
+actual simulator/policy collection remains a server qualification task.

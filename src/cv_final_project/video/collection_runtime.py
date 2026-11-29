@@ -1,0 +1,168 @@
+"""Pinned Linux/CUDA adapter; inference follows LeRobot's evaluated policy path.
+
+This module is deliberately not imported by CPU dataset/collection utilities.
+"""
+
+from contextlib import nullcontext
+import os
+from pathlib import Path
+import subprocess
+
+import numpy as np
+
+from .collection import digest, perturb_action
+from .server import configure_libero, ensure_assets, preflight
+
+
+class LiberoRuntime:
+    def __init__(self, plan, output, task_id):
+        import torch
+        from huggingface_hub import snapshot_download
+
+        self.plan = plan
+        self.task_id = task_id
+        self.env = None
+        repo_root = Path(__file__).resolve().parents[3]
+        git_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo_root, text=True).strip()
+        changes = subprocess.check_output(["git", "diff", "HEAD", "--name-only"], cwd=repo_root, text=True).splitlines()
+        untracked_code = subprocess.check_output(
+            ["git", "ls-files", "--others", "--exclude-standard", "src", "server", "configs"],
+            cwd=repo_root, text=True).splitlines()
+        if any(p != ".DS_Store" for p in changes) or untracked_code:
+            raise RuntimeError("commit implementation changes before running collection")
+        environment = preflight(require_cuda=True)
+        if torch.cuda.device_count() != 1:
+            raise RuntimeError("expose exactly one leased GPU using CUDA_VISIBLE_DEVICES")
+        output = Path(output).resolve()
+        output.mkdir(parents=True, exist_ok=True)
+        os.environ.setdefault("MUJOCO_GL", "egl")
+        os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
+        # Each invocation owns its asset/config resolution directory.
+        import tempfile
+        runtime_dir = Path(tempfile.mkdtemp(prefix=f"runtime-task-{task_id:02d}-", dir=output))
+        configure_libero(runtime_dir)
+        assets = ensure_assets(runtime_dir, plan.assets_revision)
+        policy_path = snapshot_download(plan.policy_id, revision=plan.policy_revision)
+
+        from lerobot.configs import PreTrainedConfig
+        from lerobot.envs import make_env, make_env_pre_post_processors, close_envs
+        from lerobot.envs.configs import LiberoEnvConfig
+        from lerobot.envs.factory import descriptor_features
+        from lerobot.envs.utils import validate_checkpoint
+        from lerobot.policies import make_policy, make_pre_post_processors
+        # Register the one supported policy family without loading other optional policies.
+        from lerobot.policies.pi0.configuration_pi0 import PI0Config  # noqa: F401
+
+        cfg = PreTrainedConfig.from_pretrained(policy_path)
+        if cfg.type != "pi0":
+            raise ValueError("this adapter supports the pinned pi0 LIBERO checkpoint only")
+        cfg.device = "cuda"
+        cfg.pretrained_path = Path(policy_path)
+        cfg.pretrained_revision = plan.policy_revision
+        env_cfg = LiberoEnvConfig(task=plan.suite, task_ids=[task_id], fps=plan.fps,
+                                  observation_height=256, observation_width=256,
+                                  init_states=True, hard_reset=True, control_mode="relative")
+        self.envs = make_env(env_cfg, n_envs=1, use_async_envs=False)
+        self.env = self.envs[plan.suite][task_id]
+        self._close_envs = close_envs
+        try:
+            if not self.env.metadata.get("canonical_observations"):
+                raise RuntimeError("pinned canonical simulator API required")
+            env_cfg.features = descriptor_features(self.env.descriptor)
+            self.env_pre, self.env_post = make_env_pre_post_processors(env_cfg=env_cfg, policy_cfg=cfg)
+            validate_checkpoint(self.env.descriptor, cfg, {}, env_preprocessor=self.env_pre,
+                                env_postprocessor=self.env_post)
+            self.policy = make_policy(cfg=cfg, env_cfg=env_cfg, rename_map={}).eval()
+            self.pre, self.post = make_pre_post_processors(
+                policy_cfg=cfg, pretrained_path=cfg.pretrained_path,
+                pretrained_revision=cfg.pretrained_revision,
+                preprocessor_overrides={"device_processor": {"device": "cuda"},
+                                        "rename_observations_processor": {"rename_map": {}}})
+            from libero.libero import benchmark, get_libero_path
+            from lerobot.sim.integrations.libero import get_task_init_states
+            suite = benchmark.get_benchmark_dict()[plan.suite](task_order_index=0)
+            task = suite.get_task(task_id)
+            self.task = task.language
+            self.num_init_states = len(get_task_init_states(suite, task_id))
+            bddl = Path(get_libero_path("bddl_files")) / task.problem_folder / task.bddl_file
+            self.task_bddl_sha256 = digest(bddl)
+            from importlib.metadata import version
+            self.provenance = {"git_commit": git_commit, "environment": environment,
+                               "server_lock_sha256": digest(repo_root / "server/uv.lock"),
+                               "packages": {name: version(name) for name in
+                                            ("numpy", "av", "transformers", "huggingface-hub")},
+                               "policy_id": plan.policy_id, "policy_revision": plan.policy_revision,
+                               "assets": {k: assets[k] for k in ("repo_id", "revision")},
+                               "camera": "observation.images.image", "orientation": "canonical LeRobot RGB; raw LIBERO rotated 180 degrees",
+                               "init_states": "benchmark states, sequential per task, wrapping modulo state count; resume replays resets",
+                               "fps": plan.fps, "timestamp_source": "control step index / fps"}
+        except BaseException:
+            self.close()
+            raise
+
+    def init_state_index(self, attempt):
+        return {"index": attempt % self.num_init_states, "count": self.num_init_states,
+                "task_bddl_sha256": self.task_bddl_sha256}
+
+    def skip_reset(self, seed):
+        self.env.reset(seed=[seed])
+
+    @staticmethod
+    def _frame(observation):
+        frame = np.asarray(observation["observation.images.image"])
+        if frame.ndim != 4 or frame.shape[0] != 1 or frame.shape[-1] != 3 or frame.dtype != np.uint8:
+            raise RuntimeError("canonical camera must be batched uint8 NHWC RGB")
+        return np.array(frame[0], copy=True)
+
+    def run(self, seed, mode, start_step):
+        import torch
+        from lerobot.envs.utils import prepare_canonical_observation
+        from lerobot.processor import bind_relative_anchor, policy_output_to_transition, transition_to_policy_action
+        from lerobot.utils.random_utils import set_seed
+
+        set_seed(seed)
+        rng = np.random.default_rng(seed)
+        self.policy.reset()
+        for processor in (self.pre, self.post, self.env_pre, self.env_post):
+            processor.reset()
+        bind_relative_anchor(self.policy, self.pre)
+        raw, reset_info = self.env.reset(seed=[seed])
+        if bool(np.asarray(reset_info.get("is_success", [False]))[0]):
+            raise RuntimeError("initially successful episode is unsuitable for prospective labels")
+        frames = [self._frame(raw)]
+        actions, proposed, success, rewards, terminated, truncated = [], [], [], [], [], []
+        limit = min(self.plan.max_steps, self.env.call("_max_episode_steps")[0])
+        for step in range(limit):
+            observation = prepare_canonical_observation(raw)
+            observation["task"] = list(self.env.call("task_description"))
+            observation = self.pre(self.env_pre(observation))
+            amp = torch.autocast(device_type="cuda") if self.policy.config.use_amp else nullcontext()
+            with torch.inference_mode(), amp:
+                action = transition_to_policy_action(policy_output_to_transition(self.policy.select_action(observation)))
+            action = self.env_post({"action": self.post(action)})["action"].detach().cpu().numpy()
+            executed = perturb_action(action, mode=mode, step=step, start_step=start_step,
+                                      noise_std=self.plan.noise_std, rng=rng)
+            if not self.env.single_action_space.contains(executed[0]):
+                raise RuntimeError("postprocessed action outside simulator bounds")
+            raw, reward, term, trunc, info = self.env.step(executed)
+            # Pinned LocalVectorEnv never autoresets and exposes this key every step.
+            if "is_success" not in info:
+                raise RuntimeError("simulator did not expose a success predicate")
+            ok = bool(np.asarray(info["is_success"])[0])
+            frames.append(self._frame(raw))
+            actions.append(executed[0])
+            proposed.append(action[0])
+            success.append(ok)
+            rewards.append(float(reward[0]))
+            terminated.append(bool(term[0]))
+            truncated.append(bool(trunc[0]))
+            if ok or term[0] or trunc[0]:
+                break
+        return {"frames": np.asarray(frames), "actions": np.asarray(actions),
+                "proposed_actions": np.asarray(proposed), "success": np.asarray(success, dtype=bool),
+                "rewards": np.asarray(rewards), "terminated": terminated, "truncated": truncated}
+
+    def close(self):
+        if self.env is not None:
+            self._close_envs(self.envs)
+            self.env = None

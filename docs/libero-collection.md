@@ -1,0 +1,267 @@
+# LIBERO video collection: handoff to Sunil's GPU agent
+
+This PR prepares execution; **no LIBERO policy rollout, failure rate, pretrained
+robot-video encoding, or 1,000-video upload has been measured locally**. The
+public destination is [aditya-jain/libero-event-forecasting](https://huggingface.co/datasets/aditya-jain/libero-event-forecasting).
+The W&B project [cv-final-project/libero-forecasting](https://wandb.ai/cv-final-project/libero-forecasting)
+exists for subsequent real-data training. Collection does not start W&B runs or
+reuse the synthetic experiment project.
+
+## Goal and contract
+
+Produce 1,000 usable **simulated** LIBERO-10 trajectory videos, 100 per task,
+with at least 20 observed failures and 20 observed successes per task. This is
+a configurable collection target, not an achieved result. Use the frozen
+pretrained `lerobot/pi0_libero_finetuned` policy, without policy training.
+
+The [production plan](../configs/video/libero-collection.json) pins checkpoint
+`45dcc8fc0e02601c8ccf0554fbd1d26a55070c1f` and scene assets
+`0b3ea86be5fe169d0fd036ae63d1070ec09e90f6`. The existing server lock pins
+LeRobot `e5be0c16be1df4ae004abb4167842a7456c4cd54` and hf-libero 0.1.5.
+Those Hub revisions were resolved on November 29, 2026. The policy's camera
+keys are `observation.images.image` (external) and `observation.images.image2`
+(wrist); its state width is 8 and action width is 7. Both cameras and state feed
+the robot policy; only external RGB enters the forecasting video dataset.
+
+Each task first gets 80 unmodified attempts. If failures are scarce, subsequent
+attempts alternate Gaussian noise on six motion coordinates and a stationary,
+open-gripper intervention. Initially they start at step 150 of the 600-step cap;
+if failures remain scarce after 20 fallback attempts, later interventions start
+at reset. They operate in physical, postprocessed relative-action space and are recorded
+explicitly and clipped to [-1,1]. **An intervention does not imply failure**:
+only the simulator's task-success predicate determines the outcome. After the
+failure quota is met, remaining attempts use the unmodified policy. Collection
+stops when enough actual outcomes exist, or fails after 150 attempts per task.
+Natural rollout failures alone need no intervention.
+
+The release selects the first 20 failures, first 20 successes, then earliest
+remaining candidates to reach 100 per task. Every valid candidate stays on disk
+and in the uploaded attempt ledger. This outcome selection changes prevalence:
+do not report its aggregate as an unbiased policy success rate. Exceptions,
+invalid actions, corrupt videos and simulator crashes stop the task and are
+collection errors, never negative examples. If the policy cannot produce enough
+successes, stop and diagnose compatibility instead of collecting 1,000 trivial
+failures. If interventions cannot meet the failure quota, retain the incomplete
+report and revise the protocol explicitly; never relabel or silently relax it.
+
+## Architecture
+
+`video.collection_runtime.LiberoRuntime` owns simulator and pretrained policy
+inference. Its preprocessing/action pipeline follows the pinned upstream
+[evaluation implementation](https://github.com/huggingface/lerobot/blob/e5be0c16be1df4ae004abb4167842a7456c4cd54/src/lerobot/scripts/lerobot_eval.py).
+It resets policy queues/processors each episode, keeps benchmark init states,
+records the actual executed action separately from the proposed action, and
+stops at the first success, terminal transition, environment time limit, or
+collection step cap. No automatic environment reset can replace the final frame.
+
+`video.collection` handles bounded scheduling, resumption, outcome selection,
+video verification, manifests, censored labels and upload. Its core works on CPU.
+The optional `hub` extra adds Hugging Face **Datasets**. `load_release()` returns
+a native `datasets.Dataset` with `datasets.Video(decode=False)`; the existing
+`LiberoEmbeddingDataset` is a separate **PyTorch** training dataset. They serve
+different purposes. Hub packaging uses the documented
+[VideoFolder metadata format](https://huggingface.co/docs/datasets/video_dataset).
+
+## 1. Prepare an isolated server checkout and credentials
+
+Read this document, the PR Agent Log, `AGENTS.md`, `docs/video-pipeline.md`, and
+`docs/libero-embedding-data.md`. Fetch the PR and check out its exact reviewed
+head in a separate checkout. Record `git rev-parse HEAD`; do not modify active
+synthetic jobs or their environments. Use uv 0.11.17 / Python 3.12.
+
+The collector refuses tracked implementation changes and records the code
+commit and server lock digest. Only the unrelated Finder `.DS_Store` is exempt.
+No GPU allocation is granted by this PR: verify current host, GPU UUID, occupancy
+and exclusive ownership with Sunil's existing process before launching. Expose
+exactly one assigned GPU. Parallel collection is possible only on disjoint task
+IDs with separately allocated devices; the default script is sequential.
+
+Provision `HF_TOKEN` on the server through the existing secure credential path.
+Aditya's `.env` is local and ignored; it is **not in the PR**. Do not paste tokens
+into Git, shell command arguments, PR comments, dataset cards or logs. In a
+trusted shell, load an already-provisioned root `.env` without enabling tracing:
+
+```sh
+set -a
+source .env
+set +a
+export WANDB_ENTITY=cv-final-project
+export WANDB_PROJECT=libero-forecasting
+export WANDB_BASE_URL=https://api.wandb.ai
+# Set CUDA_VISIBLE_DEVICES to the one physical GPU UUID assigned by Sunil.
+nvidia-smi
+uv sync --project server --locked
+uv run --project server --locked python -m cv_final_project.video.server preflight \
+  --output outputs/libero-collection-preflight
+```
+
+The current server lock uses CUDA 13 PyPI wheels, unlike the synthetic CUDA
+12.8 environment. Linux installation, EGL and driver compatibility remain
+unverified here. If preflight fails, record the failure and resolve/pin a
+compatible server environment in a reviewed change; do not modify drivers or
+silently substitute the synthetic environment. That environment lacks the
+simulator/policy dependencies. Record host/GPU UUID, disk space, versions and
+asset/checkpoint download costs. The collector records GPU model and versions,
+but external allocation/occupancy evidence is the server agent's responsibility.
+
+## 2. Qualify a bounded pilot before scaling
+
+The [pilot plan](../configs/video/libero-collection-pilot.json) targets six videos
+on task 0 with at least one success and one failure; it allows at most 12
+attempts. It uses different seeds/output from production. Do not upload this
+qualification corpus as the final 1,000-video dataset.
+
+```sh
+scripts/libero-collect.sh configs/video/libero-collection-pilot.json \
+  outputs/libero-collection-pilot
+uv run --locked python -m cv_final_project.video.collection prepare \
+  --plan configs/video/libero-collection-pilot.json \
+  --collection outputs/libero-collection-pilot \
+  --output outputs/libero-pilot-release
+uv run --locked --extra hub python -m cv_final_project.video.collection validate-hf \
+  --plan configs/video/libero-collection-pilot.json --output outputs/libero-pilot-release
+uv run --locked python -m cv_final_project.video inspect \
+  --manifest outputs/libero-pilot-release/episodes.json \
+  --config configs/video/libero-vjepa.json --split unassigned \
+  --output outputs/libero-pilot-inspection
+```
+
+Review natural/induced videos, final frames, action traces, success timing, camera
+orientation and robot behavior. Confirm meaningful policy control, a genuine
+success and actual unsuccessful trajectories. Measure wall time and disk per
+trajectory before estimating production cost. `rollout_wall_seconds` excludes
+policy loading and video writing; record total command wall time separately.
+Do not attribute a changed outcome causally to intervention without paired
+controls. No pixel-error or forecasting-quality claim follows from this pilot.
+
+At 20 Hz the existing 64-frame clips span 3.15 s, the two-clip history spans
+3.95 s, and future offsets name the **start of a whole target clip**. Inspect
+per-episode usable window counts and future masks. Short episodes can contribute
+no complete histories. Do not lengthen completed successes with frozen frames
+to manufacture pre-event context. If useful pre-event coverage is inadequate,
+record it and revise timing/context settings before production or embedding.
+
+## 3. Collect and audit the full release
+
+After the real pilot passes, on the exact same reviewed code/runtime:
+
+```sh
+scripts/libero-collect.sh configs/video/libero-collection.json \
+  outputs/libero-collection-1000
+uv run --locked python -m cv_final_project.video.collection prepare \
+  --plan configs/video/libero-collection.json \
+  --collection outputs/libero-collection-1000 \
+  --output outputs/libero-release-1000
+uv run --locked --extra hub python -m cv_final_project.video.collection validate-hf \
+  --plan configs/video/libero-collection.json --output outputs/libero-release-1000
+```
+
+Maximum production budget: 1,500 candidate episodes and 900,000 environment
+steps. The release requires exactly 1,000 videos and at least 200 failures and
+200 successes, distributed per task. No throughput or success rate is assumed.
+The script stops on the first nonzero exit. A task report is written only when
+the task completes or exhausts its budget. Per-task logs and atomic per-episode
+receipts preserve progress during interruption. Use an appropriate external
+wall-time limit and process supervision for the host; step budgets do not
+interrupt hung driver/policy calls.
+
+Rerunning the script resumes completed receipts under the same plan and Git
+commit. It verifies video/NPZ checksums and replays resets for skipped attempts
+to advance the pinned benchmark init-state counter. It never claims simulator
+bitwise determinism. Partial attempts are moved to `abandoned-*`, not counted.
+Each task has an atomic directory lock. After a killed process leaves a lock,
+check that no owner survives before manually removing **only** that lock
+directory. Do not run the same task twice. A new plan or runtime needs a fresh
+collection root. Fresh release directories refuse overwrites.
+
+The release contains MP4s, VideoFolder JSONL metadata, executed/proposed actions,
+per-transition success/reward/done arrays, portable `episodes.json`, immutable
+plan/runtime provenance, all-candidate outcome ledger and a SHA-256 inventory.
+It excludes runtime configs, local logs, credentials, abandoned files and
+unselected candidate media. Original candidate artifacts remain on the server.
+
+## 4. Clip, label and encode using the existing pipeline
+
+Clips are logical, causal windows over full videos; there is no need to store
+overlapping duplicate MP4s. Freeze the window configuration first. Use the
+published manifest unchanged so its byte identity continues to bind caches.
+After CUDA encoder qualification on an allocated device:
+
+```sh
+uv run --project server --locked python -m cv_final_project.video encode \
+  --manifest outputs/libero-release-1000/episodes.json \
+  --config configs/video/libero-vjepa.json --split unassigned \
+  --device cuda --clip-batch-size 1 --max-windows 1000000 \
+  --output outputs/libero-features-1000
+uv run --locked python -m cv_final_project.video.collection labels \
+  --source-manifest outputs/libero-release-1000/episodes.json \
+  --cache-manifest outputs/libero-features-1000/manifest.json \
+  --horizon-seconds 3 --output outputs/libero-targets-h3.json
+```
+
+The explicit large window cap requests the full corpus (producer clamps to the
+available count); check `cached_windows == available_windows`. The encoder's
+default cap is **one window**, so do not omit this option. This is frozen
+V-JEPA encoding, not policy inference or model fitting. Root-only CPU machines
+can prepare, validate and upload the release without pretrained weights.
+
+The initial concrete label is **task success strictly after the cutoff and
+within 3 seconds**, with a closed right endpoint. The source success after action
+i belongs to video frame i+1. The target sidecar contains `[event_label,
+supervision_mask]`: mask zero for already-successful cutoffs or insufficient
+follow-up without an observed event. A failure-video tail is not automatically
+a valid negative. Mask this primary loss separately from `future_mask`, which
+describes availability of whole future-embedding clips. This label is a useful
+explicit starting point; it is not a timestamped robot failure detector.
+
+`LiberoEmbeddingDataset(..., split="unassigned", target_manifest=...)` can read
+these features and targets. All split assignments remain `unassigned` until
+Aditya defines the protocol. Use cache-bound task split sidecars for held-out
+tasks. Repeated task/init-state combinations must remain together for any
+episode-level protocol. The synthetic XY trainer does not accept this event
+target/loss contract; robotics training and VLM baselines remain subsequent work.
+Keep cache/target artifacts in ignored output directories, retain their hashes,
+and document their server locations. Raw-video publication below does not
+silently include pretrained caches or claim their qualification.
+
+## 5. Publish the audited videos and verify the Hub revision
+
+The user authorized this **public** destination. Upload only the sealed release:
+
+```sh
+uv run --locked python -m cv_final_project.video.collection upload \
+  --plan configs/video/libero-collection.json --output outputs/libero-release-1000 \
+  > outputs/libero-upload-receipt.json
+```
+
+Upload verifies the exact local inventory and plan, writes a release under its
+plan hash, then publishes the root dataset card with optimistic commit binding.
+The card is updated only after referenced files have committed. Interrupted
+uploads can be rerun; nothing claims completion until the command returns a
+Hub commit. Never pass a collection root as a release or add secrets to a sealed
+release. Do not modify the release between verification and upload.
+
+On the server or a separate CPU environment with the `hub` extra:
+
+```python
+import json
+from datasets import Video, load_dataset
+receipt = json.load(open("outputs/libero-upload-receipt.json"))
+ds = load_dataset(receipt["repo_id"], revision=receipt["commit"], split="train")
+ds = ds.cast_column("video", Video(decode=False))
+assert len(ds) == 1000
+assert sum(not row["ever_success"] for row in ds) >= 200
+```
+
+The Hub storage partition named `train` is the unsplit inventory, not the future
+experimental training split. Verify representative downloaded videos/NPZs
+against the uploaded inventory and visually inspect natural/induced outcomes.
+If automatic Hub builder detection differs, use the explicit `videofolder`
+loader and `hf://datasets/<repo>/releases/<plan-hash>/videos` path from the card.
+
+Finish with a standalone `docs/experiments/` report: exact PR commit, source and
+lock hashes, commands, task/init-state membership, all candidate/released counts,
+natural versus induced outcomes per task, errors, durations and storage, visual
+and predicate verification, usable clip/label counts, raw artifact locations,
+Hub commit and any W&B runs. Update the PR Agent Log and report observed results
+in the PR. **Do not claim this implementation PR already generated the dataset.**
