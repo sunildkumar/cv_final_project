@@ -1,6 +1,6 @@
 # 2026-11-29 — LIBERO collection; Huggingface
 
-PR: pending publication.
+PR: https://github.com/sunildkumar/cv_final_project/pull/29
 
 ## Work and tooling
 
@@ -78,6 +78,10 @@ implementation, manual video review or simulator diagnosis has occurred here.
   skip in 3.83 s**. CI now includes this Hub mode alongside core and encoder.
 - No GPU benchmark or real collection experiment was performed, so there is no
   new experiment report or measured LIBERO failure rate in this implementation PR.
+- Published implementation commit `8e8428c` on `codex/libero-hf-collection` and
+  opened PR #29 against main with motivations, exact server steps and qualification
+  limits. This follow-up records the actual PR link. No merge or server dispatch
+  was performed. Remote CI results are not claimed here.
 
 ## Remaining limitations
 
