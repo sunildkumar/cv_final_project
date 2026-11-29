@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import re
+from statistics import mean
 from time import perf_counter
 from uuid import uuid4
 
@@ -33,6 +34,14 @@ MONITOR = f"validation/{METRIC}"
 _SPLITS = ("train", "validation", "test")
 _EPOCH_METRICS = ("loss", "xy_mse", METRIC)
 _TRACKING_MODES = ("disabled", "offline", "online")
+_OVERFIT_RULE = {
+    "minimum_confirmation_epoch": 40,
+    "block_epochs": 5,
+    "validation_increase_fraction": 0.10,
+    "training_decrease_fraction": 0.02,
+    "consecutive_blocks": 3,
+    "metric": METRIC,
+}
 
 
 def _future_error_sum(predicted, target, mask):
@@ -53,6 +62,9 @@ class TrainingConfig:
     batch_size: int
     aux_weight: float
     num_workers: int = 0
+    width: int | None = None
+    depth: int | None = None
+    stop_on_overfit: bool = False
 
     def __post_init__(self):
         if self.model not in _ARCHITECTURES:
@@ -68,6 +80,78 @@ class TrainingConfig:
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be positive and finite")
+        for name in ("width", "depth"):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or value < 1):
+                raise ValueError(f"invalid {name}: {value!r}")
+        if self.model == "causal_transformer" and self.width is not None and self.width % 4:
+            raise ValueError("transformer width must be divisible by 4 attention heads")
+        if type(self.stop_on_overfit) is not bool:
+            raise ValueError("stop_on_overfit must be a boolean")
+
+
+def _configured_model_settings(config, input_dim, num_future_offsets):
+    settings = _model_settings(config.model, input_dim, num_future_offsets)
+    backbone = settings["baseline"] if config.model == _AUXILIARY else settings
+    if config.width is not None:
+        backbone["hidden_dim"] = config.width
+        if config.model == "causal_transformer":
+            backbone["feedforward_dim"] = 2 * config.width
+    if config.depth is not None:
+        backbone["num_layers"] = config.depth
+    return settings
+
+
+class _StopOnOverfit(pl.Callback):
+    """Set Lightning's stop flag after sustained train/validation divergence."""
+
+    def __init__(self):
+        self._validation = None
+        self._epochs = []
+        self._best_block = None
+        self._consecutive = 0
+        self.completed_epochs = 0
+        self.decision = None
+
+    def on_validation_end(self, trainer, pl_module):
+        if not trainer.sanity_checking:
+            self._validation = (trainer.current_epoch + 1, float(trainer.callback_metrics[MONITOR]))
+
+    def on_train_epoch_end(self, trainer, pl_module):
+        epoch = trainer.current_epoch + 1
+        if self._validation is None or self._validation[0] != epoch:
+            raise RuntimeError("overfit detection requires validation from the same training epoch")
+        self.completed_epochs = epoch
+        train = float(trainer.callback_metrics[f"train/{METRIC}"])
+        self._epochs.append((train, self._validation[1]))
+        self._validation = None
+        if len(self._epochs) != _OVERFIT_RULE["block_epochs"]:
+            return
+        train_errors, validation_errors = zip(*self._epochs, strict=True)
+        block = {
+            "first_epoch": epoch - len(self._epochs) + 1,
+            "last_epoch": epoch,
+            "training_mean_xy_error_px": mean(train_errors),
+            "validation_mean_xy_error_px": mean(validation_errors),
+        }
+        self._epochs.clear()
+        reference = self._best_block
+        if reference is None or block["validation_mean_xy_error_px"] < reference["validation_mean_xy_error_px"]:
+            self._best_block = block
+            self._consecutive = 0
+            return
+        validation, best_val = block["validation_mean_xy_error_px"], reference["validation_mean_xy_error_px"]
+        training, best_train = block["training_mean_xy_error_px"], reference["training_mean_xy_error_px"]
+        confirms = (
+            epoch >= _OVERFIT_RULE["minimum_confirmation_epoch"]
+            and validation > best_val and validation >= best_val * (1 + _OVERFIT_RULE["validation_increase_fraction"])
+            and training < best_train and training <= best_train * (1 - _OVERFIT_RULE["training_decrease_fraction"])
+        )
+        self._consecutive = self._consecutive + 1 if confirms else 0
+        if self._consecutive >= _OVERFIT_RULE["consecutive_blocks"]:
+            self.decision = {"reference_block": reference, "latest_block": block,
+                             "consecutive_confirming_blocks": self._consecutive}
+            trainer.should_stop = True
 
 
 class SyntheticForecastModule(pl.LightningModule):
@@ -234,9 +318,12 @@ def _tracking(stage, output, config, report, mode, project, variant):
     if wandb.run is not None:
         raise RuntimeError("an existing W&B run is active in this process")
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    variant = variant or (
-        f"aux-mse{config.aux_weight:g}" if config.model == _AUXILIARY else "baseline"
-    )
+    if not variant:
+        variant = f"aux-mse{config.aux_weight:g}" if config.model == _AUXILIARY else "baseline"
+        if config.width is not None or config.depth is not None:
+            settings = report["model_settings"]
+            backbone = settings["baseline"] if config.model == _AUXILIARY else settings
+            variant = f"{variant}-w{backbone['hidden_dim']}-d{backbone['num_layers']}"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", variant):
         raise ValueError("variant must be a short run-name component")
     model_label = config.model.replace("_", "-")
@@ -282,11 +369,14 @@ def _report(stage, config, inputs, device, mode):
         if index < torch.cuda.device_count():
             env["cuda_device_name"] = torch.cuda.get_device_name(index)
             env["cuda_runtime"] = torch.version.cuda
+    configuration = asdict(config)
+    if not config.stop_on_overfit:
+        del configuration["stop_on_overfit"]
     return {
         "schema_version": 1,
         "stage": stage,
         "status": "failed",
-        "config": asdict(config),
+        "config": {key: value for key, value in configuration.items() if value is not None},
         "environment": env,
         "tracking_mode": mode,
         "metric": METRIC,
@@ -313,18 +403,22 @@ def fit(
         val = _loader(source, cache, "validation", config)
         example = train.dataset[0]
         offsets = example["future_embeddings"].shape[0] if config.model == _AUXILIARY else 0
-        settings = _model_settings(config.model, example["observed_embeddings"].shape[-1], offsets)
+        settings = _configured_model_settings(config, example["observed_embeddings"].shape[-1], offsets)
         report["model_settings"] = settings
         report["selection"] = {"monitor": MONITOR, "mode": "min"}
         report["optimizer"] = "Adam"
         report["max_steps"] = len(train) * config.epochs
         report["validation_every_epochs"] = 1
         report["baselines"] = ["last-position persistence", "centroid quadratic fit"]
-        _write_json(output / "plan.json", {**report, "status": "planned"})
+        stopper = _StopOnOverfit() if config.stop_on_overfit else None
+        if stopper is not None:
+            report["overfit_stopping_rule"] = _OVERFIT_RULE.copy()
         model = SyntheticForecastModule(
             _new_model(config.model, settings), use_future=config.model == _AUXILIARY,
             learning_rate=config.learning_rate, aux_weight=config.aux_weight,
         )
+        report["parameter_count"] = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        _write_json(output / "plan.json", {**report, "status": "planned"})
         checkpoint = ModelCheckpoint(
             dirpath=output / "checkpoints", filename="best", auto_insert_metric_name=False,
             save_top_k=1, save_weights_only=True, monitor=MONITOR, mode="min",
@@ -333,8 +427,11 @@ def fit(
         loggers, run = _tracking("train", output, config, report, tracking, wandb_project, variant)
         report["wandb"] = _run_identity(run)
         trainer_args.update(logger=loggers, default_root_dir=output)
+        callbacks = [checkpoint]
+        if stopper is not None:
+            callbacks.append(stopper)
         trainer = pl.Trainer(
-            **trainer_args, callbacks=[checkpoint], max_epochs=config.epochs, check_val_every_n_epoch=1,
+            **trainer_args, callbacks=callbacks, max_epochs=config.epochs, check_val_every_n_epoch=1,
         )
         trainer.fit(model, train_dataloaders=train, val_dataloaders=val)
         if not checkpoint.best_model_path or checkpoint.best_model_score is None:
@@ -351,6 +448,15 @@ def fit(
             optimizer_steps=trainer.global_step,
             metrics_csv="metrics/metrics.csv",
         )
+        if stopper is not None:
+            report["stopping"] = {
+                "reason": "overfit" if stopper.decision else "epoch_budget",
+                "epoch": stopper.completed_epochs,
+                "stopped_early": stopper.completed_epochs < config.epochs,
+                **(stopper.decision or {}),
+            }
+            if run is not None:
+                run.summary["stopping"] = report["stopping"]
     except (OSError, ValueError, RuntimeError, FloatingPointError) as exc:
         report["failure"] = str(exc)
     finally:
@@ -408,6 +514,9 @@ def evaluate(
             _new_model(config.model, report["model_settings"]), use_future=config.model == _AUXILIARY,
             learning_rate=config.learning_rate, aux_weight=config.aux_weight,
         )
+        report["parameter_count"] = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        if "parameter_count" in selected and selected["parameter_count"] != report["parameter_count"]:
+            raise ValueError("parameter count differs from the selected fit")
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         model.load_state_dict(state["state_dict"], strict=True)
         loggers, run = _tracking("test", output, config, report, tracking, wandb_project, variant)
@@ -457,6 +566,10 @@ def main(argv=None):
     train.add_argument("--batch-size", type=int, required=True)
     train.add_argument("--aux-weight", type=float, required=True)
     train.add_argument("--num-workers", type=int, default=0)
+    train.add_argument("--width", type=int, help="override the forecasting backbone's hidden width")
+    train.add_argument("--depth", type=int, help="override the forecasting backbone's layer count")
+    train.add_argument("--stop-on-overfit", action="store_true",
+                       help="stop before the epoch limit after sustained train/validation divergence")
     test.add_argument("--fit-report", type=Path, required=True)
     args = parser.parse_args(argv)
     paths = (args.source_manifest, args.cache_manifest, args.output)
@@ -466,7 +579,8 @@ def main(argv=None):
         if args.stage == "fit":
             config = TrainingConfig(
                 args.model, args.seed, args.epochs, args.learning_rate, args.batch_size,
-                args.aux_weight, args.num_workers,
+                args.aux_weight, args.num_workers, width=args.width, depth=args.depth,
+                stop_on_overfit=args.stop_on_overfit,
             )
             report = fit(*paths, config=config, **options)
         else:

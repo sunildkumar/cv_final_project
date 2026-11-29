@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "expected_commit": "acaff90e5d73f0f9fc0fb29034bf120b6d201275",
+  "training_lock_sha256": "36274a44ff0bb0ff877ab8c1877168f848e6d5aab0ae5ec959a8842e5923d8e1",
+  "gpu_uuid": "GPU-99a8056a-a202-2247-a469-58244896e077",
+  "boot_id": "90e36c3d-3237-444b-9e08-88d04fd9092a",
+  "lease_release_receipt": "2026-11-25T01:06:30Z: full cache parent 783161 exited, status 0 (/millcreek/home/sunil/cv_final_project/outputs/s5a-parallel-cache.tZTdk0/merge.exit, sha256=9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa). Cache producer 2fe2a66671270a805bc71bcb675bfd44f62bdbda on GPU-99a8056a-a202-2247-a469-58244896e077, boot 90e36c3d-3237-444b-9e08-88d04fd9092a, report sha256=13ae19eefb0d6c046e19490497faae983334e3dce6586b18be95615846deb8b2. Nonblocking GPU flock acquired then released.",
+  "source_manifest": "/millcreek/home/sunil/cv_final_project/outputs/s5-acceleration.dzDskd/videos/manifest.json",
+  "source_manifest_sha256": "7fb34d4b53e60fabf6e64be90237b938040b964ce02c77656b835d54bf736ccb",
+  "cache_manifest": "/millcreek/home/sunil/cv_final_project/outputs/s5a-parallel-cache.tZTdk0/cache/embeddings/manifest.json",
+  "cache_manifest_sha256": "980c03baa3abd942da651b9f7f978dd6f1a25e05fae1a164470992939402dd01",
+  "cache_source_commit": "2fe2a66671270a805bc71bcb675bfd44f62bdbda",
+  "cache_pilot_report": "/millcreek/home/sunil/cv_final_project/outputs/s5a-parallel-cache.tZTdk0/cache/cache-pilot.json",
+  "cache_pilot_report_sha256": "13ae19eefb0d6c046e19490497faae983334e3dce6586b18be95615846deb8b2",
+  "cache_model_revision": "b3c1679b7c34d3255ef3547f27c7b226aefab26f",
+  "split_counts": {
+    "train": 5000,
+    "validation": 2500,
+    "test": 2500
+  },
+  "output_root": "/millcreek/home/sunil/cv_final_project/outputs/s5c-parallel-campaign.pgNPK5/campaign/runs",
+  "minimum_free_bytes": 1073741824,
+  "seed": 2026,
+  "epochs": 20,
+  "batch_size": 128,
+  "learning_rate": 0.001,
+  "aux_weight": 0.1,
+  "num_workers": 2,
+  "fit_timeout_seconds": 2700,
+  "test_timeout_seconds": 600,
+  "tracking": "offline",
+  "wandb_project": "synthetic-forecasting"
+}

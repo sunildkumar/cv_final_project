@@ -195,19 +195,31 @@ class MotionDataset:
     def __iter__(self) -> Iterator[MotionSample]:
         return (self[i] for i in range(len(self)))
 
-    def __getitem__(self, index: int) -> MotionSample:
+    def _rng(self, index: int) -> np.random.Generator:
         if type(index) is not int or not 0 <= index < len(self):
             raise IndexError(index)
-        c = self.config
         digest = hashlib.sha256(self.split.name.encode()).digest()
-        entropy = [c.seed, index, *np.frombuffer(digest, dtype="<u4").tolist()]
-        rng = np.random.Generator(np.random.PCG64(np.random.SeedSequence(entropy)))
+        entropy = [self.config.seed, index, *np.frombuffer(digest, dtype="<u4").tolist()]
+        return np.random.Generator(np.random.PCG64(np.random.SeedSequence(entropy)))
+
+    def _velocity_acceleration(self, rng: np.random.Generator):
         speed = rng.uniform(self.split.speed_min, self.split.speed_max)
         angle = rng.uniform(0, 2 * np.pi)
         velocity = speed * np.array([np.cos(angle), np.sin(angle)])
-        magnitude = rng.uniform(c.acceleration_min, c.acceleration_max)
+        magnitude = rng.uniform(self.config.acceleration_min, self.config.acceleration_max)
         angle = rng.uniform(0, 2 * np.pi)
         acceleration = magnitude * np.array([np.cos(angle), np.sin(angle)])
+        return velocity, acceleration
+
+    def speed_at(self, index: int, seconds: float) -> float:
+        """Return a sample's instantaneous speed in pixels per second without rasterizing it."""
+        velocity, acceleration = self._velocity_acceleration(self._rng(index))
+        return float(np.linalg.norm(velocity + seconds * acceleration))
+
+    def __getitem__(self, index: int) -> MotionSample:
+        c = self.config
+        rng = self._rng(index)
+        velocity, acceleration = self._velocity_acceleration(rng)
         radius = rng.uniform(c.radius_min, c.radius_max)
         shape = c.shapes[int(rng.integers(len(c.shapes)))]
         observed_times = np.arange(c.context_frames) * c.dt

@@ -2,6 +2,7 @@ import csv
 import hashlib
 import json
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -83,6 +84,8 @@ def test_validation_selects_and_test_uses_one_frozen_checkpoint(tmp_path, data):
     fit_dir = tmp_path / "fit"
     fit = synthetic_train.fit(*manifests, fit_dir, config=_config(), device="cpu")
     assert fit["status"] == "passed", fit
+    assert "width" not in fit["config"] and "depth" not in fit["config"]
+    assert "stop_on_overfit" not in fit["config"] and "stopping" not in fit
     assert fit["split_counts"] == {"train": 3, "validation": 2, "test": 3}
     assert fit["optimizer_steps"] == 4
     assert fit["selection"] == {"mode": "min", "monitor": synthetic_train.MONITOR}
@@ -110,6 +113,8 @@ def test_validation_selects_and_test_uses_one_frozen_checkpoint(tmp_path, data):
         np.savez(path, **payload)
     test_dir = tmp_path / "test"
     fit_report = fit_dir / "report.json"
+    # Replicate the schema emitted before capacity and parameter metadata were added.
+    fit_report.write_text(json.dumps({key: value for key, value in fit.items() if key != "parameter_count"}))
     evaluated = synthetic_train.evaluate(*manifests, test_dir, fit_report=fit_report, device="cpu")
     assert evaluated["status"] == "passed", evaluated
     assert evaluated["selected_checkpoint_sha256"] == digest
@@ -129,6 +134,125 @@ def test_validation_selects_and_test_uses_one_frozen_checkpoint(tmp_path, data):
     checkpoint.write_bytes(b"tampered")
     with pytest.raises(ValueError, match="checkpoint hash"):
         synthetic_train.evaluate(*manifests, tmp_path / "tampered", fit_report=fit_report, device="cpu")
+
+
+@pytest.mark.parametrize("model", synthetic_train._ARCHITECTURES)
+def test_capacity_cli_round_trips_effective_settings_and_parameter_count(tmp_path, data, model):
+    (source, cache), _, test = data
+    fit_dir, test_dir = tmp_path / "fit", tmp_path / "test"
+    args = ["--source-manifest", str(source), "--cache-manifest", str(cache), "--device", "cpu"]
+    assert synthetic_train.main([
+        "fit", *args, "--output", str(fit_dir), "--model", model, "--seed", "2026",
+        "--epochs", "1", "--learning-rate", "0.003", "--batch-size", "2",
+        "--aux-weight", "0.2", "--width", "12", "--depth", "3",
+    ]) == 0
+    fit_report = fit_dir / "report.json"
+    fit = json.loads(fit_report.read_text())
+    plan = json.loads((fit_dir / "plan.json").read_text())
+    assert fit["config"]["width"] == 12 and fit["config"]["depth"] == 3
+    settings = fit["model_settings"]
+    backbone = settings["baseline"] if model == synthetic_train._AUXILIARY else settings
+    assert backbone["hidden_dim"] == 12 and backbone["num_layers"] == 3
+    if model == "causal_transformer":
+        assert backbone["num_heads"] == 4 and backbone["feedforward_dim"] == 24
+    if model == synthetic_train._AUXILIARY:
+        assert settings["future_head"]["hidden_dim"] == 128
+        assert settings["future_head"]["num_layers"] == 1
+    instantiated = synthetic_train._new_model(model, settings)
+    expected_count = sum(p.numel() for p in instantiated.parameters() if p.requires_grad)
+    assert plan["parameter_count"] == fit["parameter_count"] == expected_count
+    assert plan["model_settings"] == settings
+
+    for path, payload in test.items():
+        np.savez(path, **payload)
+    assert synthetic_train.main([
+        "test", *args, "--output", str(test_dir), "--fit-report", str(fit_report),
+    ]) == 0
+    evaluated = json.loads((test_dir / "report.json").read_text())
+    assert evaluated["config"] == fit["config"]
+    assert evaluated["model_settings"] == settings
+    assert evaluated["selected_checkpoint_sha256"] == fit["selected_checkpoint_sha256"]
+    assert evaluated["parameter_count"] == expected_count
+
+
+@pytest.mark.parametrize("overrides, expected", [
+    ({"width": 0}, "invalid width"),
+    ({"depth": False}, "invalid depth"),
+    ({"width": 15}, "width must be divisible by 4"),
+])
+def test_rejects_invalid_capacity(overrides, expected):
+    with pytest.raises(ValueError, match=expected):
+        synthetic_train.TrainingConfig("causal_transformer", 2026, 1, 0.003, 2, 0.2, **overrides)
+
+
+@pytest.mark.parametrize("validation_error, training_error, stop_epoch", [
+    (11.25, 9.5, 50),
+    (10.0, 9.5, None),
+    (11.25, 10.0, None),
+])
+def test_overfit_stopper_requires_three_blocks_after_confirmation_opens(
+    validation_error, training_error, stop_epoch,
+):
+    stopper = synthetic_train._StopOnOverfit()
+    train_metric = f"train/{synthetic_train.METRIC}"
+    for epoch in range(1, 61):
+        trainer = SimpleNamespace(
+            current_epoch=epoch - 1, sanity_checking=False, should_stop=False,
+            callback_metrics={
+                train_metric: training_error if epoch > 5 else 10.0,
+                synthetic_train.MONITOR: validation_error if epoch > 5 else 10.0,
+            },
+        )
+        stopper.on_validation_end(trainer, None)
+        stopper.on_train_epoch_end(trainer, None)
+        if trainer.should_stop:
+            break
+    if stop_epoch is None:
+        assert stopper.decision is None
+    else:
+        assert epoch == stop_epoch
+        assert stopper.decision["reference_block"]["first_epoch"] == 1
+        assert stopper.decision["latest_block"]["first_epoch"] == 46
+        assert stopper.decision["consecutive_confirming_blocks"] == 3
+
+
+@pytest.mark.parametrize("epochs, reason, last_epoch", [(5, "epoch_budget", 5), (7, "overfit", 6)])
+def test_fit_overfit_rule_uses_same_lightning_epoch_metrics(tmp_path, data, monkeypatch, epochs, reason, last_epoch):
+    manifests, _, _ = data
+    monkeypatch.setitem(synthetic_train._OVERFIT_RULE, "minimum_confirmation_epoch", 2)
+    monkeypatch.setitem(synthetic_train._OVERFIT_RULE, "block_epochs", 1)
+    validation_errors = [10.0, 11.25, 10.875, 11.25, 11.25, 11.25, 11.25]
+    training_errors = [10.0, 9.5, 9.0, 8.5, 8.25, 8.0, 7.75]
+
+    def step(module, batch, stage):
+        parameter = next(module.parameters())
+        errors = training_errors if stage == "train" else validation_errors
+        module.log(
+            f"{stage}/{synthetic_train.METRIC}", parameter.new_tensor(errors[module.current_epoch]),
+            on_step=False, on_epoch=True, batch_size=len(batch["target_xy"]),
+        )
+        return parameter.sum() * 0
+
+    monkeypatch.setattr(synthetic_train.SyntheticForecastModule, "_step", step)
+    output = tmp_path / "stopping"
+    assert synthetic_train.main([
+        "fit", "--source-manifest", str(manifests[0]), "--cache-manifest", str(manifests[1]),
+        "--output", str(output), "--device", "cpu", "--model", "current_clip_mlp", "--seed", "2026",
+        "--epochs", str(epochs), "--learning-rate", "0.003", "--batch-size", "2", "--aux-weight", "0.2",
+        "--stop-on-overfit",
+    ]) == 0
+    fit = json.loads((output / "report.json").read_text())
+    plan = json.loads((output / "plan.json").read_text())
+    assert plan["config"]["stop_on_overfit"] is True
+    assert plan["overfit_stopping_rule"] == fit["overfit_stopping_rule"]
+    assert fit["stopping"]["reason"] == reason and fit["stopping"]["epoch"] == last_epoch
+    assert fit["stopping"]["stopped_early"] is (last_epoch < epochs)
+    assert fit["optimizer_steps"] == 2 * last_epoch and plan["max_steps"] == 2 * epochs
+    assert fit["validation_mean_xy_error_px"] == 10.0
+    if reason == "overfit":
+        assert fit["stopping"]["reference_block"]["training_mean_xy_error_px"] == 10.0
+        assert fit["stopping"]["latest_block"]["training_mean_xy_error_px"] == 8.0
+        assert fit["stopping"]["latest_block"]["validation_mean_xy_error_px"] == 11.25
 
 
 def test_baseline_logs_pixel_error_without_auxiliary_loss(tmp_path, data):
