@@ -98,3 +98,10 @@ tensor/timestamp conventions, locally completed checks, and pending GPU checks.
 The [server environment](server/README.md) isolates Linux simulator/policy
 dependencies from the normal CPU project. `make test-encoder` runs optional
 CPU encoder checks using random weights, without downloading pretrained models.
+
+Saved LIBERO features can be loaded through `LiberoEmbeddingDataset` and
+`make_libero_embedding_loaders`, following the synthetic PyTorch dataset/loader
+pattern. The [saved-embedding guide](docs/libero-embedding-data.md) covers the
+common tensor interface, explicit episode/task splits, masks, and optional
+robotics targets. A task-neutral reader also supports the common folder
+embedder's cache format; the existing synthetic training path is unchanged.
