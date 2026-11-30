@@ -50,3 +50,12 @@ failure with no collector errors. Codex verified all 873 payloads and
 reconstructed the selections for the seven completed tasks.
 The [production attempt report](../experiments/libero-1000-collection-attempt.md)
 records the per-task results and artifact locations.
+
+## Continuation for the unstarted tasks
+
+Sunil authorized only tasks 6 and 8. Codex ran those two tasks in a second
+detached tmux session using the original plan, code and shared output.
+Both completed in 100 attempts each. Codex verified all 200 new payloads,
+both selections and the unchanged task 4 report checksum. Nine tasks
+now have 900 selected videos. See the
+[continuation report](../experiments/libero-unstarted-task-continuation.md).
