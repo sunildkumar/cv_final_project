@@ -1,5 +1,7 @@
 # 2026-11-30 — LIBERO floodcity CUDA 12.8
 
+PR [#30](https://github.com/sunildkumar/cv_final_project/pull/30)
+
 ## Work and tooling
 
 Sunil asked for a server compatibility PR on top of Aditya's LIBERO collection
