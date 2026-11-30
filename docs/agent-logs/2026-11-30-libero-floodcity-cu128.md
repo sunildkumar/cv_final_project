@@ -34,3 +34,15 @@ this compatibility change. No human runtime verification is recorded yet.
 
 The check covered one x86-64 server and one GPU. The pretrained pi0 pilot,
 collection, and publication were outside this qualification.
+
+## Follow-up pilot verification
+
+Sunil authorized the six-video pilot on GPU 0. The initial run stopped after
+loading the pi0 weights because its processor needs the gated PaliGemma
+tokenizer. Sunil requested model access, and Codex verified the existing
+server login before retrying with a fresh output directory. The retry
+collected two natural successes and four natural timeouts in six attempts.
+Codex verified recorded outcomes, decoded videos, and the six-row local
+VideoFolder release. GPU 0 was released. See the
+[pilot report](../experiments/libero-pi0-collection-pilot.md) for method,
+evidence, remaining limitations, and both raw run locations.
