@@ -39,3 +39,14 @@ code review is recorded yet.
 A successful neutral run checks the GPU 2 runtime. Production outcomes,
 runtime across all ten tasks, release verification and publication depend
 on the full collection.
+
+## Production attempt result
+
+Codex checked the run at hourly intervals and on request. Task 4 exhausted
+its approved budget with 19 successes against a minimum of 20. The
+dispatcher stopped starting tasks, task 9 finished its in-flight queue
+entry, and both GPU leases were released. The stop was a scientific quota
+failure with no collector errors. Codex verified all 873 payloads and
+reconstructed the selections for the seven completed tasks.
+The [production attempt report](../experiments/libero-1000-collection-attempt.md)
+records the per-task results and artifact locations.
