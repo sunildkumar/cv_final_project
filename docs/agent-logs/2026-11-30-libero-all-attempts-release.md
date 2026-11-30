@@ -32,3 +32,11 @@ his Hugging Face account, and configured the server login.
 
 Experimental splits remain unassigned. Embeddings and model fitting are
 later steps. Publication evidence must identify the immutable Hub revision.
+
+## Publication verification
+
+The first destination's waiting session made no Hub writes. After Sunil
+chose his namespace and provisioned the write credential, Codex started
+publication in a detached floodcity tmux session. It exited successfully.
+Readback checked all metadata rows and 20 video and trajectory pairs at
+the [published immutable revision](https://huggingface.co/datasets/sunildkumar/libero-event-forecasting/tree/f631bbda6c1bb940ee6b9a8572b84187d87a8f64).

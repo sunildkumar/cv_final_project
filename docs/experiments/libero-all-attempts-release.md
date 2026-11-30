@@ -79,3 +79,17 @@ The earlier local audit script and JSON are under
 `~/cv_final_project/outputs/libero-all-attempts.tKsZdq`. The collection
 stopping rules and repeated initial states affect observed rates.
 No model fitting or W&B runs were part of packaging.
+
+## Published readback
+
+The detached floodcity run sealed, uploaded and verified the dataset in
+310 s. Hugging Face confirmed that the repository is public, including
+when queried anonymously. The publisher loaded all 1,073 rows at Hub
+commit `f631bbda6c1bb940ee6b9a8572b84187d87a8f64` and compared episode IDs,
+task IDs, outcomes, split assignments and checksum fields to the local
+metadata. The sealed inventory SHA-256 matched. One success and one
+timeout per task passed video and trajectory payload checksum checks
+(20 videos and 20 trajectories). The verified receipt SHA-256 is
+`bb40eaa1e8036ab7a8b3d1dfe8db22f0563441fea53be5126246d038d7a4d8bd`,
+stored at `~/cv_final_project/outputs/libero-publication.d6XzIT/publish-receipt.json`.
+[Immutable Hub revision](https://huggingface.co/datasets/sunildkumar/libero-event-forecasting/tree/f631bbda6c1bb940ee6b9a8572b84187d87a8f64)
