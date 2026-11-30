@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 
 from cv_final_project.video.collection import (
-    CollectionPlan, collect_task, digest, intervention, labels, load_release,
+    CollectionPlan, ReleaseScope, collect_task, digest, intervention, labels, load_release,
     perturb_action, prepare_release, read_receipt, save_episode, select_episodes,
-    upload_release, validate_video, verify_release,
+    upload_release, validate_hf_release, validate_video, verify_release,
 )
 from cv_final_project.video.data import VideoWindowDataset, WindowConfig, read_manifest
 from cv_final_project.video.encoder import cache_features
@@ -231,6 +231,51 @@ def test_native_huggingface_dataset_is_distinct_from_torch(release):
     assert isinstance(ds.features["video"], datasets.Video)
     assert ds.features["video"].decode is False
     assert Path(ds[0]["video"]["path"]).is_file()
+
+
+def test_release_scope_keeps_original_receipts_and_seals_the_selected_tasks(tmp_path, plan):
+    plan = replace(plan, task_ids=[0, 1, 2])
+    collection, root = tmp_path / "collection", tmp_path / "partial"
+    for task in (0, 2):
+        collect_task(plan, collection, task, FakeRuntime())
+    with pytest.raises(FileNotFoundError, match="task-01"):
+        prepare_release(plan, collection, root)
+    assert not root.exists()
+
+    scope_path = tmp_path / "scope.json"
+    scope_path.write_text(json.dumps({"schema_version": 1, "collection_plan_sha256": plan.sha256,
+                                     "task_ids": [0, 2]}))
+    scope = ReleaseScope.read(scope_path)
+    rows = prepare_release(plan, collection, root, scope=scope)
+    episodes, source = read_manifest(root / "episodes.json")
+    assert len(episodes) == len(rows) == 8
+    assert {r["task_id"] for r in rows} == {0, 2}
+    assert {r["plan_sha256"] for r in rows} == {plan.sha256}
+    assert source["plan_sha256"] == plan.sha256
+    assert source["release_scope_sha256"] == scope.sha256
+    assert ReleaseScope.read(root / "release-scope.json") == scope
+    assert f"releases/{scope.sha256}/videos" in (root / "README.md").read_text()
+    assert "release-scope.json" in verify_release(root)
+    with pytest.raises(ValueError, match="sealed release scope differs"):
+        upload_release(plan, root, api=SimpleNamespace())
+    with pytest.raises(ValueError, match="sealed release scope differs"):
+        validate_hf_release(plan, root)
+    pytest.importorskip("datasets")
+    report = validate_hf_release(plan, root, scope=scope)
+    assert report["rows"] == 8
+    assert report["tasks"] == {0: {"successes": 3, "failures": 1}, 2: {"successes": 3, "failures": 1}}
+
+
+@pytest.mark.parametrize("tasks", [(), (2, 0), (0, 0), (3,), (False,), (0, 1, 2)])
+def test_release_scope_rejects_invalid_task_membership(plan, tasks):
+    plan = replace(plan, task_ids=[0, 1, 2])
+    with pytest.raises(ValueError, match="proper subset"):
+        ReleaseScope(1, plan.sha256, tasks).validate(plan)
+
+
+def test_release_scope_must_reference_the_exact_original_plan(plan):
+    with pytest.raises(ValueError, match="different collection plan"):
+        ReleaseScope(1, "a" * 64, (0,)).validate(plan)
 
 
 def test_labels_bind_real_writer_and_censor_tails(release, tmp_path):

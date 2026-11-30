@@ -4,6 +4,7 @@ Simulator/policy imports live in collection_runtime, keeping this module CPU-onl
 """
 
 import argparse
+from collections import Counter
 from dataclasses import asdict, dataclass
 import hashlib
 import json
@@ -303,19 +304,69 @@ def collect_task(plan, output, task_id, runtime, *, resume=False):
         lock.rmdir()
 
 
-def prepare_release(plan, collection, output):
+@dataclass(frozen=True)
+class ReleaseScope:
+    schema_version: int
+    collection_plan_sha256: str
+    task_ids: tuple[int, ...]
+
+    @classmethod
+    def read(cls, path):
+        value = json.loads(Path(path).read_text())
+        if not isinstance(value, dict) or not isinstance(value.get("task_ids"), list):
+            raise ValueError("release scope needs a list of task IDs")
+        return cls(**{**value, "task_ids": tuple(value["task_ids"])})
+
+    def validate(self, plan):
+        if type(self.schema_version) is not int or self.schema_version != 1:
+            raise ValueError("unsupported release scope version")
+        if self.collection_plan_sha256 != plan.sha256:
+            raise ValueError("release scope belongs to a different collection plan")
+        selected = tuple(task for task in plan.task_ids if task in self.task_ids)
+        if (any(type(task) is not int for task in self.task_ids) or not selected
+                or selected != self.task_ids or len(selected) == len(plan.task_ids)):
+            raise ValueError("release scope must be a nonempty proper subset in plan order")
+
+    @property
+    def sha256(self):
+        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+
+
+def _release_tasks(plan, scope):
+    if scope is None:
+        return plan.task_ids
+    scope.validate(plan)
+    return scope.task_ids
+
+
+def _verify_release_request(plan, root, scope):
+    tasks = _release_tasks(plan, scope)
+    root = Path(root)
+    if json.loads((root / "collection-plan.json").read_text()) != asdict(plan):
+        raise ValueError("sealed release uses a different collection plan")
+    scope_path = root / "release-scope.json"
+    sealed_scope = ReleaseScope.read(scope_path) if scope_path.exists() else None
+    if sealed_scope != scope:
+        raise ValueError("sealed release scope differs from the requested scope")
+    return tasks
+
+
+def prepare_release(plan, collection, output, *, scope=None):
     """Only complete, audited task inventories can enter a fresh Hub release."""
     collection, output = Path(collection), Path(output)
     if output.exists():
         raise FileExistsError(output)
     rows, episodes, attempts, provenances, errors = [], [], [], [], []
     sources = []
-    for task_id in plan.task_ids:
+    for task_id in _release_tasks(plan, scope):
         task_root = collection / f"task-{task_id:02d}"
         report = json.loads((task_root / "task-report.json").read_text())
-        if not report["complete"] or report["plan_sha256"] != plan.sha256:
+        if (not report["complete"] or report["plan_sha256"] != plan.sha256
+                or report["task_id"] != task_id):
             raise ValueError("incomplete or mismatched task report")
         records = [read_receipt(task_root / f'attempt-{r["attempt"]:04d}', plan) for r in report["attempts"]]
+        if [r["attempt"] for r in records] != list(range(len(records))):
+            raise ValueError("task receipts must cover consecutive attempts")
         selected = select_episodes(records, plan)
         if selected is None or report["selected_ids"] != [r["episode_id"] for r in selected]:
             raise ValueError("task selection does not match the fixed quota rule")
@@ -345,18 +396,32 @@ def prepare_release(plan, collection, output):
     write_json(output / "provenance.json", provenances[0])
     write_json(output / "attempt-ledger.json", attempts)
     write_json(output / "collection-errors.json", errors)
-    write_manifest(output / "episodes.json", episodes, {"kind": "generated-libero-collection",
-                   "plan_sha256": plan.sha256, "provenance": provenances[0],
-                   "labels": "per-transition simulator task success; no intermediate failure event inferred"})
-    (output / "README.md").write_text(dataset_card(plan, rows))
+    source = {"kind": "generated-libero-collection", "plan_sha256": plan.sha256,
+              "provenance": provenances[0],
+              "labels": "per-transition simulator task success; no intermediate failure event inferred"}
+    if scope is not None:
+        write_json(output / "release-scope.json", asdict(scope))
+        source.update(release_scope=asdict(scope), release_scope_sha256=scope.sha256)
+    write_manifest(output / "episodes.json", episodes, source)
+    (output / "README.md").write_text(dataset_card(plan, rows, scope=scope))
     inventory = {str(p.relative_to(output)): digest(p) for p in sorted(output.rglob("*")) if p.is_file()}
     write_json(output / "release-inventory.json", inventory)
     return rows
 
 
-def dataset_card(plan, rows):
+def dataset_card(plan, rows, *, scope=None):
     failures = sum(not r["ever_success"] for r in rows)
     induced = sum(r["intervention"] != "none" for r in rows)
+    release_id = plan.sha256 if scope is None else scope.sha256
+    scope_note = ""
+    if scope is not None:
+        included = ", ".join(map(str, scope.task_ids))
+        omitted = ", ".join(str(task) for task in plan.task_ids if task not in scope.task_ids)
+        scope_note = (
+            f"\nThe release covers task IDs {included}. Task IDs outside this release: "
+            f"{omitted}. `release-scope.json` binds the subset to the original "
+            "collection plan. The attempt ledger covers the included tasks.\n"
+        )
     return f'''---
 pretty_name: LIBERO event forecasting trajectories
 tags:
@@ -367,19 +432,19 @@ configs:
 - config_name: default
   data_files:
   - split: train
-    path: releases/{plan.sha256}/videos/**
+    path: releases/{release_id}/videos/**
 ---
 # Generated LIBERO event forecasting videos
 
 {len(rows)} simulated LIBERO-10 trajectories, including {failures} without task
 success within the collection budget; {induced} trajectories used declared action
 interventions. These are **simulated robotics videos**, not physical robot footage.
-
+{scope_note}
 ## Load videos
 
 ```python
 from datasets import load_dataset, Video
-ds = load_dataset("videofolder", data_dir="hf://datasets/{plan.repo_id}/releases/{plan.sha256}/videos", split="train")
+ds = load_dataset("videofolder", data_dir="hf://datasets/{plan.repo_id}/releases/{release_id}/videos", split="train")
 ds = ds.cast_column("video", Video(decode=False))
 ```
 
@@ -440,23 +505,23 @@ def verify_release(root):
     return inventory
 
 
-def upload_release(plan, root, *, api=None):
+def upload_release(plan, root, *, scope=None, api=None):
     from huggingface_hub import HfApi
     verify_release(root)
-    if json.loads((Path(root) / "collection-plan.json").read_text()) != asdict(plan):
-        raise ValueError("release plan differs from upload plan")
+    _verify_release_request(plan, root, scope)
+    release_id = plan.sha256 if scope is None else scope.sha256
     api = api or HfApi(token=os.environ.get("HF_TOKEN"))
     api.create_repo(plan.repo_id, repo_type="dataset", private=not plan.public, exist_ok=True)
     # Never upload arbitrary collection roots, local env files, logs or staging files.
     info = api.upload_folder(repo_id=plan.repo_id, repo_type="dataset", folder_path=str(root),
-                             path_in_repo=f"releases/{plan.sha256}",
-                             commit_message=f"Upload verified LIBERO release {plan.sha256[:12]}",
+                             path_in_repo=f"releases/{release_id}",
+                             commit_message=f"Upload verified LIBERO release {release_id[:12]}",
                              ignore_patterns=[".cache/**"])
     # Publish discovery metadata only once every referenced file is committed.
     card = api.upload_file(repo_id=plan.repo_id, repo_type="dataset", path_or_fileobj=str(Path(root) / "README.md"),
                            path_in_repo="README.md", parent_commit=info.oid,
                            commit_message="Point dataset card to the verified video release")
-    return {"repo_id": plan.repo_id, "release_path": f"releases/{plan.sha256}", "commit": card.oid}
+    return {"repo_id": plan.repo_id, "release_path": f"releases/{release_id}", "commit": card.oid}
 
 
 def load_release(root, *, cache_dir=None):
@@ -465,6 +530,30 @@ def load_release(root, *, cache_dir=None):
     verify_release(root)
     dataset = load_dataset("videofolder", data_dir=str(Path(root) / "videos"), split="train", cache_dir=cache_dir)
     return dataset.cast_column("video", Video(decode=False))
+
+
+def validate_hf_release(plan, root, *, scope=None):
+    tasks = _verify_release_request(plan, root, scope)
+    dataset = load_release(root)
+    metadata = dataset.select_columns(["task_id", "ever_success", "episode_id", "split_assignment"])
+    counts, successes, ids = Counter(), Counter(), set()
+    for row in metadata:
+        task_id = row["task_id"]
+        if (task_id not in tasks or row["episode_id"] in ids
+                or row["split_assignment"] != "unassigned" or type(row["ever_success"]) is not bool):
+            raise ValueError("invalid native HF Dataset episode identity or outcome")
+        ids.add(row["episode_id"])
+        counts[task_id] += 1
+        successes[task_id] += row["ever_success"]
+    for task_id in tasks:
+        if (counts[task_id] != plan.episodes_per_task or successes[task_id] < plan.min_successes_per_task
+                or counts[task_id] - successes[task_id] < plan.min_failures_per_task):
+            raise ValueError(f"native HF Dataset does not match task {task_id} quotas")
+    return {
+        "rows": len(dataset), "features": str(dataset.features),
+        "tasks": {task_id: {"successes": successes[task_id], "failures": counts[task_id] - successes[task_id]}
+                  for task_id in tasks},
+    }
 
 
 def labels(source, cache, output, horizon):
@@ -532,6 +621,7 @@ def main(argv=None):
     for name in ("prepare", "upload", "validate-hf"):
         p = sub.add_parser(name)
         p.add_argument("--plan", type=Path, required=True)
+        p.add_argument("--release-scope", type=Path, help="explicit task subset of the original plan")
         if name == "prepare":
             p.add_argument("--collection", type=Path, required=True)
         p.add_argument("--output", type=Path, required=True, help="release directory")
@@ -545,6 +635,8 @@ def main(argv=None):
         result = labels(args.source_manifest, args.cache_manifest, args.output, args.horizon_seconds)
     else:
         plan = CollectionPlan.read(args.plan)
+        scope_path = getattr(args, "release_scope", None)
+        scope = ReleaseScope.read(scope_path) if scope_path is not None else None
         if args.command == "collect":
             from .collection_runtime import LiberoRuntime
             runtime = LiberoRuntime(plan, args.output, args.task_id)
@@ -553,16 +645,12 @@ def main(argv=None):
             finally:
                 runtime.close()
         elif args.command == "prepare":
-            rows = prepare_release(plan, args.collection, args.output)
+            rows = prepare_release(plan, args.collection, args.output, scope=scope)
             result = {"episodes": len(rows), "failures": sum(not r["ever_success"] for r in rows)}
         elif args.command == "validate-hf":
-            dataset = load_release(args.output)
-            expected = len(plan.task_ids) * plan.episodes_per_task
-            if len(dataset) != expected:
-                raise ValueError("native HF Dataset row count differs from plan")
-            result = {"rows": len(dataset), "features": str(dataset.features)}
+            result = validate_hf_release(plan, args.output, scope=scope)
         else:
-            result = upload_release(plan, args.output)
+            result = upload_release(plan, args.output, scope=scope)
     print(json.dumps(result, indent=2))
 
 

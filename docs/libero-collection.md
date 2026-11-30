@@ -218,6 +218,28 @@ plan/runtime provenance, all-candidate outcome ledger and a SHA-256 inventory.
 It excludes runtime configs, local logs, credentials, abandoned files and
 unselected candidate media. Original candidate artifacts remain on the server.
 
+### Prepare the separate nine-task release
+
+Task 4 reached the original attempt cap one success short of quota. The
+[nine-task release scope](../configs/video/libero-release-nine-tasks.json)
+packages the 900 selected videos from the completed tasks. It preserves the
+full original collection plan and all recorded seeds and outcomes. Its
+scope digest identifies this release and any later upload separately from
+the ten-task release. All experimental splits remain unassigned.
+
+```bash
+plan=configs/video/libero-collection.json
+scope=configs/video/libero-release-nine-tasks.json
+uv run --locked --extra hub python -m cv_final_project.video.collection prepare \
+  --plan "$plan" --release-scope "$scope" --collection "$COLLECTION" --output "$RELEASE"
+uv run --locked --extra hub python -m cv_final_project.video.collection validate-hf \
+  --plan "$plan" --release-scope "$scope" --output "$RELEASE"
+```
+
+The resulting `episodes.json` is the portable source manifest for encoding.
+Use the same scope file whenever validating or uploading this specific release.
+An upload needs the usual destination write permission.
+
 ## 4. Clip, label and encode using the existing pipeline
 
 Clips are logical, causal windows over full videos; there is no need to store
