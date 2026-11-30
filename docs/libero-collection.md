@@ -218,27 +218,27 @@ plan/runtime provenance, all-candidate outcome ledger and a SHA-256 inventory.
 It excludes runtime configs, local logs, credentials, abandoned files and
 unselected candidate media. Original candidate artifacts remain on the server.
 
-### Prepare the separate nine-task release
+### Prepare the complete recorded inventory
 
-Task 4 reached the original attempt cap one success short of quota. The
-[nine-task release scope](../configs/video/libero-release-nine-tasks.json)
-packages the 900 selected videos from the completed tasks. It preserves the
-full original collection plan and all recorded seeds and outcomes. Its
-scope digest identifies this release and any later upload separately from
-the ten-task release. All experimental splits remain unassigned.
+The [all-attempts release scope](../configs/video/libero-release-all-attempts.json)
+packages every valid production rollout across all ten tasks, including task 4,
+which reached the cap one success short of the original selection quota.
+It preserves the original plan, seeds, simulator outcomes, and stopping
+reasons, and keeps the six-video pilot separate.
 
 ```bash
 plan=configs/video/libero-collection.json
-scope=configs/video/libero-release-nine-tasks.json
+scope=configs/video/libero-release-all-attempts.json
 uv run --locked --extra hub python -m cv_final_project.video.collection prepare \
   --plan "$plan" --release-scope "$scope" --collection "$COLLECTION" --output "$RELEASE"
 uv run --locked --extra hub python -m cv_final_project.video.collection validate-hf \
   --plan "$plan" --release-scope "$scope" --output "$RELEASE"
 ```
 
-The resulting `episodes.json` is the portable source manifest for encoding.
-Use the same scope file whenever validating or uploading this specific release.
-An upload needs the usual destination write permission.
+The sealed release includes a portable `episodes.json` manifest for
+encoding. Its scope digest gives this inventory a separate release identity.
+Use the same scope file for validation and publishing. Experimental splits
+remain unassigned.
 
 ## 4. Clip, label and encode using the existing pipeline
 
@@ -286,32 +286,23 @@ silently include pretrained caches or claim their qualification.
 
 ## 5. Publish the audited videos and verify the Hub revision
 
-The user authorized this **public** destination. Upload only the sealed release:
+Use the publisher only for a sealed release and the intended Hub destination.
+Run with a Hugging Face login that has write access to that dataset. Keep the
+receipt outside the sealed release.
 
-```sh
-uv run --locked python -m cv_final_project.video.collection upload \
-  --plan configs/video/libero-collection.json --output outputs/libero-release-1000 \
-  > outputs/libero-upload-receipt.json
+```bash
+uv run --locked --extra hub python -m cv_final_project.video.publish_libero \
+  --plan configs/video/libero-collection.json \
+  --release "$RELEASE" --receipt "$PUBLISH_RECEIPT"
 ```
 
-Upload verifies the exact local inventory and plan, writes a release under its
-plan hash, then publishes the root dataset card with optimistic commit binding.
-The card is updated only after referenced files have committed. Interrupted
-uploads can be rerun; nothing claims completion until the command returns a
-Hub commit. Never pass a collection root as a release or add secrets to a sealed
-release. Do not modify the release between verification and upload.
-
-On the server or a separate CPU environment with the `hub` extra:
-
-```python
-import json
-from datasets import Video, load_dataset
-receipt = json.load(open("outputs/libero-upload-receipt.json"))
-ds = load_dataset(receipt["repo_id"], revision=receipt["commit"], split="train")
-ds = ds.cast_column("video", Video(decode=False))
-assert len(ds) == 1000
-assert sum(not row["ever_success"] for row in ds) >= 200
-```
+For the all-attempts release, add
+`--release-scope configs/video/libero-release-all-attempts.json`. The publisher
+validates the release locally, uploads it, and records the immutable Hub
+commit. It then checks all episode IDs and outcomes at that commit, verifies
+the published inventory checksum, and reads back one success and one
+unsuccessful video and trajectory per task. If readback fails after upload,
+rerun with the same receipt path to verify the recorded commit.
 
 The Hub storage partition named `train` is the unsplit inventory, not the future
 experimental training split. Verify representative downloaded videos/NPZs

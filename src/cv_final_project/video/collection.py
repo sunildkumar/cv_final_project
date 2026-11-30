@@ -309,6 +309,7 @@ class ReleaseScope:
     schema_version: int
     collection_plan_sha256: str
     task_ids: tuple[int, ...]
+    selection: str = "quota"
 
     @classmethod
     def read(cls, path):
@@ -322,14 +323,23 @@ class ReleaseScope:
             raise ValueError("unsupported release scope version")
         if self.collection_plan_sha256 != plan.sha256:
             raise ValueError("release scope belongs to a different collection plan")
+        if self.selection not in ("quota", "all-attempts"):
+            raise ValueError("unsupported release collection selection")
         selected = tuple(task for task in plan.task_ids if task in self.task_ids)
         if (any(type(task) is not int for task in self.task_ids) or not selected
-                or selected != self.task_ids or len(selected) == len(plan.task_ids)):
-            raise ValueError("release scope must be a nonempty proper subset in plan order")
+                or selected != self.task_ids
+                or (self.selection == "quota" and len(selected) == len(plan.task_ids))):
+            raise ValueError("release scope must list distinct tasks in plan order; quota scopes use a proper subset")
+
+    def metadata(self):
+        value = asdict(self)
+        if self.selection == "quota":
+            del value["selection"]
+        return value
 
     @property
     def sha256(self):
-        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+        return hashlib.sha256(json.dumps(self.metadata(), sort_keys=True).encode()).hexdigest()
 
 
 def _release_tasks(plan, scope):
@@ -352,30 +362,34 @@ def _verify_release_request(plan, root, scope):
 
 
 def prepare_release(plan, collection, output, *, scope=None):
-    """Only complete, audited task inventories can enter a fresh Hub release."""
+    """Package audited receipts under the original collection plan."""
     collection, output = Path(collection), Path(output)
     if output.exists():
         raise FileExistsError(output)
     rows, episodes, attempts, provenances, errors = [], [], [], [], []
     sources = []
+    all_attempts = scope is not None and scope.selection == "all-attempts"
     for task_id in _release_tasks(plan, scope):
         task_root = collection / f"task-{task_id:02d}"
         report = json.loads((task_root / "task-report.json").read_text())
-        if (not report["complete"] or report["plan_sha256"] != plan.sha256
+        if ((not report["complete"] and not all_attempts) or report["plan_sha256"] != plan.sha256
                 or report["task_id"] != task_id):
             raise ValueError("incomplete or mismatched task report")
         records = [read_receipt(task_root / f'attempt-{r["attempt"]:04d}', plan) for r in report["attempts"]]
         if [r["attempt"] for r in records] != list(range(len(records))):
             raise ValueError("task receipts must cover consecutive attempts")
         selected = select_episodes(records, plan)
-        if selected is None or report["selected_ids"] != [r["episode_id"] for r in selected]:
+        if (report["complete"] != (selected is not None)
+                or report["selected_ids"] != [r["episode_id"] for r in (selected or [])]):
             raise ValueError("task selection does not match the fixed quota rule")
+        if not report["complete"] and len(records) != plan.max_attempts_per_task:
+            raise ValueError("all-attempts release requires a finished or budget-exhausted task")
         provenance = json.loads((task_root / "provenance.json").read_text())
         provenances.append(provenance)
         attempts.extend(records)
         errors.extend({"task_id": task_id, **json.loads(p.read_text())}
                       for p in sorted(task_root.glob("error-*.json")))
-        for r in selected:
+        for r in records if all_attempts else selected:
             stem = f'task-{task_id:02d}-attempt-{r["attempt"]:04d}'
             row = {**r, "file_name": f"{stem}.mp4", "trajectory_file": f"trajectories/{stem}.npz",
                    "split_assignment": "unassigned", "duration_seconds": (r["frames"] - 1) / r["fps"]}
@@ -400,8 +414,8 @@ def prepare_release(plan, collection, output, *, scope=None):
               "provenance": provenances[0],
               "labels": "per-transition simulator task success; no intermediate failure event inferred"}
     if scope is not None:
-        write_json(output / "release-scope.json", asdict(scope))
-        source.update(release_scope=asdict(scope), release_scope_sha256=scope.sha256)
+        write_json(output / "release-scope.json", scope.metadata())
+        source.update(release_scope=scope.metadata(), release_scope_sha256=scope.sha256)
     write_manifest(output / "episodes.json", episodes, source)
     (output / "README.md").write_text(dataset_card(plan, rows, scope=scope))
     inventory = {str(p.relative_to(output)): digest(p) for p in sorted(output.rglob("*")) if p.is_file()}
@@ -413,13 +427,19 @@ def dataset_card(plan, rows, *, scope=None):
     failures = sum(not r["ever_success"] for r in rows)
     induced = sum(r["intervention"] != "none" for r in rows)
     release_id = plan.sha256 if scope is None else scope.sha256
+    all_attempts = scope is not None and scope.selection == "all-attempts"
+    selection_note = (
+        "This release contains all valid recorded attempts for the included tasks."
+        if all_attempts else "This release contains episodes selected using per-task quotas."
+    )
     scope_note = ""
     if scope is not None:
         included = ", ".join(map(str, scope.task_ids))
         omitted = ", ".join(str(task) for task in plan.task_ids if task not in scope.task_ids)
+        omitted_note = f" Task IDs outside this release: {omitted}." if omitted else ""
         scope_note = (
-            f"\nThe release covers task IDs {included}. Task IDs outside this release: "
-            f"{omitted}. `release-scope.json` binds the subset to the original "
+            f"\nThe release covers task IDs {included}.{omitted_note} "
+            "`release-scope.json` binds the inventory to the original "
             "collection plan. The attempt ledger covers the included tasks.\n"
         )
     return f'''---
@@ -465,8 +485,8 @@ broken recordings are labeled as failures. Tail forecast labels require censorin
 ## Collection and limitations
 
 See `collection-plan.json`, `provenance.json`, `attempt-ledger.json`, and the
-checksummed `release-inventory.json`. This is a quota-selected corpus, not an
-unbiased policy-success benchmark. All valid candidate outcomes, including
+checksummed `release-inventory.json`. {selection_note}
+Attempt budgets and stopping rules affect observed outcome rates. All valid candidate outcomes, including
 unselected attempts, are in the ledger. Natural and induced outcomes must be
 reported separately. Interventions may create visual shortcuts; report natural-only
 performance and stratify by intervention. Simulator nondeterminism remains possible.
@@ -536,19 +556,25 @@ def validate_hf_release(plan, root, *, scope=None):
     tasks = _verify_release_request(plan, root, scope)
     dataset = load_release(root)
     metadata = dataset.select_columns(["task_id", "ever_success", "episode_id", "split_assignment"])
-    counts, successes, ids = Counter(), Counter(), set()
+    counts, successes, outcomes = Counter(), Counter(), {}
     for row in metadata:
         task_id = row["task_id"]
-        if (task_id not in tasks or row["episode_id"] in ids
+        if (task_id not in tasks or row["episode_id"] in outcomes
                 or row["split_assignment"] != "unassigned" or type(row["ever_success"]) is not bool):
             raise ValueError("invalid native HF Dataset episode identity or outcome")
-        ids.add(row["episode_id"])
+        outcomes[row["episode_id"]] = (task_id, row["ever_success"])
         counts[task_id] += 1
         successes[task_id] += row["ever_success"]
-    for task_id in tasks:
-        if (counts[task_id] != plan.episodes_per_task or successes[task_id] < plan.min_successes_per_task
-                or counts[task_id] - successes[task_id] < plan.min_failures_per_task):
-            raise ValueError(f"native HF Dataset does not match task {task_id} quotas")
+    if scope is not None and scope.selection == "all-attempts":
+        ledger = json.loads((Path(root) / "attempt-ledger.json").read_text())
+        expected = {r["episode_id"]: (r["task_id"], r["ever_success"]) for r in ledger}
+        if outcomes != expected or len(expected) != len(ledger) or set(counts) != set(tasks):
+            raise ValueError("native HF Dataset differs from the all-attempts ledger")
+    else:
+        for task_id in tasks:
+            if (counts[task_id] != plan.episodes_per_task or successes[task_id] < plan.min_successes_per_task
+                    or counts[task_id] - successes[task_id] < plan.min_failures_per_task):
+                raise ValueError(f"native HF Dataset does not match task {task_id} quotas")
     return {
         "rows": len(dataset), "features": str(dataset.features),
         "tasks": {task_id: {"successes": successes[task_id], "failures": counts[task_id] - successes[task_id]}
@@ -621,7 +647,7 @@ def main(argv=None):
     for name in ("prepare", "upload", "validate-hf"):
         p = sub.add_parser(name)
         p.add_argument("--plan", type=Path, required=True)
-        p.add_argument("--release-scope", type=Path, help="explicit task subset of the original plan")
+        p.add_argument("--release-scope", type=Path, help="explicit release selection under the original plan")
         if name == "prepare":
             p.add_argument("--collection", type=Path, required=True)
         p.add_argument("--output", type=Path, required=True, help="release directory")
