@@ -71,10 +71,10 @@ synthetic jobs or their environments. Use uv 0.11.17 / Python 3.12.
 
 The collector refuses tracked implementation changes and records the code
 commit and server lock digest. Only the unrelated Finder `.DS_Store` is exempt.
-No GPU allocation is granted by this PR: verify current host, GPU UUID, occupancy
-and exclusive ownership with Sunil's existing process before launching. Expose
-exactly one assigned GPU. Parallel collection is possible only on disjoint task
-IDs with separately allocated devices; the default script is sequential.
+Verify current host, GPU identities, occupancy and exclusive ownership before
+launching. The parallel launcher acquires the project's GPU leases and uses
+one device for CUDA and EGL in each worker. Each worker receives disjoint
+task IDs from the same plan.
 
 The public pi0 checkpoint references a tokenizer in the gated
 [PaliGemma repository](https://huggingface.co/google/paligemma-3b-pt-224).
@@ -153,14 +153,42 @@ record it and revise timing/context settings before production or embedding.
 
 ## 3. Collect and audit the full release
 
-After the real pilot passes, on the exact same reviewed code/runtime:
+After the real pilot passes, use the reviewed runtime and production plan.
+On floodcity, start this from the repository root inside a tmux session.
+Use a fresh output path for a new collection or the same output path to resume.
 
-```sh
-scripts/libero-collect.sh configs/video/libero-collection.json \
-  outputs/libero-collection-1000
+```bash
+tmux new-session -s libero-1000
+```
+
+Inside the session:
+
+```bash
+set -o pipefail
+out="$HOME/cv_final_project/outputs/libero-collection-1000"
+mkdir -p "$out"
+timeout --signal=TERM --kill-after=60s 12h \
+  uv run --project server --locked --no-sync \
+    python -m cv_final_project.video.collection_parallel \
+    --plan configs/video/libero-collection.json --output "$out" --devices 0 2 \
+  2>&1 | tee -a "$out/dispatcher.log"
+```
+
+Detach with `Ctrl-b d` and reattach with `tmux attach -t libero-1000`.
+GPU 0 collects tasks 0, 2, 4, 6 and 8. GPU 2 collects tasks 1, 3, 5, 7 and 9.
+Both write to the same collection root. Per-launch metadata and task logs
+are under `.orchestration/`. Each GPU is released when its queue finishes.
+On the first worker failure, the dispatcher stops starting tasks and lets
+the other in-flight task finish before returning a failure status. On retry
+it skips complete tasks and delegates partial task verification to the
+existing receipt-based resume path. Keep the original plan, checkout commit,
+and runtime for resume.
+
+Once all tasks finish, prepare and validate a separate local release.
+
+```bash
 uv run --locked python -m cv_final_project.video.collection prepare \
-  --plan configs/video/libero-collection.json \
-  --collection outputs/libero-collection-1000 \
+  --plan configs/video/libero-collection.json --collection "$out" \
   --output outputs/libero-release-1000
 uv run --locked --extra hub python -m cv_final_project.video.collection validate-hf \
   --plan configs/video/libero-collection.json --output outputs/libero-release-1000
@@ -169,7 +197,7 @@ uv run --locked --extra hub python -m cv_final_project.video.collection validate
 Maximum production budget: 1,500 candidate episodes and 900,000 environment
 steps. The release requires exactly 1,000 videos and at least 200 failures and
 200 successes, distributed per task. No throughput or success rate is assumed.
-The script stops on the first nonzero exit. A task report is written only when
+The single-GPU script stops on the first nonzero exit. A task report is written only when
 the task completes or exhausts its budget. Per-task logs and atomic per-episode
 receipts preserve progress during interruption. Use an appropriate external
 wall-time limit and process supervision for the host; step budgets do not
