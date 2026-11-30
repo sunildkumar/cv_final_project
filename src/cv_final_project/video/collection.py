@@ -36,6 +36,12 @@ def write_json(path, value):
     temporary.replace(path)
 
 
+def _valid_repo_id(value):
+    return not (not isinstance(value, str) or len(value.split("/")) != 2
+                or any(not p or p in (".", "..") or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for c in p)
+                       for p in value.split("/")))
+
+
 @dataclass(frozen=True)
 class CollectionPlan:
     schema_version: int
@@ -79,9 +85,7 @@ class CollectionPlan:
                 raise ValueError(f"{key} must be an immutable 40-character commit")
         if not isinstance(self.policy_id, str) or len(self.policy_id.split("/")) != 2:
             raise ValueError("policy_id needs owner/name")
-        if (not isinstance(self.repo_id, str) or len(self.repo_id.split("/")) != 2
-                or any(not p or p in (".", "..") or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for c in p)
-                       for p in self.repo_id.split("/"))):
+        if not _valid_repo_id(self.repo_id):
             raise ValueError("repo_id needs a valid owner/name")
         if type(self.public) is not bool:
             raise ValueError("public must be boolean")
@@ -310,6 +314,7 @@ class ReleaseScope:
     collection_plan_sha256: str
     task_ids: tuple[int, ...]
     selection: str = "quota"
+    repo_id: str | None = None
 
     @classmethod
     def read(cls, path):
@@ -325,6 +330,8 @@ class ReleaseScope:
             raise ValueError("release scope belongs to a different collection plan")
         if self.selection not in ("quota", "all-attempts"):
             raise ValueError("unsupported release collection selection")
+        if self.repo_id is not None and not _valid_repo_id(self.repo_id):
+            raise ValueError("release repo_id needs a valid owner/name")
         selected = tuple(task for task in plan.task_ids if task in self.task_ids)
         if (any(type(task) is not int for task in self.task_ids) or not selected
                 or selected != self.task_ids
@@ -335,11 +342,17 @@ class ReleaseScope:
         value = asdict(self)
         if self.selection == "quota":
             del value["selection"]
+        if self.repo_id is None:
+            del value["repo_id"]
         return value
 
     @property
     def sha256(self):
         return hashlib.sha256(json.dumps(self.metadata(), sort_keys=True).encode()).hexdigest()
+
+
+def release_repo_id(plan, scope):
+    return plan.repo_id if scope is None or scope.repo_id is None else scope.repo_id
 
 
 def _release_tasks(plan, scope):
@@ -424,6 +437,7 @@ def prepare_release(plan, collection, output, *, scope=None):
 
 
 def dataset_card(plan, rows, *, scope=None):
+    repo_id = release_repo_id(plan, scope)
     failures = sum(not r["ever_success"] for r in rows)
     induced = sum(r["intervention"] != "none" for r in rows)
     release_id = plan.sha256 if scope is None else scope.sha256
@@ -464,7 +478,7 @@ interventions. These are **simulated robotics videos**, not physical robot foota
 
 ```python
 from datasets import load_dataset, Video
-ds = load_dataset("videofolder", data_dir="hf://datasets/{plan.repo_id}/releases/{release_id}/videos", split="train")
+ds = load_dataset("videofolder", data_dir="hf://datasets/{repo_id}/releases/{release_id}/videos", split="train")
 ds = ds.cast_column("video", Video(decode=False))
 ```
 
@@ -528,20 +542,21 @@ def verify_release(root):
 def upload_release(plan, root, *, scope=None, api=None):
     from huggingface_hub import HfApi
     verify_release(root)
+    repo_id = release_repo_id(plan, scope)
     _verify_release_request(plan, root, scope)
     release_id = plan.sha256 if scope is None else scope.sha256
     api = api or HfApi(token=os.environ.get("HF_TOKEN"))
-    api.create_repo(plan.repo_id, repo_type="dataset", private=not plan.public, exist_ok=True)
+    api.create_repo(repo_id, repo_type="dataset", private=not plan.public, exist_ok=True)
     # Never upload arbitrary collection roots, local env files, logs or staging files.
-    info = api.upload_folder(repo_id=plan.repo_id, repo_type="dataset", folder_path=str(root),
+    info = api.upload_folder(repo_id=repo_id, repo_type="dataset", folder_path=str(root),
                              path_in_repo=f"releases/{release_id}",
                              commit_message=f"Upload verified LIBERO release {release_id[:12]}",
                              ignore_patterns=[".cache/**"])
     # Publish discovery metadata only once every referenced file is committed.
-    card = api.upload_file(repo_id=plan.repo_id, repo_type="dataset", path_or_fileobj=str(Path(root) / "README.md"),
+    card = api.upload_file(repo_id=repo_id, repo_type="dataset", path_or_fileobj=str(Path(root) / "README.md"),
                            path_in_repo="README.md", parent_commit=info.oid,
                            commit_message="Point dataset card to the verified video release")
-    return {"repo_id": plan.repo_id, "release_path": f"releases/{release_id}", "commit": card.oid}
+    return {"repo_id": repo_id, "release_path": f"releases/{release_id}", "commit": card.oid}
 
 
 def load_release(root, *, cache_dir=None):

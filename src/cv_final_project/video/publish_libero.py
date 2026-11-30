@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 from .collection import (
-    CollectionPlan, ReleaseScope, digest, upload_release, validate_hf_release, write_json,
+    CollectionPlan, ReleaseScope, digest, release_repo_id, upload_release, validate_hf_release, write_json,
 )
 
 
@@ -49,7 +49,7 @@ def publish(plan, release, receipt_path, *, scope=None):
     result = validate_hf_release(plan, release, scope=scope)
     release_id = plan.sha256 if scope is None else scope.sha256
     identity = {
-        "repo_id": plan.repo_id, "release_path": f"releases/{release_id}",
+        "repo_id": release_repo_id(plan, scope), "release_path": f"releases/{release_id}",
         "inventory_sha256": digest(release / "release-inventory.json"),
     }
     token = get_token()
