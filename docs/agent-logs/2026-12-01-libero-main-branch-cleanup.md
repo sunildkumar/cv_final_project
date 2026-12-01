@@ -1,6 +1,6 @@
 # 2026-12-01 — LIBERO main; Branch cleanup
 
-PR: pending publication.
+PR: https://github.com/sunildkumar/cv_final_project/pull/35
 
 ## Work and tooling
 
