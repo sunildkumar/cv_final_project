@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 
 from cv_final_project.video.collection import (
-    CollectionPlan, collect_task, digest, intervention, labels, load_release,
+    CollectionPlan, ReleaseScope, collect_task, digest, intervention, labels, load_release,
     perturb_action, prepare_release, read_receipt, save_episode, select_episodes,
-    upload_release, validate_video, verify_release,
+    upload_release, validate_hf_release, validate_video, verify_release,
 )
 from cv_final_project.video.data import VideoWindowDataset, WindowConfig, read_manifest
 from cv_final_project.video.encoder import cache_features
@@ -231,6 +231,119 @@ def test_native_huggingface_dataset_is_distinct_from_torch(release):
     assert isinstance(ds.features["video"], datasets.Video)
     assert ds.features["video"].decode is False
     assert Path(ds[0]["video"]["path"]).is_file()
+
+
+def test_release_scope_keeps_original_receipts_and_seals_the_selected_tasks(tmp_path, plan):
+    plan = replace(plan, task_ids=[0, 1, 2])
+    collection, root = tmp_path / "collection", tmp_path / "partial"
+    for task in (0, 2):
+        collect_task(plan, collection, task, FakeRuntime())
+    with pytest.raises(FileNotFoundError, match="task-01"):
+        prepare_release(plan, collection, root)
+    assert not root.exists()
+
+    scope_path = tmp_path / "scope.json"
+    scope_path.write_text(json.dumps({"schema_version": 1, "collection_plan_sha256": plan.sha256,
+                                     "task_ids": [0, 2]}))
+    scope = ReleaseScope.read(scope_path)
+    rows = prepare_release(plan, collection, root, scope=scope)
+    episodes, source = read_manifest(root / "episodes.json")
+    assert len(episodes) == len(rows) == 8
+    assert {r["task_id"] for r in rows} == {0, 2}
+    assert {r["plan_sha256"] for r in rows} == {plan.sha256}
+    assert source["plan_sha256"] == plan.sha256
+    assert source["release_scope_sha256"] == scope.sha256
+    assert ReleaseScope.read(root / "release-scope.json") == scope
+    assert f"releases/{scope.sha256}/videos" in (root / "README.md").read_text()
+    assert "release-scope.json" in verify_release(root)
+    with pytest.raises(ValueError, match="sealed release scope differs"):
+        upload_release(plan, root, api=SimpleNamespace())
+    calls = []
+    api = SimpleNamespace(
+        create_repo=lambda *args, **kwargs: None,
+        upload_folder=lambda **kwargs: calls.append(kwargs) or SimpleNamespace(oid="folder"),
+        upload_file=lambda **kwargs: SimpleNamespace(oid="card"),
+    )
+    result = upload_release(plan, root, scope=scope, api=api)
+    assert result["release_path"] == calls[0]["path_in_repo"] == f"releases/{scope.sha256}"
+    with pytest.raises(ValueError, match="sealed release scope differs"):
+        validate_hf_release(plan, root)
+    pytest.importorskip("datasets")
+    report = validate_hf_release(plan, root, scope=scope)
+    assert report["rows"] == 8
+    assert report["tasks"] == {0: {"successes": 3, "failures": 1}, 2: {"successes": 3, "failures": 1}}
+
+
+@pytest.mark.parametrize("tasks", [(), (2, 0), (0, 0), (3,), (False,), (0, 1, 2)])
+def test_release_scope_rejects_invalid_task_membership(plan, tasks):
+    plan = replace(plan, task_ids=[0, 1, 2])
+    with pytest.raises(ValueError, match="proper subset"):
+        ReleaseScope(1, plan.sha256, tasks).validate(plan)
+
+
+def test_release_scope_must_reference_the_exact_original_plan(plan):
+    with pytest.raises(ValueError, match="different collection plan"):
+        ReleaseScope(1, "a" * 64, (0,)).validate(plan)
+
+
+def test_all_attempts_includes_a_quota_miss_and_preserves_outcomes(tmp_path, plan):
+    plan = replace(plan, task_ids=[0, 1])
+    collection, root = tmp_path / "collection", tmp_path / "inventory"
+    collect_task(plan, collection, 0, FakeRuntime())
+    with pytest.raises(RuntimeError, match="budget exhausted"):
+        collect_task(plan, collection, 1, FakeRuntime(always_success=True))
+    scope = ReleaseScope(1, plan.sha256, (0, 1), selection="all-attempts")
+    rows = prepare_release(plan, collection, root, scope=scope)
+    assert len(rows) == 10 and all(r["plan_sha256"] == plan.sha256 for r in rows)
+    assert ReleaseScope.read(root / "release-scope.json") == scope
+    assert read_manifest(root / "episodes.json")[1]["release_scope"]["selection"] == "all-attempts"
+    assert sum(r["ever_success"] for r in rows) == 9
+    pytest.importorskip("datasets")
+    report = validate_hf_release(plan, root, scope=scope)
+    assert report["rows"] == 10
+    assert report["tasks"][1] == {"successes": 6, "failures": 0}
+
+
+def test_publish_reads_back_the_pinned_commit_and_resumes_verification(tmp_path, monkeypatch, plan, release):
+    datasets = pytest.importorskip("datasets")
+    import huggingface_hub
+    from cv_final_project.video import publish_libero
+
+    root, _, _, rows = release
+    receipt_path = tmp_path / "receipt.json"
+    revision = "c" * 40
+    remote = SimpleNamespace(repo_id=plan.repo_id, path=f"releases/{plan.sha256}", downloads=[])
+    uploads = []
+
+    def upload(plan, release, *, scope, api):
+        uploads.append(release)
+        return {"repo_id": plan.repo_id, "release_path": remote.path, "commit": revision}
+
+    def readback(repo_id, *, split, revision, token):
+        assert (repo_id, split, revision, token) == (remote.repo_id, "train", "c" * 40, "fake-token")
+        return datasets.Dataset.from_list(rows)
+
+    def download(repo_id, name, *, token, revision, repo_type):
+        assert (repo_id, token, revision, repo_type) == (remote.repo_id, "fake-token", "c" * 40, "dataset")
+        remote.downloads.append(name)
+        if len(remote.downloads) == 1:
+            return root / "README.md"  # Simulate a checksum mismatch during readback.
+        return root / name.removeprefix(remote.path + "/")
+
+    monkeypatch.setattr(publish_libero, "upload_release", upload)
+    monkeypatch.setattr(datasets, "load_dataset", readback)
+    monkeypatch.setattr(publish_libero, "validate_hf_release", lambda *a, **kw: {"tasks": {0: {"successes": 3, "failures": 1}}})
+    monkeypatch.setattr(huggingface_hub, "get_token", lambda: "fake-token")
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        publish_libero.publish(plan, root, receipt_path)
+    pending = json.loads(receipt_path.read_text())
+    assert pending["verification"] == "pending" and pending["commit"] == revision
+
+    verified = publish_libero.publish(plan, root, receipt_path)
+    assert uploads == [root]
+    assert verified["verification"] == {"rows": 4, "sampled_videos": 2, "sampled_trajectories": 2}
 
 
 def test_labels_bind_real_writer_and_censor_tails(release, tmp_path):
