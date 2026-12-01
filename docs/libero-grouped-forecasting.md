@@ -243,3 +243,93 @@ isolation, target censoring, hidden-label gradient exclusion, auxiliary masks,
 all four actual optimizer/reload gates, twelve fixed fits, resume, and rejection
 of altered selections before test access. The real split audit appears in
 [the standalone split report](experiments/libero-grouped-split.md).
+
+## Parallel execution across hosts
+
+Use the same clean revision on every worker and a shared canonical stage
+directory. Rerun the single-video gate with the parallel revision. Every worker
+and aggregate checks the gate and the same staged manifest SHA-256. The stage
+can be on NFS. Shard directories can also be copied to the coordinator from
+worker-local storage, because their receipts use relative payload paths.
+
+Set `release` and `run` to the pinned release and the shared run root.
+The following prepares one deterministic plan. Each shard stays inside a split
+and contains whole rollouts. Use more shards than workers when their speeds
+differ. Give train and validation shards priority when queueing.
+
+```sh
+scripts/libero-grouped.sh gate "$release" "$run"
+uv run --locked python -m cv_final_project.libero_protocol stage \
+  --release "$release" --protocol configs/libero-grouped-v1.json \
+  --output "$run/full-stage"
+uv run --locked python -m cv_final_project.libero_parallel plan \
+  --stage "$run/full-stage" --output "$run/shard-plan.json" --shards-per-split 12
+```
+
+Launch this command once per assigned shard, with exactly one allocated physical
+GPU UUID in `CUDA_VISIBLE_DEVICES`. Use the shard names in `shard-plan.json`.
+For worker-local storage, use a local `--shard-root` and copy each completed
+shard directory into `$run/shards/` before aggregation.
+The worker checks each source video hash before encoding, commits complete
+rollout directories atomically, and skips checksum-verified complete rollouts
+on retry. A rollout interrupted before publication restarts. Files left in a
+hidden temporary directory can be preserved for diagnosis.
+
+```sh
+uv run --project encoder-cu128 --locked python -m cv_final_project.libero_parallel encode \
+  --stage "$run/full-stage" --plan "$run/shard-plan.json" \
+  --gate-report "$run/single-video/report.json" --shard-root "$run/shards" \
+  --shard train-000 --clip-batch-size 1
+```
+
+Aggregate each split once its shards are complete. The assembler checks all
+expected windows, source and encoder identities, future-window counts, and
+payload hashes. The consolidated manifest is compatible with the existing
+dataset adapter, which verifies decoded timing and shapes. The fit bundle uses
+only train and validation. Test encoding and assembly may continue while fits
+are running. These aggregation and binding commands are CPU-only.
+
+```sh
+for split in train validation; do
+  uv run --locked python -m cv_final_project.libero_parallel aggregate \
+    --stage "$run/full-stage" --plan "$run/shard-plan.json" --split "$split" \
+    --gate-report "$run/single-video/report.json" --shard-root "$run/shards" \
+    --output "$run/cache-$split"
+done
+uv run --locked python -m cv_final_project.libero_protocol bind \
+  --stage "$run/full-stage" --fit-only --portable --output "$run/fit-bound" \
+  --cache-manifests "$run/cache-train/manifest.json" "$run/cache-validation/manifest.json"
+```
+
+Assign one worker per model and budget pair. All jobs use the same gate and
+train/validation bundle. Locks and output paths are per pair, so different
+pairs can write to the same shared root. Use the canonical relative layout if
+transferring a fit directory. The report and checkpoint carry their own
+worker identity. Set the W&B environment and `CUBLAS_WORKSPACE_CONFIG` as above.
+
+```sh
+uv run --project training --locked --extra cu128 python -m cv_final_project.libero_train fit-one \
+  --bundle "$run/fit-bound/bundle.json" --gate-report "$run/single-video/report.json" \
+  --output "$run/fits" --model causal_gru --budget 10 --device cuda:0 --resume
+```
+
+Seal the selections after the twelve fits complete. Aggregate the test split
+and bind the full bundle separately. The test command checks that every
+training and validation payload identity and target agrees with the already
+sealed fit bundle, then opens the test features and evaluates all selections.
+
+```sh
+uv run --project training --locked --extra cu128 python -m cv_final_project.libero_train seal \
+  --bundle "$run/fit-bound/bundle.json" --fits "$run/fits" --output "$run/fits/selection.json"
+uv run --locked python -m cv_final_project.libero_parallel aggregate \
+  --stage "$run/full-stage" --plan "$run/shard-plan.json" --split test \
+  --gate-report "$run/single-video/report.json" --shard-root "$run/shards" \
+  --output "$run/cache-test"
+uv run --locked python -m cv_final_project.libero_protocol bind \
+  --stage "$run/full-stage" --portable --output "$run/full-bound" \
+  --cache-manifests "$run/cache-train/manifest.json" "$run/cache-validation/manifest.json" \
+  "$run/cache-test/manifest.json"
+uv run --project training --locked --extra cu128 python -m cv_final_project.libero_train test \
+  --bundle "$run/full-bound/bundle.json" --fit-bundle "$run/fit-bound/bundle.json" \
+  --selection "$run/fits/selection.json" --output "$run/test" --device cuda:0
+```

@@ -10,6 +10,7 @@ import json
 import os
 import platform
 from pathlib import Path
+import re
 import subprocess
 import time
 from uuid import uuid4
@@ -20,6 +21,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from .libero_event_data import EventDataset, verify_bundle
+from .libero_parallel import worker_lock
 from .libero_protocol import MODELS, read_json
 from .models.clip_mlp import CurrentClipMLP
 from .models.future_gru import FutureEmbeddingGRU
@@ -96,8 +98,12 @@ def runtime_identity(protocol, device):
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     if device != "cpu" and device != "cuda:0":
         raise ValueError("select cpu or cuda:0, exposing exactly one leased GPU")
-    if device == "cuda:0" and (not torch.cuda.is_available() or torch.cuda.device_count() != 1):
-        raise ValueError("expose exactly one available leased CUDA GPU")
+    if device == "cuda:0" and (
+        not re.fullmatch(r"GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",
+                         os.environ.get("CUDA_VISIBLE_DEVICES", ""))
+        or not torch.cuda.is_available() or torch.cuda.device_count() != 1
+    ):
+        raise ValueError("expose exactly one allocated physical GPU UUID")
     root = Path(__file__).resolve().parents[2]
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     if not protocol["fixture"]:
@@ -190,7 +196,7 @@ def evaluate(model, dataset, batch_size, device, use_future):
 
 def _checkpoint(path, model, protocol, bundle_path, name, budget, dim, offsets, epoch, identity):
     torch.save({"state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
-                "protocol": protocol, "protocol_sha256": digest(read_json(bundle_path)["protocol"]),
+                "protocol": protocol, "protocol_sha256": read_json(bundle_path)["protocol_sha256"],
                 "bundle_sha256": digest(bundle_path), "model": name, "budget": budget,
                 "input_dim": dim, "offsets": offsets, "epoch": epoch, "identity": identity}, path)
 
@@ -359,7 +365,7 @@ def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", trackin
                   "validation_supervised_windows": validation["windows"],
                   "stop_reason": "patience" if epoch < config["epochs"] else "epoch_budget",
                   "parameters": sum(p.numel() for p in model.parameters()), "wandb": tracker.identity,
-                  "checkpoint": str((tracker.output / "best.pt").resolve()),
+                  "checkpoint": "best.pt",
                   "checkpoint_sha256": digest(tracker.output / "best.pt"), "gate_report_sha256": digest(gate_report)}
         write_json(tracker.output / "report.json", report)
         tracker.finish()
@@ -384,44 +390,70 @@ def fit_all(bundle_path, gate_report, output, *, device="cpu", tracking="online"
 
 
 def _fit_all_locked(bundle_path, gate_report, output, *, device, tracking, resume):
-    _, protocol = verify_bundle(bundle_path)
-    identity = runtime_identity(protocol, device)
     if resume and any(output.glob("labels-*/*/report.json")):
-        for split in ("train", "validation"):
-            EventDataset(bundle_path, split).verify_payloads()
+        _verify_fit_payloads(bundle_path)
     for budget in ("10", "25", "100"):
         for name in MODELS:
-            folder = output / f"labels-{budget}" / name
-            if resume and (folder / "report.json").exists():
-                report = read_json(folder / "report.json")
-                if (report["bundle_sha256"] != digest(bundle_path) or report["identity"] != identity
-                        or report["model"] != name or report["budget"] != budget
-                        or report["gate_report_sha256"] != digest(gate_report)
-                        or digest(report["checkpoint"]) != report["checkpoint_sha256"]):
-                    raise ValueError("completed fit cannot be resumed under different inputs/code/runtime")
-                continue
-            if resume and folder.exists():
-                folder.rename(folder.with_name(name + f"-failed-{time.time_ns()}"))
-            fit(bundle_path, gate_report, folder, name, budget, device=device, tracking=tracking)
+            _fit_one_locked(bundle_path, gate_report, output, name, budget,
+                            device=device, tracking=tracking, resume=resume, verify_reuse=False)
     return seal(bundle_path, output, output / "selection.json")
+
+
+def fit_one(bundle_path, gate_report, output, name, budget, *, device="cpu", tracking="online", resume=False):
+    """Run one independent fit in its canonical model/budget directory."""
+    if name not in MODELS or budget not in ("10", "25", "100"):
+        raise ValueError("unknown model or label budget")
+    return _fit_one_locked(bundle_path, gate_report, output, name, budget,
+                           device=device, tracking=tracking, resume=resume, verify_reuse=True)
+
+
+def _verify_fit_payloads(bundle_path):
+    for split in ("train", "validation"):
+        EventDataset(bundle_path, split).verify_payloads()
+
+
+def _fit_one_locked(bundle_path, gate_report, output, name, budget, *, device, tracking, resume, verify_reuse):
+    folder = Path(output) / f"labels-{budget}" / name
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with worker_lock(folder.parent / f".{name}.lock"):
+        report_path = folder / "report.json"
+        if resume and report_path.exists():
+            _, protocol = verify_bundle(bundle_path)
+            identity = runtime_identity(protocol, device)
+            report = read_json(report_path)
+            if (report["bundle_sha256"] != digest(bundle_path) or report["identity"] != identity
+                    or report["model"] != name or report["budget"] != budget
+                    or report["gate_report_sha256"] != digest(gate_report)
+                    or digest(folder / report["checkpoint"]) != report["checkpoint_sha256"]):
+                raise ValueError("completed fit cannot be resumed under different inputs/code/runtime")
+            if verify_reuse:
+                _verify_fit_payloads(bundle_path)
+            return report
+        if resume and folder.exists():
+            folder.rename(folder.with_name(name + f"-failed-{time.time_ns()}"))
+        return fit(bundle_path, gate_report, folder, name, budget, device=device, tracking=tracking)
 
 
 def seal(bundle_path, fits, output):
     bundle, protocol = verify_bundle(bundle_path)
     output = Path(output)
-    rows = []
+    rows, gates = [], set()
     for budget in ("10", "25", "100"):
         for name in MODELS:
             path = Path(fits) / f"labels-{budget}" / name / "report.json"
             report = read_json(path)
+            checkpoint = path.parent / report["checkpoint"]
+            gates.add(report["gate_report_sha256"])
             if (report["model"] != name or report["budget"] != budget
                     or report["bundle_sha256"] != digest(bundle_path)
                     or report["protocol_sha256"] != bundle["protocol_sha256"]
-                    or digest(report["checkpoint"]) != report["checkpoint_sha256"]):
+                    or digest(checkpoint) != report["checkpoint_sha256"]):
                 raise ValueError("fit identity/checkpoint mismatch")
-            rows.append({"model": name, "budget": budget, "report": str(path.resolve()),
-                         "report_sha256": digest(path), "checkpoint": report["checkpoint"],
+            rows.append({"model": name, "budget": budget, "report": os.path.relpath(path, output.parent),
+                         "report_sha256": digest(path), "checkpoint": os.path.relpath(checkpoint, output.parent),
                          "checkpoint_sha256": report["checkpoint_sha256"]})
+    if len(gates) != 1:
+        raise ValueError("all twelve fits must share the same gate report")
     selection = {"protocol_sha256": bundle["protocol_sha256"], "bundle_sha256": digest(bundle_path),
                  "rows": rows, "rule": "validation macro-task AP; lower macro-task BCE breaks exact ties"}
     if output.exists():
@@ -432,27 +464,45 @@ def seal(bundle_path, fits, output):
     return selection
 
 
-def test_all(bundle_path, selection_path, output, *, device="cpu", tracking="online"):
+def test_all(bundle_path, selection_path, output, *, device="cpu", tracking="online", fit_bundle_path=None):
     bundle, protocol = verify_bundle(bundle_path)
+    fit_bundle_path = fit_bundle_path or bundle_path
+    fit_bundle_sha = digest(fit_bundle_path)
+    if Path(fit_bundle_path).resolve() != Path(bundle_path).resolve():
+        fit_bundle, _ = verify_bundle(fit_bundle_path)
+        train_validation = {sid: row for sid, row in bundle["samples"].items() if row["split"] != "test"}
+        fit_targets = read_json(fit_bundle["target"])["records"]
+        matching_targets = [row for row in read_json(bundle["target"])["records"]
+                            if row["sample_id"] in train_validation]
+        if (fit_bundle["gate"] or fit_bundle["protocol_sha256"] != bundle["protocol_sha256"]
+                or fit_bundle["source_sha256"] != bundle["source_sha256"]
+                or fit_bundle["profile"] != bundle["profile"]
+                or fit_bundle["samples"] != train_validation
+                or fit_targets != matching_targets
+                or not set(fit_bundle["cache_sha256s"]) < set(bundle["cache_sha256s"])):
+            raise ValueError("test bundle differs from the frozen train/validation cache")
     identity = runtime_identity(protocol, device)
     selection = read_json(selection_path)
     expected = {(name, budget) for name in MODELS for budget in ("10", "25", "100")}
-    if (bundle["gate"] or selection["bundle_sha256"] != digest(bundle_path)
+    if (bundle["gate"] or selection["bundle_sha256"] != fit_bundle_sha
             or selection["protocol_sha256"] != bundle["protocol_sha256"]
             or len(selection["rows"]) != 12 or {(r["model"], r["budget"]) for r in selection["rows"]} != expected):
         raise ValueError("test requires the complete twelve-fit frozen selection")
     # Verify EVERY selection before opening ANY held-out feature payload.
-    for row in selection["rows"]:
+    results_root = Path(selection_path).resolve().parent
+    rows = [{**row, **{field: str(results_root / row[field]) for field in ("report", "checkpoint")}}
+            for row in selection["rows"]]
+    for row in rows:
         if digest(row["report"]) != row["report_sha256"] or digest(row["checkpoint"]) != row["checkpoint_sha256"]:
             raise ValueError("selection artifacts changed after binding")
         report = read_json(row["report"])
         if (report["model"] != row["model"] or report["budget"] != row["budget"]
-                or report["bundle_sha256"] != digest(bundle_path)
+                or report["bundle_sha256"] != fit_bundle_sha
                 or report["checkpoint_sha256"] != row["checkpoint_sha256"]):
             raise ValueError("selection report identity mismatch")
         checkpoint = torch.load(row["checkpoint"], map_location="cpu", weights_only=True)
         if (checkpoint["model"] != row["model"] or checkpoint["budget"] != row["budget"]
-                or checkpoint["bundle_sha256"] != digest(bundle_path)
+                or checkpoint["bundle_sha256"] != fit_bundle_sha
                 or checkpoint["protocol_sha256"] != bundle["protocol_sha256"]
                 or checkpoint["protocol"] != protocol or checkpoint["identity"] != report["identity"]):
             raise ValueError("selected checkpoint metadata differs from bound fit")
@@ -466,11 +516,11 @@ def test_all(bundle_path, selection_path, output, *, device="cpu", tracking="onl
     output.mkdir(parents=True, exist_ok=False)
     comparisons = []
     common_predictions = None
-    for row in selection["rows"]:
+    for row in rows:
         name, budget = row["model"], row["budget"]
         model, checkpoint = restore(row["checkpoint"], device)
         if (checkpoint["model"] != name or checkpoint["budget"] != budget
-                or checkpoint["bundle_sha256"] != digest(bundle_path)):
+                or checkpoint["bundle_sha256"] != fit_bundle_sha):
             raise ValueError("checkpoint identity differs from frozen selection")
         tracker = Tracker("test", name, budget, output / f"labels-{budget}" / name, protocol, identity, tracking)
         try:
@@ -534,26 +584,40 @@ def test_all(bundle_path, selection_path, output, *, device="cpu", tracking="onl
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("single-video", "fit-all", "test"))
+    parser.add_argument("command", choices=("single-video", "fit-all", "fit-one", "seal", "test"))
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda:0"))
     parser.add_argument("--tracking", default="online", choices=("online", "offline", "disabled"))
     parser.add_argument("--gate-report", type=Path)
     parser.add_argument("--selection", type=Path)
+    parser.add_argument("--fit-bundle", type=Path, help="separately frozen train/validation bundle")
+    parser.add_argument("--model", choices=MODELS)
+    parser.add_argument("--budget", choices=("10", "25", "100"))
+    parser.add_argument("--fits", type=Path)
     parser.add_argument("--resume", action="store_true", help="reuse verified completed fits; preserve failed attempts")
     args = parser.parse_args(argv)
     kwargs = dict(device=args.device, tracking=args.tracking)
     if args.command == "single-video":
         result = single_video(args.bundle, args.output, **kwargs)
-    elif args.command == "fit-all":
+    elif args.command in ("fit-all", "fit-one"):
         if args.gate_report is None:
-            parser.error("fit-all requires --gate-report")
-        result = fit_all(args.bundle, args.gate_report, args.output, resume=args.resume, **kwargs)
+            parser.error(args.command + " requires --gate-report")
+        if args.command == "fit-all":
+            result = fit_all(args.bundle, args.gate_report, args.output, resume=args.resume, **kwargs)
+        else:
+            if args.model is None or args.budget is None:
+                parser.error("fit-one requires --model and --budget")
+            result = fit_one(args.bundle, args.gate_report, args.output, args.model, args.budget,
+                             resume=args.resume, **kwargs)
+    elif args.command == "seal":
+        if args.fits is None:
+            parser.error("seal requires --fits")
+        result = seal(args.bundle, args.fits, args.output)
     else:
         if args.selection is None:
             parser.error("test requires --selection")
-        result = test_all(args.bundle, args.selection, args.output, **kwargs)
+        result = test_all(args.bundle, args.selection, args.output, fit_bundle_path=args.fit_bundle, **kwargs)
     print(json.dumps(result, indent=2))
 
 
