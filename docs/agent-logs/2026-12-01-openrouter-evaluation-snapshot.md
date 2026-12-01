@@ -1,6 +1,6 @@
 # 2026-12-01 — OpenRouter evaluation; Interim results snapshot
 
-PR: pending
+PR: [#37](https://github.com/sunildkumar/cv_final_project/pull/37)
 
 ## Work and tooling
 
