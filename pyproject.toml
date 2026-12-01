@@ -23,6 +23,9 @@ encoder-cpu = [
     "torchvision>=0.22,<0.30",
     "transformers>=5.22,<5.23",
 ]
+hub = [
+    "datasets>=4,<5",
+]
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]

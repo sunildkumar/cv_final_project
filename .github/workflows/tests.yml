@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [core, encoder]
+        mode: [core, encoder, hub]
     env:
       CUDA_VISIBLE_DEVICES: ""
     steps:
@@ -48,3 +48,11 @@ jobs:
       - name: Run CPU encoder integration checks without pretrained weights
         if: matrix.mode == 'encoder'
         run: make test-encoder
+
+      - name: Install optional native Hugging Face Dataset dependencies
+        if: matrix.mode == 'hub'
+        run: uv sync --locked --dev --extra hub
+
+      - name: Check video release contracts without network or model downloads
+        if: matrix.mode == 'hub'
+        run: make test-hub
