@@ -1,8 +1,29 @@
 # LIBERO video collection: handoff to Sunil's GPU agent
 
-This PR prepares execution; **no LIBERO policy rollout, failure rate, pretrained
-robot-video encoding, or 1,000-video upload has been measured locally**. The
-public destination is [aditya-jain/libero-event-forecasting](https://huggingface.co/datasets/aditya-jain/libero-event-forecasting).
+## Current published dataset — December 1, 2026
+
+The public dataset is [sunildkumar/libero-event-forecasting](https://huggingface.co/datasets/sunildkumar/libero-event-forecasting),
+verified by the publishing agent at Hub commit
+`f631bbda6c1bb940ee6b9a8572b84187d87a8f64`. It contains all **1,073** recorded
+production trajectories: **369 successes and 704 timeouts**, with no interventions.
+See the [publication report](experiments/libero-all-attempts-release.md) for
+source revisions, artifact locations and readback evidence. This consolidation
+does not rerun that experiment or claim new GPU verification.
+
+Task 4's **150 recordings (19 successes, 131 timeouts)** remain published.
+Aditya confirmed that downstream experiments may filter task 4 out; the original
+release must stay intact. Removing only task 4 leaves **923** trajectories
+(350 successes, 573 timeouts). The earlier **900-video** quota-selected subset
+is a different inventory across nine tasks (350 successes, 550 timeouts).
+Choose and record the exact inventory before defining experimental splits.
+No filter or train/validation/test assignment is applied by this documentation.
+
+The commands below describe the collection and publication workflow, whose
+original target was 1,000 quota-selected videos. The run exhausted task 4's cap
+one success short, and the final publication deliberately includes all attempts.
+Pretrained robot-video embeddings, cache-bound labels and forecasting training
+remain separate work.
+
 The W&B project [cv-final-project/libero-forecasting](https://wandb.ai/cv-final-project/libero-forecasting)
 exists for subsequent real-data training. Collection does not start W&B runs or
 reuse the synthetic experiment project.
@@ -314,5 +335,6 @@ Finish with a standalone `docs/experiments/` report: exact PR commit, source and
 lock hashes, commands, task/init-state membership, all candidate/released counts,
 natural versus induced outcomes per task, errors, durations and storage, visual
 and predicate verification, usable clip/label counts, raw artifact locations,
-Hub commit and any W&B runs. Update the PR Agent Log and report observed results
-in the PR. **Do not claim this implementation PR already generated the dataset.**
+Hub commit and any W&B runs. Update that execution PR's Agent Log and report
+observed results in the PR. Historical measured evidence is linked above;
+future reruns require their own evidence.

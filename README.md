@@ -111,4 +111,9 @@ see the [collection and Hugging Face handoff](docs/libero-collection.md). It
 provides a bounded pilot, a 1,000-video collection plan, resume/verification,
 native Hugging Face video-dataset packaging, explicit censored event labels and
 upload instructions for Sunil's GPU agent. Local checks use CPU fixtures;
-actual simulator/policy collection remains a server qualification task.
+the [published dataset](https://huggingface.co/datasets/sunildkumar/libero-event-forecasting)
+now contains all 1,073 production rollouts, including task 4. See the
+[publication report](docs/experiments/libero-all-attempts-release.md) for the
+verified Hub revision and recorded server evidence. Downstream experiments may
+filter task 4 as agreed: that leaves 923 videos, distinct from the earlier
+900-video quota-selected subset. Experimental splits remain unassigned.
