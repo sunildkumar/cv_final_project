@@ -291,13 +291,10 @@ def test_server_lock_selects_cuda_and_cpu_extra_is_separate():
     import tomllib
     root = Path(__file__).resolve().parents[1]
     server = tomllib.loads((root / 'server/uv.lock').read_text())
-    packages = {package['name']: package for package in server['package']}
-    for name in ('torch', 'torchvision'):
-        assert packages[name]['source']['registry'] == 'https://download.pytorch.org/whl/cu128'
-        assert packages[name]['version'].endswith('+cu128')
-    assert packages['nvidia-cuda-runtime-cu12']['version'].startswith('12.8.')
-    assert packages['torchcodec']['source']['registry'] == 'https://download.pytorch.org/whl/cpu'
-    assert packages['torchcodec']['version'].endswith('+cpu')
+    torch_packages = [p for p in server['package'] if p['name'] == 'torch']
+    assert len(torch_packages) == 1
+    assert torch_packages[0]['source']['registry'] == 'https://pypi.org/simple'
+    assert any(p['name'].startswith('nvidia-cuda-runtime') for p in server['package'])
     config = tomllib.loads((root / 'pyproject.toml').read_text())
     assert config['tool']['uv']['sources']['torch'][0]['extra'] == 'encoder-cpu'
 

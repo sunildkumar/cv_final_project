@@ -183,9 +183,11 @@ uv run --project server --locked python -m cv_final_project.video.server tasks \
 
 Preflight checks CUDA availability and the installed LeRobot commit, and writes
 versions, GPU names, and the CUDA runtime to `environment.json`. The server lock
-uses PyTorch 2.11.0 and torchvision 0.26.0 CUDA 12.8 wheels and the CPU TorchCodec
-wheel. Use an NVIDIA driver compatible with CUDA 12.8. See the
-[server environment notes](../server/README.md) for setup and runtime scope.
+selects CUDA-capable PyPI torch 2.15.0 and CUDA 13 runtime packages; it needs a
+compatible NVIDIA driver. Do not install/change server drivers automatically.
+If that stack does not match the server, capture `nvidia-smi` and the error and
+resolve/pin a compatible environment before running expensive model downloads.
+There is no claim yet that this lock has been installed or executed on Linux.
 
 LIBERO uses native rendering dependencies. The commands default to
 `MUJOCO_GL=egl` and `PYOPENGL_PLATFORM=egl` before simulator imports. The host
