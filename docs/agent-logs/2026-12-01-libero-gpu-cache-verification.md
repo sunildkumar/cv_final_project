@@ -1,6 +1,6 @@
 # 2026-12-01 — LIBERO GPU preflight; Embedding cache verification
 
-PR: pending
+PR: [#38](https://github.com/sunildkumar/cv_final_project/pull/38)
 
 ## Work and tooling
 
