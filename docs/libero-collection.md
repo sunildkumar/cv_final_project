@@ -76,10 +76,16 @@ and exclusive ownership with Sunil's existing process before launching. Expose
 exactly one assigned GPU. Parallel collection is possible only on disjoint task
 IDs with separately allocated devices; the default script is sequential.
 
-Provision `HF_TOKEN` on the server through the existing secure credential path.
-Aditya's `.env` is local and ignored; it is **not in the PR**. Do not paste tokens
-into Git, shell command arguments, PR comments, dataset cards or logs. In a
-trusted shell, load an already-provisioned root `.env` without enabling tracing:
+The public pi0 checkpoint references a tokenizer in the gated
+[PaliGemma repository](https://huggingface.co/google/paligemma-3b-pt-224).
+Before reserving a GPU, request access with the Hugging Face account used on
+the server, then verify that its read login can load the tokenizer. An existing
+server login can work once the account has access. Uploading the final dataset
+requires separate write access to the destination.
+
+Provision credentials through the existing secure credential path. Aditya's
+local `.env` is ignored by Git. In a trusted shell, load an already-provisioned
+root `.env` without enabling tracing:
 
 ```sh
 set -a
@@ -91,18 +97,22 @@ export WANDB_BASE_URL=https://api.wandb.ai
 # Set CUDA_VISIBLE_DEVICES to the one physical GPU UUID assigned by Sunil.
 nvidia-smi
 uv sync --project server --locked
-uv run --project server --locked python -m cv_final_project.video.server preflight \
+uv run --project server --locked --no-sync python -c \
+  'from transformers import AutoTokenizer; AutoTokenizer.from_pretrained("google/paligemma-3b-pt-224", token=True)'
+uv run --project server --locked --no-sync python -m cv_final_project.video.server preflight \
   --output outputs/libero-collection-preflight
 ```
 
-The current server lock uses CUDA 13 PyPI wheels, unlike the synthetic CUDA
-12.8 environment. Linux installation, EGL and driver compatibility remain
-unverified here. If preflight fails, record the failure and resolve/pin a
-compatible server environment in a reviewed change; do not modify drivers or
-silently substitute the synthetic environment. That environment lacks the
-simulator/policy dependencies. Record host/GPU UUID, disk space, versions and
-asset/checkpoint download costs. The collector records GPU model and versions,
-but external allocation/occupancy evidence is the server agent's responsibility.
+The server lock uses PyTorch 2.11.0 and torchvision 0.26.0 from the CUDA
+12.8 index, compatible with the NVIDIA 575 series driver on floodcity.
+Use Linux with an NVIDIA driver that supports CUDA 12.8. Keep this runtime in
+a separate checkout or set `UV_PROJECT_ENVIRONMENT` to its own virtual
+environment so an existing server environment can remain in use. CUDA
+preflight checks CUDA discovery and the pinned LeRobot revision. The six-video
+pilot is the first end-to-end test of LIBERO rendering and the pretrained
+policy together. Record host/GPU UUID, disk space, versions and asset/checkpoint
+download costs. The collector records GPU model and versions; record allocation
+and occupancy evidence separately.
 
 ## 2. Qualify a bounded pilot before scaling
 
