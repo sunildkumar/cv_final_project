@@ -1,6 +1,6 @@
 # 2026-12-01 — LIBERO parallel shards; Independent fits
 
-PR: pending
+PR: [#39](https://github.com/sunildkumar/cv_final_project/pull/39)
 
 ## Work and tooling
 
