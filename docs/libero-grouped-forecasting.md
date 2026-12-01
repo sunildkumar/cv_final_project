@@ -65,9 +65,12 @@ Stage a gate-only or full derived manifest from the exact release. The derived
 manifest assigns each eligible episode its frozen split and preserves video
 geometry. `stage` checks published video byte hashes. `bind` requires complete
 window coverage, original staged-source identity, frozen encoder revision,
-pooling and timing. It rejects partial caches and mixed profiles. The existing
-LIBERO reader performs payload shape, mask and timestamp validation on access.
-This does not add content authentication to the older NPZ cache format.
+pooling and timing. It rejects partial caches and mixed profiles. Grouped
+bundles freeze a SHA-256 for each NPZ at bind time. The loader checks the bytes it decodes, then checks
+shapes, masks and timestamps. Resuming completed fits rechecks train and
+validation payloads. The held-out command verifies selections first, then
+checks test payloads before writing scores. Use a fresh binding directory for
+caches from an older grouped bundle, then repeat qualification before fitting.
 
 ## Nested label budgets
 
@@ -187,6 +190,9 @@ scripts/libero-grouped.sh fit "$release" "$run_root"
 # Review all twelve fixed validation selections; do not alter the frozen protocol.
 scripts/libero-grouped.sh test "$release" "$run_root"
 ```
+
+The launcher requires exactly one physical GPU UUID and checks that the
+encoder runtime sees one available CUDA device before staging or encoding.
 
 The release path above is the archived floodcity location; verify it exists and
 matches this revision. A fresh Hub download must preserve the release layout

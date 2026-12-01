@@ -314,6 +314,12 @@ def bind(stage_path, caches, output):
             sid = f'{w["episode_id"]}/window-{w["window_start_frame"]:08d}'
             if sid not in expected or sid in seen or expected[sid]["split"] != report["split"]:
                 raise ValueError("duplicate, unexpected, or cross-split cached window")
+            relative = Path(w["file"])
+            payload = (cache.parent / relative).resolve()
+            if (relative.is_absolute() or ".." in relative.parts
+                    or payload == cache.parent or not payload.is_relative_to(cache.parent)):
+                raise ValueError("cache payload escapes its manifest directory")
+            expected[sid]["payload_sha256"] = digest(payload)
             seen.add(sid)
         paths.append(str(cache))
         hashes.append(digest(cache))
@@ -323,11 +329,11 @@ def bind(stage_path, caches, output):
     write_json(output / "targets.json", {"schema_version": 1, "cache_manifest_sha256s": hashes,
                "definition": "[task_success_within_3s, supervision_mask]; censor tails and post-success cutoffs",
                "records": [{"sample_id": sid, "target": t["target"]} for sid, t in sorted(expected.items())]})
-    bundle = {"schema_version": 1, "protocol": str(protocol_path), "protocol_sha256": digest(protocol_path),
+    bundle = {"schema_version": 2, "protocol": str(protocol_path), "protocol_sha256": digest(protocol_path),
               "source": str(stage_path / "episodes.json"), "source_sha256": staged["source_sha256"],
               "caches": paths, "cache_sha256s": hashes, "target": str((output / "targets.json").resolve()),
               "target_sha256": digest(output / "targets.json"), "gate": staged["gate"], "profile": profiles[0],
-              "samples": {sid: {k: t[k] for k in ("episode_id", "split", "group", "task_id")}
+              "samples": {sid: {k: t[k] for k in ("episode_id", "split", "group", "task_id", "payload_sha256")}
                           for sid, t in sorted(expected.items())}}
     write_json(output / "bundle.json", bundle)
     return {"windows": len(expected), "gate": staged["gate"], "episodes": len(by_id)}
