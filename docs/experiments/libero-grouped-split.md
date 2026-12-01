@@ -89,8 +89,10 @@ cmp configs/libero-grouped-v1.json outputs/reproduced-libero-grouped.json
 
 The checked-in protocol stores exact episode membership, group/budget ordering,
 source identities, encoder/model settings and training rules. The implementation
-revision is the commit adding this report and protocol; use that PR head for
-execution and record its full Git SHA in every run.
+revision is `4ba02824fe29b8e1203d8e5eb350b4fa35879a55`, published in
+[PR #36](https://github.com/sunildkumar/cv_final_project/pull/36). Use the reviewed
+PR head for execution and record its full Git SHA in every run; this follow-up
+only adds publication references to the original implementation.
 
 ## Failures and limitations
 

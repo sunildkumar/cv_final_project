@@ -1,6 +1,6 @@
 # 2026-12-01 — LIBERO grouped; Forecasting
 
-PR: pending publication.
+PR: https://github.com/sunildkumar/cv_final_project/pull/36
 
 ## Work and tooling
 
@@ -68,6 +68,13 @@ The proposed task-held-out follow-up remains separate pending team direction.
   (`cmp` passed). Final production-size CPU forward/backward checks covered all
   four architectures at [B,2,1024] with three future offsets. Cached tensors stay
   on CPU, and an exclusive fit lock prevents concurrent resume writers.
+- Final focused tests after report-formatting changes: **15 passed in 3.94 s**.
+- Committed implementation/protocol as
+  `4ba02824fe29b8e1203d8e5eb350b4fa35879a55`, pushed
+  `codex/libero-grouped-forecasting`, and opened PR #36 against main. The PR
+  contains the frozen split evidence and an explicit handoff for the unexecuted
+  pretrained GPU stages. This follow-up records publication, not a merge or
+  server dispatch. Remote CI success is not claimed in this file.
 
 ## Remaining limitations
 
