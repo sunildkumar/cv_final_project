@@ -18,8 +18,9 @@ from uuid import uuid4
 import numpy as np
 import torch
 from torch import nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 
+from .libero_capacity import capacity_root, read_capacity_plan
 from .libero_event_data import EventDataset, verify_bundle
 from .libero_parallel import worker_lock
 from .libero_protocol import MODELS, read_json
@@ -67,10 +68,10 @@ def event_metrics(labels, logits, tasks):
             "windows": len(labels), "positives": int(labels.sum()), "per_task": per_task}
 
 
-def new_model(name, protocol, dim, offsets):
+def new_model(name, protocol, dim, offsets, *, capacity=None):
     if name not in MODELS:
         raise ValueError("unknown model")
-    width, depth = protocol["model_sizes"][name]
+    width, depth = (capacity or protocol)["model_sizes"][name]
     common = dict(input_dim=dim, hidden_dim=width, num_layers=depth,
                   dropout=protocol["training"]["dropout"], output_dim=1)
     if name in ("causal_gru", "future_embedding_gru"):
@@ -120,7 +121,7 @@ def runtime_identity(protocol, device):
 
 
 class Tracker:
-    def __init__(self, stage, model, budget, output, protocol, identity, mode):
+    def __init__(self, stage, model, budget, output, protocol, identity, mode, *, capacity=None):
         if mode not in ("disabled", "offline", "online"):
             raise ValueError("invalid tracking mode")
         self.output, self.run = Path(output), None
@@ -131,9 +132,13 @@ class Tracker:
             if wandb.run is not None:
                 raise RuntimeError("another W&B run is active")
             stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            name = f'{stage}-{model.replace("_", "-")}-libero-grouped-labels{budget}-seed{protocol["training"]["seed"]}-{stamp}-{uuid4().hex[:6]}'
+            variant = f'-{capacity["variant"]}' if capacity else ""
+            name = f'{stage}-{model.replace("_", "-")}-libero-grouped-labels{budget}{variant}-seed{protocol["training"]["seed"]}-{stamp}-{uuid4().hex[:6]}'
+            config = {"protocol": protocol, "run_identity": identity}
+            if capacity is not None:
+                config["capacity"] = capacity
             self.run = wandb.init(entity="cv-final-project", project="libero-forecasting", name=name,
-                                  dir=str(self.output), mode=mode, config={"protocol": protocol, "run_identity": identity},
+                                  dir=str(self.output), mode=mode, config=config,
                                   settings=wandb.Settings(base_url="https://api.wandb.ai"))
         self.identity = {"mode": mode, "url": self.run.url if self.run else None,
                          "id": self.run.id if self.run else None, "name": self.run.name if self.run else None}
@@ -194,22 +199,27 @@ def evaluate(model, dataset, batch_size, device, use_future):
     return metrics, predictions
 
 
-def _checkpoint(path, model, protocol, bundle_path, name, budget, dim, offsets, epoch, identity):
-    torch.save({"state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
-                "protocol": protocol, "protocol_sha256": read_json(bundle_path)["protocol_sha256"],
-                "bundle_sha256": digest(bundle_path), "model": name, "budget": budget,
-                "input_dim": dim, "offsets": offsets, "epoch": epoch, "identity": identity}, path)
+def _checkpoint(path, model, protocol, bundle_path, name, budget, dim, offsets, epoch, identity, *, capacity=None):
+    state = {"state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
+             "protocol": protocol, "protocol_sha256": read_json(bundle_path)["protocol_sha256"],
+             "bundle_sha256": digest(bundle_path), "model": name, "budget": budget,
+             "input_dim": dim, "offsets": offsets, "epoch": epoch, "identity": identity}
+    if capacity is not None:
+        state["capacity"] = capacity
+    torch.save(state, path)
 
 
 def restore(path, device="cpu"):
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
-    model = new_model(checkpoint["model"], checkpoint["protocol"], checkpoint["input_dim"], checkpoint["offsets"])
+    model = new_model(checkpoint["model"], checkpoint["protocol"], checkpoint["input_dim"],
+                      checkpoint["offsets"], capacity=checkpoint.get("capacity"))
     model.load_state_dict(checkpoint["state_dict"], strict=True)
     return model.to(device).eval(), checkpoint
 
 
-def single_video(bundle_path, output, *, device="cpu", tracking="online"):
+def single_video(bundle_path, output, *, device="cpu", tracking="online", capacity_plan=None):
     bundle, protocol = verify_bundle(bundle_path)
+    capacity = read_capacity_plan(capacity_plan, protocol, bundle["protocol_sha256"])
     if not bundle["gate"]:
         raise ValueError("single-video gate requires a gate-only staged cache")
     data = EventDataset(bundle_path, "train", "100")
@@ -228,10 +238,10 @@ def single_video(bundle_path, output, *, device="cpu", tracking="online"):
     dim, offsets = batch["observed_embeddings"].shape[-1], batch["future_embeddings"].shape[1]
     for name in MODELS:
         seed_all(config["seed"])
-        model = new_model(name, protocol, dim, offsets).to(device)
+        model = new_model(name, protocol, dim, offsets, capacity=capacity).to(device)
         use_future = name == "future_embedding_gru"
         optimizer = torch.optim.Adam(model.parameters(), lr=config["learning_rate"])
-        tracker = Tracker("singlefit", name, "100", output / name, protocol, identity, tracking)
+        tracker = Tracker("singlefit", name, "100", output / name, protocol, identity, tracking, capacity=capacity)
         passed, initial_aux, initial_bce, gradient_checks = False, None, None, {}
         try:
             for step in range(config["max_steps"] + 1):
@@ -267,7 +277,8 @@ def single_video(bundle_path, output, *, device="cpu", tracking="online"):
                     raise FloatingPointError("nonfinite gradient")
                 optimizer.step()
             ckpt = tracker.output / "checkpoint.pt"
-            _checkpoint(ckpt, model, protocol, bundle_path, name, "100", dim, offsets, step, identity)
+            _checkpoint(ckpt, model, protocol, bundle_path, name, "100", dim, offsets, step, identity,
+                        capacity=capacity)
             model.eval()
             reloaded, _ = restore(ckpt, device)
             with torch.no_grad():
@@ -291,13 +302,15 @@ def single_video(bundle_path, output, *, device="cpu", tracking="online"):
               "protocol_sha256": bundle["protocol_sha256"], "bundle_sha256": digest(bundle_path),
               "profile": bundle["profile"], "episode_id": protocol["single_video_episode_id"],
               "windows": len(data), "labelled_windows": len(labels), "results": results}
+    if capacity is not None:
+        report["capacity"] = capacity
     write_json(output / "report.json", report)
     if not report["passed"]:
         raise RuntimeError("single-video gate failed; retain evidence and do not scale")
     return report
 
 
-def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", tracking="online"):
+def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", tracking="online", capacity=None):
     bundle, protocol = verify_bundle(bundle_path)
     gate = read_json(gate_report)
     if bundle["gate"] or not gate["passed"] or gate["protocol_sha256"] != bundle["protocol_sha256"] or gate["profile"] != bundle["profile"]:
@@ -305,6 +318,10 @@ def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", trackin
     if (len(gate["results"]) != 4 or {r["model"] for r in gate["results"]} != set(MODELS)
             or not all(r["passed"] and r["exact_reload"] for r in gate["results"])):
         raise ValueError("every architecture must pass fitting and exact reload before scaling")
+    if gate.get("capacity") != capacity:
+        raise ValueError("fit capacity differs from the qualified single-video gate")
+    if capacity is not None and any(row["split"] == "test" for row in bundle["samples"].values()):
+        raise ValueError("capacity fits require the train/validation-only bundle")
     identity = runtime_identity(protocol, device)
     if not protocol["fixture"] and gate["identity"]["git_commit"] != identity["git_commit"]:
         raise ValueError("code changed since qualification; requalify or use the exact revision")
@@ -313,11 +330,13 @@ def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", trackin
     train, val = EventDataset(bundle_path, "train", budget), EventDataset(bundle_path, "validation", budget)
     first = train[0]
     dim, offsets = first["observed_embeddings"].shape[-1], first["future_embeddings"].shape[0]
-    model = new_model(name, protocol, dim, offsets).to(device)
+    model = new_model(name, protocol, dim, offsets, capacity=capacity).to(device)
     use_future = name == "future_embedding_gru"
     optimizer = torch.optim.Adam(model.parameters(), lr=config["learning_rate"])
-    tracker = Tracker("train", name, budget, output, protocol, {**identity, "bundle_sha256": digest(bundle_path)}, tracking)
+    tracker = Tracker("train", name, budget, output, protocol, {**identity, "bundle_sha256": digest(bundle_path)},
+                      tracking, capacity=capacity)
     best, best_epoch, steps = None, 0, 0
+    train_monitor = best_train = best_validation = None
     started = time.monotonic()
     try:
         train_loader = loader(train, config["batch_size"], config["seed"], True)
@@ -344,18 +363,38 @@ def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", trackin
             if n_labels == 0:
                 raise ValueError("no labelled training windows in this budget")
             validation, _ = evaluate(model, val, config["batch_size"], device, use_future)
-            tracker.log({"train/bce": bce_sum / n_labels, "train/future_mse": aux_sum / max(n_future, 1),
-                         "train/loss": bce_sum / n_labels + (config["aux_weight"] * aux_sum / max(n_future, 1) if use_future else 0),
-                         "train/labelled_windows": n_labels, "train/valid_future_targets": n_future,
-                         "validation/macro_task_ap": validation["macro_task_average_precision"],
-                         "validation/bce": validation["macro_task_bce"],
-                         "validation/brier": validation["macro_task_brier"],
-                         "validation/future_mse": validation["future_mse"], "optimizer_steps": steps}, epoch)
+            metrics = {"train/bce": bce_sum / n_labels, "train/future_mse": aux_sum / max(n_future, 1),
+                       "train/loss": bce_sum / n_labels + (config["aux_weight"] * aux_sum / max(n_future, 1) if use_future else 0),
+                       "train/labelled_windows": n_labels, "train/valid_future_targets": n_future,
+                       "validation/macro_task_ap": validation["macro_task_average_precision"],
+                       "validation/bce": validation["macro_task_bce"],
+                       "validation/brier": validation["macro_task_brier"],
+                       "validation/future_mse": validation["future_mse"], "optimizer_steps": steps}
             selection_key = (-validation["macro_task_average_precision"], validation["macro_task_bce"])
-            if best is None or selection_key < best:
+            improved = best is None or selection_key < best
+            if improved:
                 best, best_epoch = selection_key, epoch
-                _checkpoint(tracker.output / "best.pt", model, protocol, bundle_path, name, budget, dim, offsets, epoch, identity)
-            if epoch - best_epoch >= config["patience"]:
+            stopped = epoch - best_epoch >= config["patience"]
+            monitored = None
+            if capacity is not None:
+                if train_monitor is None:
+                    train_monitor = Subset(train, [i for i in range(len(train)) if train[i]["supervised"]])
+                if epoch % capacity["monitor_every"] == 0 or stopped or epoch == config["epochs"]:
+                    monitored, _ = evaluate(model, train_monitor, config["batch_size"], device, use_future)
+                    metrics.update({"train_eval/macro_task_ap": monitored["macro_task_average_precision"],
+                                    "train_eval/macro_task_bce": monitored["macro_task_bce"],
+                                    "train_eval/supervised_windows": monitored["windows"],
+                                    "train_eval/positives": monitored["positives"]})
+                metrics.update({"validation/macro_task_bce": validation["macro_task_bce"],
+                                "validation/supervised_windows": validation["windows"],
+                                "validation/positives": validation["positives"],
+                                "selection/new_best": int(improved)})
+            tracker.log(metrics, epoch)
+            if improved:
+                best_train, best_validation = monitored, validation
+                _checkpoint(tracker.output / "best.pt", model, protocol, bundle_path, name, budget, dim, offsets,
+                            epoch, identity, capacity=capacity)
+            if stopped:
                 break
         report = {"model": name, "budget": budget, "protocol_sha256": bundle["protocol_sha256"],
                   "bundle_sha256": digest(bundle_path), "identity": identity, "epochs": epoch,
@@ -367,6 +406,21 @@ def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", trackin
                   "parameters": sum(p.numel() for p in model.parameters()), "wandb": tracker.identity,
                   "checkpoint": "best.pt",
                   "checkpoint_sha256": digest(tracker.output / "best.pt"), "gate_report_sha256": digest(gate_report)}
+        if capacity is not None:
+            if best_train is None:
+                selected, _ = restore(tracker.output / "best.pt", device)
+                best_train, _ = evaluate(selected, train_monitor, config["batch_size"], device, use_future)
+            primary = model.baseline if use_future else model
+            primary_parameters = sum(p.numel() for p in primary.parameters())
+            report.update(
+                capacity=capacity,
+                primary_parameters=primary_parameters,
+                auxiliary_parameters=report["parameters"] - primary_parameters,
+                monitoring={"curve": tracker.metrics_file.name, "curve_sha256": digest(tracker.metrics_file),
+                            "selection_rule": "max validation macro-task AP, then min validation macro-task BCE",
+                            "selected": {"epoch": best_epoch, "train": best_train, "validation": best_validation},
+                            "last": {"epoch": epoch, "train": monitored, "validation": validation}},
+            )
         write_json(tracker.output / "report.json", report)
         tracker.finish()
         return report
@@ -399,12 +453,17 @@ def _fit_all_locked(bundle_path, gate_report, output, *, device, tracking, resum
     return seal(bundle_path, output, output / "selection.json")
 
 
-def fit_one(bundle_path, gate_report, output, name, budget, *, device="cpu", tracking="online", resume=False):
+def fit_one(bundle_path, gate_report, output, name, budget, *, device="cpu", tracking="online", resume=False,
+            capacity_plan=None):
     """Run one independent fit in its canonical model/budget directory."""
     if name not in MODELS or budget not in ("10", "25", "100"):
         raise ValueError("unknown model or label budget")
-    return _fit_one_locked(bundle_path, gate_report, output, name, budget,
-                           device=device, tracking=tracking, resume=resume, verify_reuse=True)
+    capacity = None
+    if capacity_plan is not None:
+        bundle, protocol = verify_bundle(bundle_path)
+        capacity = read_capacity_plan(capacity_plan, protocol, bundle["protocol_sha256"])
+    return _fit_one_locked(bundle_path, gate_report, capacity_root(output, capacity), name, budget,
+                           device=device, tracking=tracking, resume=resume, verify_reuse=True, capacity=capacity)
 
 
 def _verify_fit_payloads(bundle_path):
@@ -412,7 +471,8 @@ def _verify_fit_payloads(bundle_path):
         EventDataset(bundle_path, split).verify_payloads()
 
 
-def _fit_one_locked(bundle_path, gate_report, output, name, budget, *, device, tracking, resume, verify_reuse):
+def _fit_one_locked(bundle_path, gate_report, output, name, budget, *, device, tracking, resume, verify_reuse,
+                    capacity=None):
     folder = Path(output) / f"labels-{budget}" / name
     folder.parent.mkdir(parents=True, exist_ok=True)
     with worker_lock(folder.parent / f".{name}.lock"):
@@ -422,16 +482,19 @@ def _fit_one_locked(bundle_path, gate_report, output, name, budget, *, device, t
             identity = runtime_identity(protocol, device)
             report = read_json(report_path)
             if (report["bundle_sha256"] != digest(bundle_path) or report["identity"] != identity
-                    or report["model"] != name or report["budget"] != budget
+                    or report["model"] != name or report["budget"] != budget or report.get("capacity") != capacity
                     or report["gate_report_sha256"] != digest(gate_report)
                     or digest(folder / report["checkpoint"]) != report["checkpoint_sha256"]):
                 raise ValueError("completed fit cannot be resumed under different inputs/code/runtime")
+            if capacity is not None and digest(folder / "metrics.jsonl") != report["monitoring"]["curve_sha256"]:
+                raise ValueError("completed fit monitoring curve has changed")
             if verify_reuse:
                 _verify_fit_payloads(bundle_path)
             return report
         if resume and folder.exists():
             folder.rename(folder.with_name(name + f"-failed-{time.time_ns()}"))
-        return fit(bundle_path, gate_report, folder, name, budget, device=device, tracking=tracking)
+        return fit(bundle_path, gate_report, folder, name, budget, device=device, tracking=tracking,
+                   capacity=capacity)
 
 
 def seal(bundle_path, fits, output):
@@ -442,6 +505,8 @@ def seal(bundle_path, fits, output):
         for name in MODELS:
             path = Path(fits) / f"labels-{budget}" / name / "report.json"
             report = read_json(path)
+            if "capacity" in report:
+                raise ValueError("capacity comparison outputs are validation-only")
             checkpoint = path.parent / report["checkpoint"]
             gates.add(report["gate_report_sha256"])
             if (report["model"] != name or report["budget"] != budget
@@ -496,11 +561,15 @@ def test_all(bundle_path, selection_path, output, *, device="cpu", tracking="onl
         if digest(row["report"]) != row["report_sha256"] or digest(row["checkpoint"]) != row["checkpoint_sha256"]:
             raise ValueError("selection artifacts changed after binding")
         report = read_json(row["report"])
+        if "capacity" in report:
+            raise ValueError("capacity comparison outputs are validation-only")
         if (report["model"] != row["model"] or report["budget"] != row["budget"]
                 or report["bundle_sha256"] != fit_bundle_sha
                 or report["checkpoint_sha256"] != row["checkpoint_sha256"]):
             raise ValueError("selection report identity mismatch")
         checkpoint = torch.load(row["checkpoint"], map_location="cpu", weights_only=True)
+        if "capacity" in checkpoint:
+            raise ValueError("capacity comparison checkpoints are validation-only")
         if (checkpoint["model"] != row["model"] or checkpoint["budget"] != row["budget"]
                 or checkpoint["bundle_sha256"] != fit_bundle_sha
                 or checkpoint["protocol_sha256"] != bundle["protocol_sha256"]
@@ -590,6 +659,7 @@ def main(argv=None):
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda:0"))
     parser.add_argument("--tracking", default="online", choices=("online", "offline", "disabled"))
     parser.add_argument("--gate-report", type=Path)
+    parser.add_argument("--capacity-plan", type=Path, help="opt-in validation-only width/depth and monitoring plan")
     parser.add_argument("--selection", type=Path)
     parser.add_argument("--fit-bundle", type=Path, help="separately frozen train/validation bundle")
     parser.add_argument("--model", choices=MODELS)
@@ -598,8 +668,10 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true", help="reuse verified completed fits; preserve failed attempts")
     args = parser.parse_args(argv)
     kwargs = dict(device=args.device, tracking=args.tracking)
+    if args.capacity_plan is not None and args.command not in ("single-video", "fit-one"):
+        parser.error("--capacity-plan is only available for single-video and fit-one")
     if args.command == "single-video":
-        result = single_video(args.bundle, args.output, **kwargs)
+        result = single_video(args.bundle, args.output, capacity_plan=args.capacity_plan, **kwargs)
     elif args.command in ("fit-all", "fit-one"):
         if args.gate_report is None:
             parser.error(args.command + " requires --gate-report")
@@ -609,7 +681,7 @@ def main(argv=None):
             if args.model is None or args.budget is None:
                 parser.error("fit-one requires --model and --budget")
             result = fit_one(args.bundle, args.gate_report, args.output, args.model, args.budget,
-                             resume=args.resume, **kwargs)
+                             resume=args.resume, capacity_plan=args.capacity_plan, **kwargs)
     elif args.command == "seal":
         if args.fits is None:
             parser.error("seal requires --fits")

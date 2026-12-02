@@ -333,3 +333,86 @@ uv run --project training --locked --extra cu128 python -m cv_final_project.libe
   --bundle "$run/full-bound/bundle.json" --fit-bundle "$run/fit-bound/bundle.json" \
   --selection "$run/fits/selection.json" --output "$run/test" --device cuda:0
 ```
+
+## Validation-only width and depth comparison
+
+Use the `#39` baseline validation curves to decide whether to run a capacity
+comparison. The current 12 fits keep their original revision, gate, and output
+paths. The options below were counted using the production 1,024-dimensional
+inputs and three future offsets. They are candidate shapes. Both width and
+depth increase together.
+
+| Head | Current width × depth (trainable parameters) | Approx. 2× backbone (trainable parameters) | Approx. 4× backbone (trainable parameters) |
+| --- | ---: | ---: | ---: |
+| Current-clip MLP | 208 × 3 (302,401) | 312 × 4 (615,129) | 432 × 5 (1,193,505) |
+| Causal GRU | 344 × 3 (2,838,345) | 448 × 4 (5,602,241) | 592 × 5 (11,299,505) |
+| GRU with future prediction | 344 × 3 (3,278,793) | 448 × 4 (6,056,001) | 592 × 5 (11,771,697) |
+| Causal transformer | 168 × 5 (1,321,657) | 224 × 6 (2,667,841) | 296 × 7 (5,252,521) |
+
+The two GRUs share exactly the same backbone and event head size within each
+configuration. The future prediction head adds 440,448 parameters at current
+size, 453,760 at the 2× candidate, and 472,192 at the 4× candidate. The
+transformer keeps four attention heads and its existing 2× feedforward width
+relative to hidden width. Keep the label budget, data order, optimizer, losses,
+embedding caches, and seed fixed across compared sizes.
+
+Freeze the first comparison after reviewing baseline validation results. Put
+the exact protocol SHA-256 and the evidence motivating the comparison into a
+separate capacity plan. Set `model_sizes` to `"current"` for a monitored
+current-width control, or to a mapping from the four model IDs to
+`[width, depth]` for a candidate. This example illustrates a control plan:
+
+```json
+{
+  "schema_version": 1,
+  "variant": "monitored-current",
+  "protocol_sha256": "<SHA-256 of the exact grouped protocol in the fit bundle>",
+  "basis": "Matched current-size control for the validation comparison",
+  "model_sizes": "current",
+  "monitor_every": 1
+}
+```
+
+Use the same monitoring cadence for all compared widths. Larger cadences
+reduce extra work. Every monitored epoch adds a forward-only pass over the
+labeled, supervised training windows in that budget. The last epoch is always
+monitored. If the selected epoch falls between checks, its training metrics
+are measured once after reloading the selected checkpoint. The original
+validation check and checkpoint rule still run every epoch. Training monitors
+never enter the checkpoint selection or patience calculation.
+
+Use the existing verified gate and fit cache bundles, then run the candidate's
+single-video gate again at the exact revision that will execute the fits. The
+gate and the fit must have the same capacity plan bytes. Capacity jobs require
+a train/validation-only bundle and use their own output namespace.
+
+```sh
+uv run --project training --locked --extra cu128 python -m cv_final_project.libero_train single-video \
+  --bundle "$run/gate-bound/bundle.json" --capacity-plan "$plan" \
+  --output "$capacity_run/gate" --device cuda:0
+uv run --project training --locked --extra cu128 python -m cv_final_project.libero_train fit-one \
+  --bundle "$run/fit-bound/bundle.json" --gate-report "$capacity_run/gate/report.json" \
+  --capacity-plan "$plan" --output "$capacity_run/fits" \
+  --model causal_gru --budget 10 --device cuda:0 --resume
+```
+
+Each fit writes `metrics.jsonl`, validation-selected `best.pt`, and
+`report.json` under `fits/capacity/<variant>-<plan hash prefix>/labels-<budget>/<model>/`.
+The report binds the curve hash and contains the comparison metrics and
+per-task class support at the selected and last epochs. The distinct
+`train_eval/macro_task_ap` and `train_eval/macro_task_bce` series use the
+same evaluation-time forward pass and equal-task aggregation as validation.
+The existing `train/bce` is the optimizer's minibatch statistic. Each
+training monitoring pass is restricted to the labeled groups in its budget.
+Use the positive and supervised-window counts to account for different class
+prevalence between the two splits.
+
+Compare matched model and budget pairs. A widening train/validation gap
+alongside worsening validation AP or BCE suggests overfitting. If training
+and validation improvements both stall, inspect label support and optimization
+before attributing the plateau to capacity. Prefer an increase that improves
+validation AP at a matched budget, with BCE and the curve as context. Move
+from the 2× candidate to the 4× candidate only if the earlier validation
+comparison motivates it. A run uses a single seed, so small differences
+remain uncertain. This path reports validation evidence and does not feed
+the existing held-out evaluation command.
