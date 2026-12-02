@@ -1,6 +1,6 @@
 # 2026-12-01 — LIBERO capacity; Training and validation monitoring
 
-PR: pending
+PR: [#40](https://github.com/sunildkumar/cv_final_project/pull/40)
 
 ## Work and tooling
 
