@@ -1,6 +1,6 @@
 # 2026-12-01 — LIBERO campaign evidence
 
-PR pending.
+[PR #41](https://github.com/sunildkumar/cv_final_project/pull/41)
 
 ## Work and tooling
 
