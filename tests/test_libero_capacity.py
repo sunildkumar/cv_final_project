@@ -124,3 +124,92 @@ def test_capacity_fit_reuses_caches_and_monitors_without_held_out_access(event_b
     finally:
         torch.set_num_threads(previous_threads)
         torch.use_deterministic_algorithms(previous_determinism)
+
+
+def test_each_capacity_model_uses_its_own_gate(event_bundles, tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from cv_final_project import libero_train as training
+
+    gate_bundle, full_bundle = event_bundles
+    full = read_json(full_bundle)
+    train, validation, _ = map(Path, full["caches"])
+    fit_root = tmp_path / "fit-bound"
+    bind(tmp_path / "full-stage", [train, validation], fit_root, fit_only=True)
+    fit_bundle = fit_root / "bundle.json"
+    plan = plan_for(tmp_path / "capacity.json", Path(full["protocol"]))
+    fit_output = tmp_path / "fits"
+    previous_threads = torch.get_num_threads()
+    previous_determinism = torch.are_deterministic_algorithms_enabled()
+    torch.set_num_threads(1)
+    try:
+        with torch.device("cpu"):
+            original = training._qualify_single_video_model
+            seen = []
+
+            def model_gate(bundle, output, name, *args):
+                seen.append(name)
+                if name == "causal_transformer":
+                    raise FloatingPointError("fixture failure for one architecture")
+                return original(bundle, output, name, *args)
+
+            monkeypatch.setattr(training, "_qualify_single_video_model", model_gate)
+            failed_dir = tmp_path / "gate-transformer"
+            with pytest.raises(FloatingPointError, match="fixture failure"):
+                training.single_video(gate_bundle, failed_dir, tracking="disabled",
+                                      model="causal_transformer", capacity_plan=plan)
+            failed_report = read_json(failed_dir / "report.json")
+            assert failed_report["qualified_model"] == "causal_transformer"
+            assert failed_report["passed"] is False
+            assert failed_report["results"][0]["error"]["type"] == "FloatingPointError"
+            assert read_json(failed_dir / "causal_transformer/report.json") == failed_report["results"][0]
+            with pytest.raises(ValueError, match="passing, matching"):
+                training.fit_one(fit_bundle, failed_dir / "report.json", fit_output, "causal_transformer", "10",
+                                 tracking="disabled", capacity_plan=plan)
+
+            mlp_dir = tmp_path / "gate-mlp"
+            training.main(["single-video", "--bundle", str(gate_bundle), "--output", str(mlp_dir),
+                           "--tracking", "disabled", "--capacity-plan", str(plan), "--model", "current_clip_mlp"])
+            mlp_report = mlp_dir / "report.json"
+            mlp = read_json(mlp_report)
+            assert mlp["passed"] and mlp["qualified_model"] == "current_clip_mlp"
+            assert [r["model"] for r in mlp["results"]] == ["current_clip_mlp"]
+            assert set(p.name for p in mlp_dir.iterdir()) == {"report.json", "current_clip_mlp"}
+            assert seen == ["causal_transformer", "current_clip_mlp"]
+            with pytest.raises(ValueError, match="does not qualify the requested model"):
+                training.fit_one(fit_bundle, mlp_report, fit_output, "future_embedding_gru", "10",
+                                 tracking="disabled", capacity_plan=plan)
+
+            invalid_gate = tmp_path / "invalid-gate.json"
+            write_json(invalid_gate, {**mlp, "identity": {**mlp["identity"], "git_commit": "different"}})
+            with pytest.raises(ValueError, match="code changed since qualification"):
+                training.fit_one(fit_bundle, invalid_gate, fit_output, "current_clip_mlp", "10",
+                                 tracking="disabled", capacity_plan=plan)
+            write_json(invalid_gate, {**mlp, "results": [{**mlp["results"][0], "bce": 1.0}]})
+            with pytest.raises(ValueError, match="does not meet the fit and reload checks"):
+                training.fit_one(fit_bundle, invalid_gate, fit_output, "current_clip_mlp", "10",
+                                 tracking="disabled", capacity_plan=plan)
+            different_plan = plan_for(tmp_path / "other-capacity.json", Path(full["protocol"]), monitor_every=4)
+            with pytest.raises(ValueError, match="differs from the qualified"):
+                training.fit_one(fit_bundle, mlp_report, fit_output, "current_clip_mlp", "10",
+                                 tracking="disabled", capacity_plan=different_plan)
+            result = training.fit_one(fit_bundle, mlp_report, fit_output, "current_clip_mlp", "10",
+                                      tracking="disabled", capacity_plan=plan)
+            assert result["gate_report_sha256"] == digest(mlp_report)
+
+            future_dir = tmp_path / "gate-auxiliary"
+            gate = training.single_video(gate_bundle, future_dir, tracking="disabled",
+                                         model="future_embedding_gru", capacity_plan=plan)
+            assert gate["passed"] and gate["results"][0]["auxiliary_gradient_checks"] == {
+                "backbone": True, "future_head": True}
+            assert seen == ["causal_transformer", "current_clip_mlp", "future_embedding_gru"]
+            write_json(invalid_gate, {**gate, "results": [{**gate["results"][0],
+                                                           "auxiliary_gradient_checks": {"backbone": True}}]})
+            with pytest.raises(ValueError, match="does not meet the auxiliary checks"):
+                training.fit_one(fit_bundle, invalid_gate, fit_output, "future_embedding_gru", "10",
+                                 tracking="disabled", capacity_plan=plan)
+            result = training.fit_one(fit_bundle, future_dir / "report.json", fit_output, "future_embedding_gru", "10",
+                                      tracking="disabled", capacity_plan=plan)
+            assert result["auxiliary_parameters"] > 0
+    finally:
+        torch.set_num_threads(previous_threads)
+        torch.use_deterministic_algorithms(previous_determinism)

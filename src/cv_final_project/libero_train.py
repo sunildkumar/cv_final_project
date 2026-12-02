@@ -7,6 +7,7 @@ environment for W&B. No robot-policy or video-encoder fitting occurs here.
 import argparse
 from datetime import datetime, timezone
 import json
+import math
 import os
 import platform
 from pathlib import Path
@@ -217,9 +218,11 @@ def restore(path, device="cpu"):
     return model.to(device).eval(), checkpoint
 
 
-def single_video(bundle_path, output, *, device="cpu", tracking="online", capacity_plan=None):
+def single_video(bundle_path, output, *, device="cpu", tracking="online", capacity_plan=None, model=None):
     bundle, protocol = verify_bundle(bundle_path)
     capacity = read_capacity_plan(capacity_plan, protocol, bundle["protocol_sha256"])
+    if model is not None and (capacity is None or model not in MODELS):
+        raise ValueError("a single-model gate requires a capacity plan and a known model")
     if not bundle["gate"]:
         raise ValueError("single-video gate requires a gate-only staged cache")
     data = EventDataset(bundle_path, "train", "100")
@@ -234,80 +237,141 @@ def single_video(bundle_path, output, *, device="cpu", tracking="online", capaci
     output.mkdir(parents=True, exist_ok=False)
     results = []
     config = protocol["single_video"]
-    batch = move_batch(next(iter(loader(data, len(data), config["seed"], False))), device)
-    dim, offsets = batch["observed_embeddings"].shape[-1], batch["future_embeddings"].shape[1]
-    for name in MODELS:
-        seed_all(config["seed"])
-        model = new_model(name, protocol, dim, offsets, capacity=capacity).to(device)
-        use_future = name == "future_embedding_gru"
-        optimizer = torch.optim.Adam(model.parameters(), lr=config["learning_rate"])
-        tracker = Tracker("singlefit", name, "100", output / name, protocol, identity, tracking, capacity=capacity)
-        passed, initial_aux, initial_bce, gradient_checks = False, None, None, {}
-        try:
-            for step in range(config["max_steps"] + 1):
-                model.eval()
-                with torch.no_grad():
-                    logits, bce, aux, _, nf = losses(model, batch, use_future)
-                    mask = batch["supervised"]
-                    error = torch.max(torch.abs(torch.sigmoid(logits[mask]) - batch["label"][mask])).item()
-                if initial_aux is None:
-                    initial_aux = aux.item()
-                    initial_bce = bce.item()
-                tracker.log({"train/bce": bce.item(), "train/future_mse": aux.item(),
-                             "train/loss": bce.item() + (protocol["training"]["aux_weight"] * aux.item() if use_future else 0),
-                             "train/max_probability_error": error}, step)
-                passed = (step > 0 and bce.item() < initial_bce and bce.item() <= config["max_bce"]
-                          and error <= config["max_probability_error"])
-                if use_future:
-                    passed = passed and nf > 0 and aux.item() < initial_aux and all(gradient_checks.values())
-                if passed or step == config["max_steps"]:
-                    break
-                model.train()
-                optimizer.zero_grad(set_to_none=True)
-                _, primary, auxiliary, _, nf = losses(model, batch, use_future)
-                if use_future and not gradient_checks:
-                    if nf == 0:
-                        raise ValueError("single-video auxiliary gate needs real future targets")
-                    for key, parameters in (("backbone", model.baseline.gru.parameters()), ("future_head", model.future_head.parameters())):
-                        grads = torch.autograd.grad(auxiliary, tuple(parameters), retain_graph=True)
-                        gradient_checks[key] = all(torch.isfinite(g).all().item() for g in grads) and sum(g.abs().sum().item() for g in grads) > 0
-                loss = primary + protocol["training"]["aux_weight"] * auxiliary if use_future else primary
-                loss.backward()
-                if any(p.grad is not None and not torch.isfinite(p.grad).all() for p in model.parameters()):
-                    raise FloatingPointError("nonfinite gradient")
-                optimizer.step()
-            ckpt = tracker.output / "checkpoint.pt"
-            _checkpoint(ckpt, model, protocol, bundle_path, name, "100", dim, offsets, step, identity,
-                        capacity=capacity)
-            model.eval()
-            reloaded, _ = restore(ckpt, device)
-            with torch.no_grad():
-                before = model(batch["observed_embeddings"])
-                after = reloaded(batch["observed_embeddings"])
-                before, after = (before, after) if not use_future else (torch.cat((before[0].flatten(), before[1].flatten())),
-                                                                          torch.cat((after[0].flatten(), after[1].flatten())))
-            exact = torch.equal(before, after)
-            result = {"model": name, "passed": bool(passed and exact), "steps": step, "bce": bce.item(),
-                      "initial_bce": initial_bce,
-                      "max_probability_error": error, "initial_future_mse": initial_aux, "future_mse": aux.item(),
-                      "auxiliary_gradient_checks": gradient_checks, "exact_reload": exact,
-                      "checkpoint_sha256": digest(ckpt), "wandb": tracker.identity}
-            results.append(result)
-            write_json(tracker.output / "report.json", result)
-            tracker.finish(result["passed"])
-        except Exception:
-            tracker.finish(False)
-            raise
-    report = {"passed": all(r["passed"] for r in results), "identity": identity,
-              "protocol_sha256": bundle["protocol_sha256"], "bundle_sha256": digest(bundle_path),
-              "profile": bundle["profile"], "episode_id": protocol["single_video_episode_id"],
-              "windows": len(data), "labelled_windows": len(labels), "results": results}
+    report = {"passed": False, "identity": identity, "protocol_sha256": bundle["protocol_sha256"],
+              "bundle_sha256": digest(bundle_path), "profile": bundle["profile"],
+              "episode_id": protocol["single_video_episode_id"], "windows": len(data),
+              "labelled_windows": len(labels), "results": results}
     if capacity is not None:
         report["capacity"] = capacity
+    if model is not None:
+        report["qualified_model"] = model
+
+    batch = None
+    for name in MODELS if model is None else (model,):
+        try:
+            if batch is None:
+                batch = move_batch(next(iter(loader(data, len(data), config["seed"], False))), device)
+            results.append(_qualify_single_video_model(
+                bundle_path, output / name, name, batch, protocol, identity, device, tracking, capacity,
+            ))
+        except Exception as exc:
+            if model is not None:
+                failure = {"model": name, "passed": False,
+                           "error": {"type": type(exc).__name__, "message": str(exc)}}
+                results.append(failure)
+                model_report = output / name / "report.json"
+                model_report.parent.mkdir(exist_ok=True)
+                if not model_report.exists():
+                    write_json(model_report, failure)
+                write_json(output / "report.json", report)
+            raise
+    report["passed"] = all(r["passed"] for r in results)
     write_json(output / "report.json", report)
     if not report["passed"]:
         raise RuntimeError("single-video gate failed; retain evidence and do not scale")
     return report
+
+
+def _qualify_single_video_model(bundle_path, output, name, batch, protocol, identity, device, tracking, capacity):
+    config = protocol["single_video"]
+    dim, offsets = batch["observed_embeddings"].shape[-1], batch["future_embeddings"].shape[1]
+    seed_all(config["seed"])
+    model = new_model(name, protocol, dim, offsets, capacity=capacity).to(device)
+    use_future = name == "future_embedding_gru"
+    optimizer = torch.optim.Adam(model.parameters(), lr=config["learning_rate"])
+    tracker = Tracker("singlefit", name, "100", output, protocol, identity, tracking, capacity=capacity)
+    passed, initial_aux, initial_bce, gradient_checks = False, None, None, {}
+    try:
+        for step in range(config["max_steps"] + 1):
+            model.eval()
+            with torch.no_grad():
+                logits, bce, aux, _, nf = losses(model, batch, use_future)
+                mask = batch["supervised"]
+                error = torch.max(torch.abs(torch.sigmoid(logits[mask]) - batch["label"][mask])).item()
+            if initial_aux is None:
+                initial_aux = aux.item()
+                initial_bce = bce.item()
+            tracker.log({"train/bce": bce.item(), "train/future_mse": aux.item(),
+                         "train/loss": bce.item() + (protocol["training"]["aux_weight"] * aux.item() if use_future else 0),
+                         "train/max_probability_error": error}, step)
+            passed = (step > 0 and bce.item() < initial_bce and bce.item() <= config["max_bce"]
+                      and error <= config["max_probability_error"])
+            if use_future:
+                passed = passed and nf > 0 and aux.item() < initial_aux and all(gradient_checks.values())
+            if passed or step == config["max_steps"]:
+                break
+            model.train()
+            optimizer.zero_grad(set_to_none=True)
+            _, primary, auxiliary, _, nf = losses(model, batch, use_future)
+            if use_future and not gradient_checks:
+                if nf == 0:
+                    raise ValueError("single-video auxiliary gate needs real future targets")
+                for key, parameters in (("backbone", model.baseline.gru.parameters()), ("future_head", model.future_head.parameters())):
+                    grads = torch.autograd.grad(auxiliary, tuple(parameters), retain_graph=True)
+                    gradient_checks[key] = all(torch.isfinite(g).all().item() for g in grads) and sum(g.abs().sum().item() for g in grads) > 0
+            loss = primary + protocol["training"]["aux_weight"] * auxiliary if use_future else primary
+            loss.backward()
+            if any(p.grad is not None and not torch.isfinite(p.grad).all() for p in model.parameters()):
+                raise FloatingPointError("nonfinite gradient")
+            optimizer.step()
+        ckpt = tracker.output / "checkpoint.pt"
+        _checkpoint(ckpt, model, protocol, bundle_path, name, "100", dim, offsets, step, identity,
+                    capacity=capacity)
+        model.eval()
+        reloaded, _ = restore(ckpt, device)
+        with torch.no_grad():
+            before = model(batch["observed_embeddings"])
+            after = reloaded(batch["observed_embeddings"])
+            before, after = (before, after) if not use_future else (torch.cat((before[0].flatten(), before[1].flatten())),
+                                                                      torch.cat((after[0].flatten(), after[1].flatten())))
+        exact = torch.equal(before, after)
+        result = {"model": name, "passed": bool(passed and exact), "steps": step, "bce": bce.item(),
+                  "initial_bce": initial_bce,
+                  "max_probability_error": error, "initial_future_mse": initial_aux, "future_mse": aux.item(),
+                  "auxiliary_gradient_checks": gradient_checks, "exact_reload": exact,
+                  "checkpoint_sha256": digest(ckpt), "wandb": tracker.identity}
+        write_json(tracker.output / "report.json", result)
+        tracker.finish(result["passed"])
+        return result
+    except Exception:
+        tracker.finish(False)
+        raise
+
+
+def _gate_metric(result, key):
+    value = result.get(key)
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise ValueError(f"capacity gate needs a finite nonnegative {key}")
+    return value
+
+
+def _verify_gate_results(gate, requested_model, protocol, capacity):
+    qualified_model = gate.get("qualified_model")
+    if qualified_model is not None and (capacity is None or qualified_model != requested_model):
+        raise ValueError("single-video gate does not qualify the requested model")
+    expected = MODELS if qualified_model is None else (requested_model,)
+    results = gate["results"]
+    if (len(results) != len(expected) or {r["model"] for r in results} != set(expected)
+            or not all(r["passed"] and r["exact_reload"] for r in results)):
+        raise ValueError("every required architecture must pass fitting and exact reload before scaling")
+    if capacity is None:
+        return
+    if gate.get("episode_id") != protocol["single_video_episode_id"]:
+        raise ValueError("capacity gate does not match the frozen training video")
+    config = protocol["single_video"]
+    for result in results:
+        step = result.get("steps")
+        bce = _gate_metric(result, "bce")
+        if (result["passed"] is not True or result["exact_reload"] is not True
+                or type(step) is not int or not 0 < step <= config["max_steps"]
+                or bce >= _gate_metric(result, "initial_bce") or bce > config["max_bce"]
+                or _gate_metric(result, "max_probability_error") > config["max_probability_error"]):
+            raise ValueError("capacity gate evidence does not meet the fit and reload checks")
+        if result["model"] == "future_embedding_gru" and (
+            result.get("auxiliary_gradient_checks") != {"backbone": True, "future_head": True}
+            or _gate_metric(result, "future_mse") >= _gate_metric(result, "initial_future_mse")
+        ):
+            raise ValueError("capacity gate evidence does not meet the auxiliary checks")
 
 
 def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", tracking="online", capacity=None):
@@ -315,15 +379,13 @@ def fit(bundle_path, gate_report, output, name, budget, *, device="cpu", trackin
     gate = read_json(gate_report)
     if bundle["gate"] or not gate["passed"] or gate["protocol_sha256"] != bundle["protocol_sha256"] or gate["profile"] != bundle["profile"]:
         raise ValueError("full fits require the passing, matching single-video gate")
-    if (len(gate["results"]) != 4 or {r["model"] for r in gate["results"]} != set(MODELS)
-            or not all(r["passed"] and r["exact_reload"] for r in gate["results"])):
-        raise ValueError("every architecture must pass fitting and exact reload before scaling")
     if gate.get("capacity") != capacity:
         raise ValueError("fit capacity differs from the qualified single-video gate")
+    _verify_gate_results(gate, name, protocol, capacity)
     if capacity is not None and any(row["split"] == "test" for row in bundle["samples"].values()):
         raise ValueError("capacity fits require the train/validation-only bundle")
     identity = runtime_identity(protocol, device)
-    if not protocol["fixture"] and gate["identity"]["git_commit"] != identity["git_commit"]:
+    if (capacity is not None or not protocol["fixture"]) and gate["identity"]["git_commit"] != identity["git_commit"]:
         raise ValueError("code changed since qualification; requalify or use the exact revision")
     config = protocol["training"]
     seed_all(config["seed"])
@@ -671,7 +733,9 @@ def main(argv=None):
     if args.capacity_plan is not None and args.command not in ("single-video", "fit-one"):
         parser.error("--capacity-plan is only available for single-video and fit-one")
     if args.command == "single-video":
-        result = single_video(args.bundle, args.output, capacity_plan=args.capacity_plan, **kwargs)
+        if args.model is not None and args.capacity_plan is None:
+            parser.error("single-video --model requires --capacity-plan")
+        result = single_video(args.bundle, args.output, capacity_plan=args.capacity_plan, model=args.model, **kwargs)
     elif args.command in ("fit-all", "fit-one"):
         if args.gate_report is None:
             parser.error(args.command + " requires --gate-report")

@@ -381,19 +381,24 @@ are measured once after reloading the selected checkpoint. The original
 validation check and checkpoint rule still run every epoch. Training monitors
 never enter the checkpoint selection or patience calculation.
 
-Use the existing verified gate and fit cache bundles, then run the candidate's
-single-video gate again at the exact revision that will execute the fits. The
-gate and the fit must have the same capacity plan bytes. Capacity jobs require
-a train/validation-only bundle and use their own output namespace.
+Use the existing verified gate and fit cache bundles. Qualify each candidate
+architecture at the exact revision that will execute its fits. Pass the same
+capacity plan bytes and model ID to the gate and fit. Each model has its own
+gate directory. A failed gate leaves its report and any logs in that
+directory, and other models can proceed as soon as their own gates pass.
+An all-four capacity gate also qualifies all four models if every result
+passes. Capacity jobs use only a train/validation bundle and their own
+output namespace.
 
 ```sh
+model=causal_gru
 uv run --project training --locked --extra cu128 python -m cv_final_project.libero_train single-video \
-  --bundle "$run/gate-bound/bundle.json" --capacity-plan "$plan" \
-  --output "$capacity_run/gate" --device cuda:0
+  --bundle "$run/gate-bound/bundle.json" --capacity-plan "$plan" --model "$model" \
+  --output "$capacity_run/gates/$model" --device cuda:0
 uv run --project training --locked --extra cu128 python -m cv_final_project.libero_train fit-one \
-  --bundle "$run/fit-bound/bundle.json" --gate-report "$capacity_run/gate/report.json" \
+  --bundle "$run/fit-bound/bundle.json" --gate-report "$capacity_run/gates/$model/report.json" \
   --capacity-plan "$plan" --output "$capacity_run/fits" \
-  --model causal_gru --budget 10 --device cuda:0 --resume
+  --model "$model" --budget 10 --device cuda:0 --resume
 ```
 
 Each fit writes `metrics.jsonl`, validation-selected `best.pt`, and
