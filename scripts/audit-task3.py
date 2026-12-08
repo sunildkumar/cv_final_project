@@ -13,7 +13,12 @@ from cv_final_project.video.task3 import Plan
 
 def audit(root, count):
     plan = Plan(**json.loads((root / "plan.json").read_text()))
+    if not 1 <= count <= 200:
+        raise ValueError("expected 1–200 scenes")
+    if len(list(root.glob("scene-*/attempt-*/receipt.json"))) != count * 5:
+        raise ValueError("unexpected number of receipts")
     outcomes = defaultdict(list)
+    images = set()
     hashes = set()
     for scene in range(count):
         directory = root / f"scene-{scene:04d}"
@@ -21,11 +26,15 @@ def audit(root, count):
         if state in hashes:
             raise ValueError(f"duplicate scene at {directory}")
         hashes.add(state)
+        image = json.loads((directory / "attempt-0/receipt.json").read_text())["initial_frame_sha256"]
+        if image in images:
+            raise ValueError(f"duplicate initial image at {directory}")
+        images.add(image)
         for identity in plan.attempts(scene):
             attempt = directory / f"attempt-{identity['attempt']}"
             row = json.loads((attempt / "receipt.json").read_text())
             trajectory = attempt / "trajectory.npz"
-            expected = dict(identity, scene_sha256=state, plan_sha256=plan.sha256,
+            expected = dict(identity, scene_sha256=state, initial_frame_sha256=image, plan_sha256=plan.sha256,
                             video_sha256=digest(attempt / "episode.mp4"),
                             trajectory_sha256=digest(trajectory))
             expected["snapshot_sha256"] = digest(directory / "snapshot.npz")
@@ -42,6 +51,8 @@ def audit(root, count):
                 ])
                 if not np.array_equal(replay, actual) or not np.array_equal(proposed[:, 6], actual[:, 6]):
                     raise ValueError(f"noise or gripper mismatch at {attempt}")
+                if len(actual) != row["steps"] or len(actual) + 1 != row["frames"] or row["fps"] != plan.fps:
+                    raise ValueError(f"frame geometry mismatch at {attempt}")
                 success = np.flatnonzero(data["success"])
                 first = int(success[0] + 1) if len(success) else None
                 if first != row["first_success_frame"] or bool(first) != row["ever_success"]:
