@@ -5,7 +5,7 @@ import torch
 from torch.nn import functional as F
 
 from .libero_train import average_precision
-from .task3_data import CLIP, OFFSETS
+from .task3_data import CLIP, OFFSETS, TIMEOUT_CUTOFFS, TIMEOUT_STEPS
 
 
 def operating_points(y, scores):
@@ -42,13 +42,61 @@ def classification(y, scores, threshold):
                 brier=float(np.mean((scores - y) ** 2)))
 
 
-def future_errors(x, lengths, future):
+def auroc(y, scores):
+    """Probability of ranking a positive above a negative, giving ties half credit."""
+    _, groups = np.unique(scores, return_inverse=True)
+    positives = np.bincount(groups, weights=y)
+    negatives = np.bincount(groups, weights=1 - y)
+    pairs = positives.sum() * negatives.sum()
+    if not pairs:
+        raise ValueError("AUROC needs both classes")
+    return float(positives @ (negatives.cumsum() - 0.5 * negatives) / pairs)
+
+
+def cutoff_metrics(windows, clock=None, thresholds=None):
+    """Score each fixed elapsed time independently. Freeze thresholds on validation."""
+    _, cutoffs, labels, predictions = zip(*windows)
+    cutoffs, labels = np.asarray(cutoffs), np.asarray(labels)
+    sources = {"model": np.asarray(predictions)}
+    if clock is not None:
+        sources["clock"] = clock
+    results, selected = {}, {}
+    for frame in TIMEOUT_CUTOFFS:
+        key = str(frame)
+        mask = cutoffs == frame
+        y = labels[mask]
+        results[key], selected[key] = {}, {}
+        for source, values in sources.items():
+            scores = values[mask]
+            if thresholds is not None:
+                threshold = thresholds[key][source]
+            elif clock is not None:
+                threshold = select_threshold(y, scores)
+            else:
+                threshold = 0.5
+            selected[key][source] = threshold
+            metrics = classification(y, scores, threshold)
+            metrics.update(auroc=auroc(y, scores), prevalence=float(y.mean()))
+            prefix = "clock_" if source == "clock" else ""
+            results[key].update({prefix + k: v for k, v in metrics.items()})
+    summary = {}
+    for prefix in (["", "clock_"] if clock is not None else [""]):
+        for metric in ("ap", "auroc", "balanced_accuracy"):
+            summary[prefix + "mean_" + metric] = float(np.mean(
+                [row[prefix + metric] for row in results.values()]))
+    return results, selected, summary
+
+
+def future_errors(x, lengths, future, *, early_only=False):
     """Return valid clip pairs only. Follow-up availability is independent of BCE censoring."""
     steps = torch.arange(x.size(1), device=x.device)
     for head, offset in enumerate(OFFSETS):
         valid = steps[None, offset:] < lengths[:, None]
-        current, target = x[:, :-offset][valid], x[:, offset:][valid]
-        prediction = future[:, :-offset, head][valid]
+        if early_only:
+            valid = valid[:, :TIMEOUT_STEPS]
+        width = valid.size(1)
+        current, target = x[:, :width][valid], x[:, offset:offset + width][valid]
+        prediction = future[:, :width, head][valid]
         yield offset, (prediction - target).square().mean(-1), (
             (current - target).square().mean(-1), F.cosine_similarity(prediction, target),
             F.cosine_similarity(current, target))
@@ -60,9 +108,9 @@ class Epoch:
         self.totals = {offset: np.zeros(5) for offset in OFFSETS}
         self.bce_sum = 0.0
 
-    def step(self, batch, logits, future, pos_weight, weight):
-        mask = batch["valid"]
-        y, z = batch["y"][mask], logits[mask]
+    def step(self, batch, logits, future, pos_weight, weight, *, early_only=False):
+        mask = batch["valid"][:, :logits.size(1)]
+        y, z = batch["y"][:, :logits.size(1)][mask], logits[mask]
         bce = F.binary_cross_entropy_with_logits(z, y, pos_weight=pos_weight, reduction="sum")
         self.bce_sum += bce.detach().item()
         scores = z.detach().sigmoid().cpu().tolist()
@@ -72,7 +120,8 @@ class Epoch:
         loss = bce / max(1, y.numel())
         if future is not None:
             errors = []
-            for offset, mse, diagnostics in future_errors(batch["x"], batch["length"], future):
+            for offset, mse, diagnostics in future_errors(
+                    batch["x"], batch["length"], future, early_only=early_only):
                 if mse.numel():
                     errors.append(mse)
                     sums = [v.detach().sum().item() for v in (mse, *diagnostics)]

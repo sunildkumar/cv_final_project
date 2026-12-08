@@ -13,6 +13,8 @@ from .video.data import WindowConfig
 
 CLIP = 16
 OFFSETS = (1, 2, 3)
+TIMEOUT_CUTOFFS = (15, 63, 111, 159, 191)
+TIMEOUT_STEPS = (TIMEOUT_CUTOFFS[-1] + 1) // CLIP
 WINDOW = WindowConfig(frames_per_clip=CLIP, context_clips=1, window_stride=CLIP,
                       future_offsets_seconds=tuple(i * CLIP / 20 for i in OFFSETS))
 
@@ -48,7 +50,25 @@ def inventory(manifest):
     return rows
 
 
-def load_split(rows, split):
+def timeout_targets(row):
+    """Assign the eventual outcome to early complete clips ending before termination."""
+    event = row["first_success_frame"]
+    frames = row["frames"]
+    if type(frames) is not int or row["ever_success"] != (event is not None):
+        raise ValueError("inconsistent Task 3 outcome")
+    if event is None and frames != 521:
+        raise ValueError("missing success is a timeout only at the audited 520-step cap")
+    if event is not None and (type(event) is not int or event != frames - 1):
+        raise ValueError("expected first success at the terminal frame")
+    cutoffs = torch.arange(CLIP - 1, frames, CLIP)
+    valid = (cutoffs < frames - 1) & (cutoffs <= TIMEOUT_CUTOFFS[-1])
+    labels = torch.full_like(cutoffs, int(event is None))
+    return torch.stack((labels, valid), dim=1).float()
+
+
+def load_split(rows, split, target="completion"):
+    if target not in ("completion", "timeout"):
+        raise ValueError("unknown forecasting target")
     sequences, hashes = [], {}
     for row in rows:
         if row["split"] != split:
@@ -59,7 +79,10 @@ def load_split(rows, split):
             raise ValueError(f"cache checksum mismatch for {path}")
         with np.load(path, allow_pickle=False) as cache:
             x = cache["embeddings"]
-        targets = torch.tensor([w["target"] for w in window_targets(row, WINDOW)])
+        if target == "timeout":
+            targets = timeout_targets(row)
+        else:
+            targets = torch.tensor([w["target"] for w in window_targets(row, WINDOW)])
         if (x.shape != (len(targets), 1024) or x.dtype.kind != "f"
                 or not np.isfinite(x).all()):
             raise ValueError(f"invalid embeddings in {path}")

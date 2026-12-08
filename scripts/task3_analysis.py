@@ -108,6 +108,8 @@ def main():
                         help="Verify checkpoints and record their selection hashes before testing.")
     args = parser.parse_args()
     plan = json.loads((args.output / "plan.json").read_text())
+    if plan.get("target") == "timeout":
+        parser.error("use task3_timeout_audit.py for timeout experiments")
     if hashlib.sha256(args.manifest.read_bytes()).hexdigest() != plan["vjepa"]["sha256"]:
         raise ValueError("expected the frozen video manifest")
     seal = args.output / "frozen-selections.json"
