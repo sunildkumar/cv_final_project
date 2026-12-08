@@ -1,5 +1,7 @@
 # 2026-12-08 — Gemini onset; review
 
+[PR 49](https://github.com/sunildkumar/cv_final_project/pull/49)
+
 ## Work and tooling
 
 The parent agent coordinated the research and supplied the first 57 Gemini
@@ -23,7 +25,7 @@ No human labels or code review are claimed in this model-only report.
 
 ## Verification and evidence
 
-Local CPU `make test PYTEST_ARGS="-q"` passed 189 tests with 26 skipped.
+Local CPU `make test PYTEST_ARGS="-q"` passed 190 tests with 26 skipped.
 The data agent compared the checked-in prompt to the original launcher,
 verified every source video hash and stream geometry, and checked historical
 result reuse. See the [annotation report](../experiments/task3-gemini-onset.md).
@@ -32,3 +34,13 @@ result reuse. See the [annotation report](../experiments/task3-gemini-onset.md).
 
 A simulator timeout gives no independent ground-truth onset frame. The
 reviewer records assisted judgments. No browser automation was used.
+
+## Final export audit
+
+The first export treated two success responses with null evidence as invalid.
+Comparison against all provider JSON caught that discrepancy before handoff.
+I preserved the original outcome and null evidence, added a regression test,
+and verified every final model field against raw responses. The 326-row
+model-only export matched by SHA-256 on Floodcity and both Bumbershoot hosts.
+Node checked the review JavaScript syntax. The UI has no automated browser
+verification in this pass.

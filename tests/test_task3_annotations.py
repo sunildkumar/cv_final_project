@@ -49,3 +49,9 @@ def test_review_by_id_retains_model_and_rejects_conflicts(tmp_path):
     with pytest.raises(ValueError, match="conflicting"):
         apply_reviews([row], [first, second])
     assert apply_reviews([row], [second])[0]["onset"] is None
+
+
+def test_missing_evidence_preserves_unresolved_model_outcome():
+    result = normalized(answer(outcome="success", evidence=None, onset=None))
+    assert result["outcome"] == "success"
+    assert result["onset_frame"] is None

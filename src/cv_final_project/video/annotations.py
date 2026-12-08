@@ -111,7 +111,7 @@ def normalized(answer):
     onset = answer["onset"]
     if outcome not in ("success", "failure", "ambiguous") or confidence not in ("low", "medium", "high"):
         raise ValueError("invalid outcome or confidence")
-    if not isinstance(evidence, str) or not evidence.strip():
+    if onset is not None and (not isinstance(evidence, str) or not evidence.strip()):
         raise ValueError("missing evidence")
     if onset is not None and outcome != "failure":
         raise ValueError("contradictory onset")
