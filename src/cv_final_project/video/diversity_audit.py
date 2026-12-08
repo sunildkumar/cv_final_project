@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from .task3 import DiversityPlan, digest
+from .task3_scenes import propose
 from .task3_observables import validate_observables
 
 
@@ -16,11 +17,20 @@ def require(condition, path):
 
 def audit(root, qualification=False):
     scenes = [40] if qualification else range(60)
-    schedule = DiversityPlan(qualification, "", "", "")
+    schedule = DiversityPlan(**json.loads((root / "plan.json").read_text()))
+    require(schedule.qualification == qualification, root)
     images, plans = set(), set()
     successes = 0
     for scene in scenes:
         folder = root / f"scene-{scene:04d}"
+        placement = json.loads((folder / "scene.json").read_text())
+        expected = next(schedule.attempts(scene))
+        bounds, seed = expected["bounds"], expected["scene_seed"]
+        require(placement["bounds"] == bounds and placement["scene_seed"] == seed, folder)
+        for index, rejected in enumerate(placement["rejected"]):
+            require(bool(rejected["reason"]) and rejected == dict(
+                propose(bounds, seed, index), reason=rejected["reason"]), folder)
+        require(placement["accepted"] == propose(bounds, seed, len(placement["rejected"])), folder)
         draws, actions, frames = [], [], set()
         for identity in schedule.attempts(scene):
             path = folder / f"attempt-{identity['attempt']}"
@@ -52,7 +62,7 @@ def audit(root, qualification=False):
             np.testing.assert_allclose(actions[1][0], actions[5][0], atol=1e-5, rtol=1e-5)
             print("native trajectory identical", np.array_equal(actions[1], actions[5]))
     count = len(list(root.glob("scene-*/attempt-*/receipt.json")))
-    require(len(plans) == 1 and count == (6 if qualification else 300), root)
+    require(plans == {schedule.sha256} and count == (6 if qualification else 300), root)
     print(len(images), "unique scenes,", count, "episodes,", successes, "successes")
 
 

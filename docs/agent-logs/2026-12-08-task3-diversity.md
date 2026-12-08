@@ -7,3 +7,7 @@ Sunil requested the controlled diversity pilot. Codex agents implemented placeme
 ## Failures and verification
 
 An exploratory simulator import tried automatic asset discovery. Subsequent checks used the pinned assets explicitly. CPU simulator placement passed one smoke check at each bound. The initial integrated CPU suite passed 189 tests with 27 skipped. These checks do not establish policy quality. No human verification recorded.
+
+[PR #52](https://github.com/sunildkumar/cv_final_project/pull/52) · [Experiment](../experiments/task3-diversity.md)
+
+Four additional schedule and proposal tests passed. The instrumentation agent checked all nine fields in the first real receipt. The sampling agent independently verified native equivalence. The qualification audit passed all six receipts. Six detached workers launched only after qualification and fresh GPU checks.
