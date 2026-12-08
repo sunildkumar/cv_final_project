@@ -1,0 +1,64 @@
+"""Audit complete matched Task 3 pilot or its scene-40 qualification."""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from .task3 import DiversityPlan, digest
+from .task3_observables import validate_observables
+
+
+def require(condition, path):
+    if not condition:
+        raise ValueError(f"failed audit at {path}")
+
+
+def audit(root, qualification=False):
+    scenes = [40] if qualification else range(60)
+    schedule = DiversityPlan(qualification, "", "", "")
+    images, plans = set(), set()
+    successes = 0
+    for scene in scenes:
+        folder = root / f"scene-{scene:04d}"
+        draws, actions, frames = [], [], set()
+        for identity in schedule.attempts(scene):
+            path = folder / f"attempt-{identity['attempt']}"
+            row = json.loads((path / "receipt.json").read_text())
+            require(all(row[k] == v for k, v in identity.items()), path)
+            plans.add(row["plan_sha256"])
+            frames.add(row["initial_frame_sha256"])
+            draws.append(row["sampling_noise_sha256"])
+            for key, filename in dict(scene="../initial_state.npy", snapshot="../snapshot.npz",
+                                      placement="../scene.json", video="episode.mp4",
+                                      trajectory="trajectory.npz", observables="observables.npz").items():
+                require(digest(path / filename) == row[key + "_sha256"], path / filename)
+            with np.load(path / "trajectory.npz") as t, np.load(path / "observables.npz") as obs:
+                success = t["success"]
+                validate_observables(obs, success)
+                require(np.array_equal(t["actions"], t["proposed_actions"]), path)
+                actions.append(t["actions"])
+                require(row["fps"] == 20 and row["frames"] == len(success)+1
+                        and row["ever_success"] == bool(success[-1]) and not success[:-1].any()
+                        and (success[-1] or len(success) == 520), path)
+                successes += int(success[-1])
+        require(len(frames) == 1 and not images.intersection(frames), folder)
+        images.update(frames)
+        require(all(draws[:5]) and draws[2][0] != draws[1][0], folder)
+        for i in (0, 3, 4):
+            n = min(len(draws[i]), len(draws[1]))
+            require(draws[i][:n] == draws[1][:n], folder)
+        if qualification:
+            np.testing.assert_allclose(actions[1][0], actions[5][0], atol=1e-5, rtol=1e-5)
+            print("native trajectory identical", np.array_equal(actions[1], actions[5]))
+    count = len(list(root.glob("scene-*/attempt-*/receipt.json")))
+    require(len(plans) == 1 and count == (6 if qualification else 300), root)
+    print(len(images), "unique scenes,", count, "episodes,", successes, "successes")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--qualification", action="store_true")
+    args = parser.parse_args()
+    audit(args.root, args.qualification)
