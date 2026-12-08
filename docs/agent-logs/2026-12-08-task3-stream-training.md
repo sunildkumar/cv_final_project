@@ -1,6 +1,6 @@
 # 2026-12-08 — Task 3; streaming training
 
-PR pending.
+[PR 43](https://github.com/sunildkumar/cv_final_project/pull/43)
 
 ## Work and tooling
 
