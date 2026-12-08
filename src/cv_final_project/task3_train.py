@@ -18,6 +18,7 @@ from torch.utils.data import DataLoader
 from .models.streaming import StreamingForecaster
 from .task3_data import OFFSETS, TIMEOUT_CUTOFFS, TIMEOUT_STEPS, clock_scores, collate, inventory, load_split
 from .task3_metrics import Epoch, classification, cutoff_metrics, operating_points, select_threshold
+from .task3_monitor import alert_threshold, monitor_metrics, monitor_rows
 from .video.collection import digest
 
 
@@ -81,7 +82,7 @@ def write_curve(path, labels, scores):
 
 
 @torch.inference_mode()
-def evaluate(checkpoint, train, sequences, config, output, thresholds=None):
+def evaluate(checkpoint, train, sequences, config, output, thresholds=None, onsets=None):
     model = Forecaster.load_from_checkpoint(checkpoint, map_location="cpu", weights_only=True).eval()
     epoch = Epoch()
     for batch in loader(sequences, config):
@@ -89,10 +90,25 @@ def evaluate(checkpoint, train, sequences, config, output, thresholds=None):
     labels, scores = epoch.labels_scores()
     clock = clock_scores(train, sequences)
     selecting = thresholds is None
+    if onsets is not None:
+        clock = clock.astype(float)
     if selecting:
-        thresholds = dict(model=select_threshold(labels, scores), clock=select_threshold(labels, clock))
+        if onsets is None:
+            thresholds = dict(model=select_threshold(labels, scores), clock=select_threshold(labels, clock))
+        else:
+            thresholds = dict(model=alert_threshold(epoch.windows, scores, onsets),
+                              clock=alert_threshold(epoch.windows, clock, onsets))
     metrics = epoch.metrics(model.hparams.weight, thresholds["model"])
     metrics.update({"clock_" + k: v for k, v in classification(labels, clock, thresholds["clock"]).items()})
+    if onsets is not None:
+        events, matched = {}, {}
+        for source, values in (("model", scores), ("clock", clock)):
+            summary, events[source], matched[source] = monitor_metrics(
+                epoch.windows, values, onsets, thresholds[source])
+            prefix = "" if source == "model" else "clock_"
+            metrics.update({prefix + k: v for k, v in summary.items()})
+        write_json(output / "alerts.json", events)
+        write_json(output / "matched_times.json", matched)
     if config.get("target") == "timeout":
         cutoffs, selected, summary = cutoff_metrics(
             epoch.windows, clock, None if selecting else thresholds["cutoffs"])
@@ -118,6 +134,8 @@ def loggers(args, config):
         variant = "residual" if config["weight"] else "classification"
         if config.get("target") == "timeout":
             variant = "timeout-" + variant
+        elif config.get("target") == "monitor":
+            variant = "monitor-" + variant
         name = (f"{args.command}-{config['backbone']}-task3-{config['encoder']}-{variant}"
                 f"-seed{config['seed']}-{uuid4().hex[:8]}")
         result.append(WandbLogger(entity="cv-final-project", project="libero-forecasting",
@@ -154,7 +172,8 @@ def fit(args, rows, identity):
     positives = int(labels.sum())
     if not 0 < positives < len(labels):
         raise ValueError("training needs both classes")
-    pos_weight = (len(labels) - positives) / positives
+    monitoring = args.target == "monitor"
+    pos_weight = 1.0 if monitoring else (len(labels) - positives) / positives
     options = dict(backbone=args.backbone, hidden_dim=args.width, depth=args.depth,
                    dropout=args.dropout, memory_tokens=args.memory_tokens, num_heads=args.heads,
                    num_future_offsets=len(OFFSETS) if args.weight else 0)
@@ -162,7 +181,7 @@ def fit(args, rows, identity):
     config = dict(vars(args), manifest=str(args.manifest), output=str(args.output), **identity,
                   train_hash=train_hash, val_hash=val_hash, pos_weight=pos_weight, model=options,
                   parameters=sum(p.numel() for p in model.parameters()), future_offsets=OFFSETS,
-                  clip_frames=16, stride=16, horizon_seconds=None if timeout else 3,
+                  clip_frames=16, stride=16, horizon_seconds=3 if args.target == "completion" else None,
                   supervision_end_frame=TIMEOUT_CUTOFFS[-1] if timeout else None,
                   evaluation_frames=TIMEOUT_CUTOFFS if timeout else None,
                   train_positives=positives, train_negatives=len(labels) - positives,
@@ -178,7 +197,8 @@ def fit(args, rows, identity):
                          num_sanity_val_steps=0, enable_progress_bar=False, log_every_n_steps=1)
     trainer.fit(model, loader(train, config, True), loader(val, config))
     best = Path(checkpoint.best_model_path)
-    metrics, thresholds = evaluate(best, train, val, config, args.output)
+    onsets = {r["episode_id"]: r["onset"] for r in rows if r["split"] == "val"} if monitoring else None
+    metrics, thresholds = evaluate(best, train, val, config, args.output, onsets=onsets)
     write_json(args.output / "selection.json", dict(config=config, checkpoint=str(best.relative_to(args.output.resolve())),
                checkpoint_hash=digest(best), thresholds=thresholds))
     finalize(logs, "selected_val_", metrics)
@@ -191,6 +211,8 @@ def held_out(args, rows, identity):
     if digest(checkpoint) != selected["checkpoint_hash"] or identity["manifest_hash"] != config["manifest_hash"]:
         raise ValueError("checkpoint or manifest changed since validation")
     target = config.get("target", "completion")
+    if config.get("labels_sha256") != identity.get("labels_sha256") or config.get("monitor_smoke"):
+        raise ValueError("changed monitor labels or attempted held-out evaluation on smoke data")
     train, train_hash = load_split(rows, "train", target)
     if train_hash != config["train_hash"]:
         raise ValueError("clock baseline training cache changed")
@@ -201,7 +223,8 @@ def held_out(args, rows, identity):
                       checkpoint_hash=selected["checkpoint_hash"], thresholds=selected["thresholds"])
     write_json(args.output / "config.json", provenance)
     logs = loggers(args, provenance)
-    metrics, _ = evaluate(checkpoint, train, test, config, args.output, selected["thresholds"])
+    onsets = {r["episode_id"]: r["onset"] for r in rows if r["split"] == "test"} if target == "monitor" else None
+    metrics, _ = evaluate(checkpoint, train, test, config, args.output, selected["thresholds"], onsets)
     finalize(logs, "test_", metrics)
 
 
@@ -211,11 +234,13 @@ def main(argv=None):
     train = commands.add_parser("fit")
     test = commands.add_parser("test")
     for command in (train, test):
+        command.add_argument("--labels", help="Frozen Gemini onset JSONL for monitor mode")
         command.add_argument("--manifest", type=Path, required=True)
         command.add_argument("--output", type=Path, required=True)
         command.add_argument("--wandb", choices=["online", "offline", "disabled"], default="online")
     test.add_argument("--fit", type=Path, required=True)
-    train.add_argument("--target", choices=["completion", "timeout"], default="completion")
+    train.add_argument("--monitor-smoke", action="store_true")
+    train.add_argument("--target", choices=["completion", "timeout", "monitor"], default="completion")
     train.add_argument("--encoder", choices=["vjepa2", "dinov2"], required=True)
     train.add_argument("--backbone", choices=["mlp", "rnn", "gru", "transformer"], required=True)
     train.add_argument("--weight", type=float, default=0, help="Residual loss coefficient. Zero disables it.")
@@ -238,6 +263,13 @@ def main(argv=None):
     identity = dict(git_commit=commit, hardware=hardware, manifest_hash=digest(args.manifest),
                     training_lock=digest(root / "training/uv.lock"), torch=str(torch.__version__),
                     lightning=pl.__version__)
+    if args.command == "fit" and (bool(args.labels) != (args.target == "monitor")
+                                  or (args.monitor_smoke and not args.labels)):
+        parser.error("monitor mode requires --labels and other modes must omit it")
+    if args.labels:
+        identity["labels_sha256"] = digest(Path(args.labels))
+        rows = monitor_rows(rows, Path(args.labels), smoke=getattr(args, "monitor_smoke", False))
+        identity["classification_weighting"] = "equal classes, equal episodes within class, equal eligible clips within episode-class"
     args.output.mkdir(parents=True, exist_ok=False)
     if args.command == "fit":
         fit(args, rows, identity)

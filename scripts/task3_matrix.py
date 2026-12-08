@@ -37,7 +37,7 @@ def production_plan(cache, target="completion"):
     """Bind both merged caches, the source revision and scene assignments."""
     plan = {"git": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
             "fits": list(variants()), "widths": WIDTHS}
-    if target == "timeout":
+    if target != "completion":
         plan["target"] = target
     reference = None
     fields = ("episode_id", "scene_id", "scene_sha256", "video_sha256", "split",
@@ -74,11 +74,17 @@ def main():
     parser.add_argument("stage", choices=("fit", "test"))
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--target", choices=["completion", "timeout"], default="completion")
+    parser.add_argument("--target", choices=["completion", "timeout", "monitor"], default="completion")
+    parser.add_argument("--labels", type=Path)
+    parser.add_argument("--monitor-smoke", action="store_true")
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--device", choices=("cpu", "gpu"), default="gpu")
     parser.add_argument("--only", help="One variant, e.g. vjepa-gru-1")
     args = parser.parse_args()
+    if bool(args.labels) != (args.target == "monitor") or (args.labels and args.pilot):
+        parser.error("use --labels exclusively with --target monitor and production caches")
+    if args.monitor_smoke and (not args.labels or args.stage != "fit"):
+        parser.error("monitor smoke uses only the fit stage and internal training scenes")
     args.output.mkdir(parents=True, exist_ok=True)
     if args.pilot and (args.output / "plan.json").exists():
         parser.error("use a separate pilot directory")
@@ -87,19 +93,24 @@ def main():
             parser.error("use a separate production directory")
         frozen = args.output / "plan.json"
         plan = production_plan(args.cache, args.target)
+        if args.labels:
+            protocol = json.loads(plan)
+            protocol.update(labels_sha256=hashlib.sha256(args.labels.read_bytes()).hexdigest(),
+                            monitor_smoke=args.monitor_smoke)
+            plan = json.dumps(protocol, indent=2, sort_keys=True) + "\n"
         if not frozen.exists() and args.stage == "fit":
             with frozen.open("x") as stream:
                 stream.write(plan)
         if frozen.read_text() != plan:
             parser.error("production inputs or source revision changed")
         if args.stage == "test":
-            if args.target == "timeout":
+            if args.target in ("timeout", "monitor"):
                 seal = json.loads((args.output / "frozen-selections.json").read_text())
             for encoder, model, weight in variants():
                 selection = args.output / f"{encoder}-{model}-{weight}" / "selection.json"
                 if not selection.is_file():
                     parser.error(f"freeze all nine validation selections first, missing {selection}")
-                if args.target == "timeout" and hashlib.sha256(selection.read_bytes()).hexdigest() != seal[selection.parent.name]:
+                if args.target in ("timeout", "monitor") and hashlib.sha256(selection.read_bytes()).hexdigest() != seal[selection.parent.name]:
                     parser.error(f"changed selection: {selection}")
     matched = False
     failed = []
@@ -116,12 +127,16 @@ def main():
             manifest = temporary
         fit = args.output / name
         command = [sys.executable, "-m", "cv_final_project.task3_train", args.stage,
-                   "--manifest", str(manifest), "--wandb", "disabled" if args.pilot else "online"]
+                   "--manifest", str(manifest), "--wandb", "disabled" if args.pilot or args.monitor_smoke else "online"]
+        if args.labels:
+            command.extend(["--labels", str(args.labels)])
+        if args.monitor_smoke:
+            command.append("--monitor-smoke")
         if args.stage == "fit":
             command.extend(["--output", str(fit), "--device", args.device, "--target", args.target,
                             "--encoder", "dinov2" if encoder == "dino" else "vjepa2",
                             "--backbone", model, "--width", str(WIDTHS[model]), "--depth", "2",
-                            "--weight", str(weight), "--epochs", "2" if args.pilot else "100"])
+                            "--weight", str(weight), "--epochs", "2" if args.pilot or args.monitor_smoke else "100"])
         else:
             command.extend(["--fit", str(fit), "--output", str(args.output / f"{name}-test")])
         print(" ".join(command), flush=True)

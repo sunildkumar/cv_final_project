@@ -67,7 +67,9 @@ def timeout_targets(row):
 
 
 def load_split(rows, split, target="completion"):
-    if target not in ("completion", "timeout"):
+    if target == "monitor":
+        from .task3_monitor import balance, monitor_targets
+    if target not in ("completion", "timeout", "monitor"):
         raise ValueError("unknown forecasting target")
     sequences, hashes = [], {}
     for row in rows:
@@ -79,7 +81,9 @@ def load_split(rows, split, target="completion"):
             raise ValueError(f"cache checksum mismatch for {path}")
         with np.load(path, allow_pickle=False) as cache:
             x = cache["embeddings"]
-        if target == "timeout":
+        if target == "monitor":
+            targets = monitor_targets(row)
+        elif target == "timeout":
             targets = timeout_targets(row)
         else:
             targets = torch.tensor([w["target"] for w in window_targets(row, WINDOW)])
@@ -88,12 +92,17 @@ def load_split(rows, split, target="completion"):
             raise ValueError(f"invalid embeddings in {path}")
         sequences.append(dict(episode=row["episode_id"], x=torch.from_numpy(x.astype(np.float32)),
                               y=targets[:, 0], valid=targets[:, 1].bool()))
+    if target == "monitor":
+        balance(sequences)
     return sequences, stable_hash(hashes)
 
 
 def collate(sequences):
+    keys = ["x", "y", "valid"]
+    if "weights" in sequences[0]:
+        keys.append("weights")
     batch = {key: pad_sequence([s[key] for s in sequences], batch_first=True)
-             for key in ("x", "y", "valid")}
+             for key in keys}
     batch["episode"] = [s["episode"] for s in sequences]
     batch["length"] = torch.tensor([len(s["x"]) for s in sequences])
     return batch

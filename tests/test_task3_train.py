@@ -129,3 +129,63 @@ def test_timeout_fit_uses_fixed_time_selection(tmp_path):
     assert metrics["windows"] == 24
     assert metrics["mean_ap"] == np.mean([row["ap"] for row in cutoffs.values()])
     assert [metrics[f"future_{i}_pairs"] for i in (1, 2, 3)] == [23, 22, 21]
+
+
+def test_monitor_weights_and_zero_shift():
+    from cv_final_project.task3_monitor import balance, monitor_targets
+
+    targets = monitor_targets(dict(frames=80, onset_frame=31))
+    assert targets[:, 0].tolist() == [0, 1, 1, 1, 1]
+    assert targets[:, 1].tolist() == [1, 1, 1, 1, 0]
+    success = monitor_targets(dict(frames=48, onset_frame=None))
+    sequences = [dict(y=t[:, 0], valid=t[:, 1].bool()) for t in (targets, success)]
+    balance(sequences)
+    assert sequences[0]["weights"].tolist() == pytest.approx([0.5, 1/3, 1/3, 1/3, 0])
+    assert sequences[1]["weights"].tolist() == [0.25, 0.25, 0]
+
+
+def test_monitor_tied_threshold_and_misses():
+    from cv_final_project.task3_monitor import alert_threshold, monitor_metrics
+
+    onsets = {str(i): None for i in range(20)}
+    onsets.update(recovered=1.0, late=4.0)
+    windows = [(str(i), 15, 0, 0.0) for i in range(20)]
+    windows.extend([("recovered", 15, 0, 0.0), ("recovered", 31, 1, 0.0),
+                    ("late", 15, 0, 0.0)])
+    scores = np.array([0.9] + [0.5] * 19 + [0.7, 0.8, 0.1])
+    threshold = alert_threshold(windows, scores, onsets)
+    assert threshold > 0.5
+    m, events, _ = monitor_metrics(windows, scores, onsets, threshold)
+    assert m["success_false_alarm_rate"] == 0.05
+    assert m["coverage"] == m["pre_onset_alarm_rate"] == 0.5
+    assert m["strict_coverage"] == 0
+    assert m["restricted_delay_3s"] == pytest.approx((0.55 + 3) / 2)
+    assert events["late"]["delay"] is None
+
+
+def test_monitor_fit_and_label_binding(tmp_path):
+    manifest = cache(tmp_path)
+    rows = [json.loads(line) for line in manifest.read_text().splitlines()]
+    labels = []
+    for row in rows:
+        row["video_sha256"] = row["episode_id"]
+        if row["first_success_frame"] is None:
+            labels.append(dict(row, onset=1.51, onset_frame=31, outcome="failure"))
+    manifest.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    annotations = tmp_path / "labels.jsonl"
+    annotations.write_text("".join(json.dumps(row) + "\n" for row in labels))
+    common = ["--manifest", str(manifest), "--wandb", "disabled", "--labels", str(annotations)]
+    fit, test = tmp_path / "fit", tmp_path / "test"
+    main(["fit", *common, "--output", str(fit), "--device", "cpu", "--encoder", "vjepa2",
+          "--backbone", "gru", "--weight", "1", "--width", "8", "--epochs", "1",
+          "--target", "monitor"])
+    selected = json.loads((fit / "selection.json").read_text())
+    main(["test", *common, "--output", str(test), "--fit", str(fit)])
+    metrics = json.loads((test / "metrics.json").read_text())
+    assert metrics["threshold"] == selected["thresholds"]["model"]
+    assert metrics["successes"] == metrics["failures"] == 1
+    assert metrics["windows"] == 9
+    assert metrics["positives"] == 4
+    annotations.write_text(annotations.read_text().replace("1.51", "1.52"))
+    with pytest.raises(ValueError, match="changed monitor labels"):
+        main(["test", *common, "--output", str(tmp_path / "changed"), "--fit", str(fit)])
