@@ -115,7 +115,7 @@ class LiberoRuntime:
             raise RuntimeError("canonical camera must be batched uint8 NHWC RGB")
         return np.array(frame[0], copy=True)
 
-    def run(self, seed, mode, start_step, *, scene_seed=None, noise_seed=None, noise_std=None):
+    def run(self, seed, mode, start_step, *, scene_seed=None, snapshot=None, noise_seed=None, noise_std=None):
         import torch
         from lerobot.envs.utils import prepare_canonical_observation
         from lerobot.processor import bind_relative_anchor, policy_output_to_transition, transition_to_policy_action
@@ -134,7 +134,21 @@ class LiberoRuntime:
         initial = {}
         if scene_seed is not None:
             # Pinned synchronous LocalVectorEnv wraps one in-process LiberoEnv.
-            simulator = self.env._envs[0].unwrapped._env
+            wrapper = self.env._envs[0].unwrapped
+            simulator = wrapper._env
+            model = simulator.sim.model
+            if not snapshot.exists():
+                # The flattened state omits fixed fixture placements.
+                temporary = snapshot.with_suffix(".tmp.npz")
+                np.savez(temporary, state=simulator.get_sim_state(),
+                         body_pos=model.body_pos, body_quat=model.body_quat)
+                temporary.replace(snapshot)
+            with np.load(snapshot, allow_pickle=False) as saved:
+                model.body_pos[:] = saved["body_pos"]
+                model.body_quat[:] = saved["body_quat"]
+                restored = simulator.set_init_state(saved["state"])
+            canonical = self.env._canonical_observation(wrapper._format_raw_obs(restored))
+            raw = {key: np.expand_dims(value, 0) for key, value in canonical.items()}
             state = np.array(simulator.get_sim_state(), copy=True)
             if not np.isfinite(state).all() or simulator.check_success():
                 raise RuntimeError("invalid randomized initial state")

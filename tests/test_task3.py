@@ -28,6 +28,7 @@ class Runtime:
 
     def run(self, *args, **kwargs):
         self.count += 1
+        kwargs["snapshot"].touch()
         return dict(initial_state=np.array([self.count if self.drift else 1]),
                     frames=np.zeros((2, 16, 16, 3), dtype=np.uint8),
                     actions=np.zeros((1, 7)), proposed_actions=np.zeros((1, 7)),

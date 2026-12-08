@@ -28,6 +28,7 @@ def audit(root, count):
             expected = dict(identity, scene_sha256=state, plan_sha256=plan.sha256,
                             video_sha256=digest(attempt / "episode.mp4"),
                             trajectory_sha256=digest(trajectory))
+            expected["snapshot_sha256"] = digest(directory / "snapshot.npz")
             if any(row.get(k) != v for k, v in expected.items()):
                 raise ValueError(f"receipt mismatch at {attempt}")
             rng = np.random.default_rng(row["noise_seed"])

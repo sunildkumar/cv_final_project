@@ -61,30 +61,39 @@ def collect_scene(root, plan, scene, runtime):
     with (directory / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         state_path = directory / "initial_state.npy"
+        snapshot = directory / "snapshot.npz"
         for identity in plan.attempts(scene):
             target = directory / f"attempt-{identity['attempt']}"
             identity.update(task=runtime.task, task_bddl_sha256=runtime.task_bddl_sha256)
             if target.exists():
                 row = json.loads((target / "receipt.json").read_text())
                 expected = dict(identity, plan_sha256=plan.sha256, scene_sha256=digest(state_path),
-                                video_sha256=digest(target / "episode.mp4"),
+                                snapshot_sha256=digest(snapshot), video_sha256=digest(target / "episode.mp4"),
                                 trajectory_sha256=digest(target / "trajectory.npz"))
                 if any(row.get(k) != v for k, v in expected.items()):
                     raise ValueError(f"incompatible or damaged attempt {target}")
                 continue
             start = time.monotonic()
             result = runtime.run(identity["seed"], identity["intervention"], 0,
-                                 scene_seed=identity["scene_seed"], noise_seed=identity["noise_seed"],
+                                 scene_seed=identity["scene_seed"], snapshot=snapshot, noise_seed=identity["noise_seed"],
                                  noise_std=identity["noise_std"])
             state = result.pop("initial_state")
-            if state_path.exists() and not np.array_equal(np.load(state_path, allow_pickle=False), state):
-                raise RuntimeError(f"scene reset mismatch in {directory}")
+            frame_hash = hashlib.sha256(result["frames"][0].tobytes()).hexdigest()
+            if target.name != "attempt-0":
+                first = json.loads((directory / "attempt-0/receipt.json").read_text())
+                if frame_hash != first["initial_frame_sha256"]:
+                    raise RuntimeError(f"initial image mismatch in {directory}")
+            identity["initial_frame_sha256"] = frame_hash
             with tempfile.TemporaryDirectory(dir=directory) as staging:
                 staging = Path(staging)
-                if not state_path.exists():
+                if state_path.exists():
+                    if not np.array_equal(np.load(state_path, allow_pickle=False), state):
+                        raise RuntimeError(f"scene reset mismatch in {directory}")
+                else:
                     np.save(staging / state_path.name, state, allow_pickle=False)
                     (staging / state_path.name).replace(state_path)
-                identity.update(scene_sha256=digest(state_path), rollout_wall_seconds=time.monotonic() - start,
+                identity.update(scene_sha256=digest(state_path), snapshot_sha256=digest(snapshot),
+                                rollout_wall_seconds=time.monotonic() - start,
                                 provenance=runtime.provenance)
                 row = save_episode(staging / "episode", result, identity, plan)
                 (staging / "episode").rename(target)
