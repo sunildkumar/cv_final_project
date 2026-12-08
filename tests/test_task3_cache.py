@@ -33,7 +33,7 @@ def test_distributed_cache_alignment_resume_and_integrity(tmp_path, monkeypatch)
 
     monkeypatch.setattr(cache, "load_encoder", lambda *args: encode)
     args = argparse.Namespace(root=root, output=output, encoder="vjepa", expected=2,
-                              merge=False, shards=2, shard=0, device="cpu", batch_size=1)
+                              qualify=False, merge=False, shards=2, shard=0, device="cpu", batch_size=1)
     cache.run(args)
     cache.run(args)
     assert calls == [(1, 3, 16, 16, 16)] * 2

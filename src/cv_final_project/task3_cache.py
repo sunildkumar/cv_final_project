@@ -129,6 +129,31 @@ def cache_episode(video, row, output, encode, batch_size):
     return dict(row, sha256=digest(target))
 
 
+def qualify(video, row, args):
+    """Check real checkpoint outputs and batching on the first two complete clips."""
+    if digest(video) != row["video_sha256"]:
+        raise ValueError(f"video checksum mismatch for {video}")
+    images = []
+    with av.open(str(video)) as container:
+        for frame in container.decode(video=0):
+            images.append(frame.to_ndarray(format="rgb24"))
+            if len(images) == 2 * CLIP:
+                break
+    clips = np.stack(images).reshape(2, CLIP, *images[0].shape).transpose(0, 4, 1, 2, 3)
+    encode = load_encoder(args.encoder, args.device, 2)
+    features = encode(clips)
+    validate(features, dict(row, frames=2 * CLIP))
+    separate = np.concatenate([encode(clip[None]) for clip in clips])
+    np.testing.assert_allclose(features, separate, rtol=5e-4, atol=5e-4)
+    if np.array_equal(features[0], features[1]):
+        raise ValueError("identical embeddings, qualify on a moving example")
+    if args.encoder == "dino":
+        clips[:, :, :-1] = 0
+        np.testing.assert_allclose(features, encode(clips), rtol=1e-5, atol=1e-5)
+    print(json.dumps(dict(row, max_batch_difference=float(np.abs(features - separate).max()),
+                          shape=list(features.shape)), sort_keys=True))
+
+
 def run(args):
     output = args.output / args.encoder
     rows = list(inventory(args.root, args.encoder))
@@ -136,6 +161,9 @@ def run(args):
         raise ValueError(f"unexpected receipt count {len(rows)}")
     if len({row["plan_sha256"] for _, row in rows}) != 1:
         raise ValueError("mixed collection plans")
+    if args.qualify:
+        qualify(*rows[0], args)
+        return
     if args.merge and args.shards != 1:
         raise ValueError("merge reads all scenes, omit shard arguments")
     encode = None
@@ -165,7 +193,9 @@ def main():
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--expected", type=int, help="Required total input receipts across shards")
-    parser.add_argument("--merge", action="store_true", help="Verify all cached episodes and publish manifest")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--qualify", action="store_true", help="Check batching on the first episode")
+    mode.add_argument("--merge", action="store_true", help="Verify all cached episodes and publish manifest")
     args = parser.parse_args()
     if args.batch_size < 1 or not 0 <= args.shard < args.shards:
         parser.error("require positive batch size and 0 <= shard < shards")
