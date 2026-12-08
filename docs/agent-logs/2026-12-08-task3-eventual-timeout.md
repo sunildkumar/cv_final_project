@@ -1,5 +1,7 @@
 # 2026-12-08 — Task 3; eventual timeout
 
+[PR 46](https://github.com/sunildkumar/cv_final_project/pull/46)
+
 ## Work and tooling
 
 The training agent implemented early timeout targets, fixed-time checkpoint
@@ -20,6 +22,13 @@ Sunil requested eventual outcome prediction. No human code review is recorded.
 
 Seven targeted CPU tests passed in the locked training environment, including
 terminal masking, post-cutoff targets, tied AUROC and frozen evaluation.
+The training agent ran the pre-test audit and sealed all nine checkpoint
+selections before the model agent launched scoring. The post-test audit
+passed. A separate pairwise ranking calculation reproduced all 45 learned
+test AUROCs with ties worth half credit. Thresholded decisions reproduced
+balanced accuracy. W&B initially returned empty summaries during indexing.
+After indexing, all 18 finished run summaries matched the exported metrics
+within 1e-6 tolerance. The model agent reports paired uncertainty in PR 47.
 See the [protocol and report](../experiments/task3-eventual-timeout.md).
 
 ## Remaining limitations
