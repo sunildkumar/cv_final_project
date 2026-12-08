@@ -39,3 +39,11 @@ block is dropped. Labels remain in original video frame coordinates. Mask
 cutoffs at or after success and incomplete negative horizons downstream.
 The program rejects stale or corrupt entries. Use a fresh destination after
 a source or protocol change. Only consume a manifest after a successful merge.
+
+To overlap extraction with collection, append `--follow --expected 1000` to the
+worker command. Keep the input directory fixed. Workers discover new committed
+receipts every 15 seconds when caught up, reuse the loaded checkpoint and
+exit if no new input arrives for 30 minutes. Restart the same command after
+an interruption. Follow mode always requires a separate final merge, even
+with one worker. The merge rereads all receipts together, checks scene
+consistency, and verifies every cache payload before publishing the manifest.

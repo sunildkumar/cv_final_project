@@ -33,8 +33,13 @@ def test_distributed_cache_alignment_resume_and_integrity(tmp_path, monkeypatch)
 
     monkeypatch.setattr(cache, "load_encoder", lambda *args: encode)
     args = argparse.Namespace(root=root, output=output, encoder="vjepa", expected=2,
-                              qualify=False, merge=False, shards=2, shard=0, device="cpu", batch_size=1)
+                              follow=False, qualify=False, merge=False, shards=2, shard=0, device="cpu", batch_size=1)
+    waiting = root / "scene-0001" / "attempt-0" / "receipt.json"
+    staged = waiting.rename(waiting.with_suffix(".pending"))
+    monkeypatch.setattr(cache.time, "sleep", lambda seconds: staged.rename(waiting))
+    args.follow = True
     cache.run(args)
+    args.follow = False
     cache.run(args)
     assert calls == [(1, 3, 16, 16, 16)] * 2
     manifest = output / "vjepa" / "manifest.jsonl"

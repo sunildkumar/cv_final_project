@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import time
 
 import av
 import numpy as np
@@ -66,11 +67,11 @@ def extract(video, frames, fps, encode, batch_size):
     return np.concatenate(outputs)
 
 
-def inventory(root, name):
+def inventory(paths, name):
     encoder, model, revision, pooling = MODELS[name]
     seen = set()
     splits = {}
-    for path in sorted(root.glob("scene-*/attempt-*/receipt.json")):
+    for path in sorted(paths):
         receipt = json.loads(path.read_text())
         row = {key: receipt[key] for key in (
             "episode_id", "scene_id", "split", "frames", "fps", "first_success_frame",
@@ -154,28 +155,51 @@ def qualify(video, row, args):
                           shape=list(features.shape)), sort_keys=True))
 
 
+def incoming(args, idle_timeout=1800):
+    """Read only newly published receipts. Final merge revalidates the full set."""
+    seen = set()
+    deadline = time.monotonic() + idle_timeout
+    while True:
+        paths = set(args.root.glob("scene-*/attempt-*/receipt.json"))
+        if not seen <= paths:
+            raise ValueError("a committed receipt disappeared during collection")
+        if args.expected is not None and len(paths) > args.expected:
+            raise ValueError(f"unexpected receipt count {len(paths)}")
+        complete = args.expected is None or len(paths) == args.expected
+        if not args.follow and (not paths or not complete):
+            raise ValueError(f"unexpected receipt count {len(paths)}")
+        if paths != seen:
+            yield from inventory(paths - seen, args.encoder)
+            seen = paths
+            deadline = time.monotonic() + idle_timeout
+        if complete:
+            return
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"collection stalled at {len(paths)} receipts, resume after recovery")
+        time.sleep(15)
+
+
 def run(args):
     output = args.output / args.encoder
-    rows = list(inventory(args.root, args.encoder))
-    if not rows or (args.expected is not None and len(rows) != args.expected):
-        raise ValueError(f"unexpected receipt count {len(rows)}")
-    if len({row["plan_sha256"] for _, row in rows}) != 1:
-        raise ValueError("mixed collection plans")
-    if args.qualify:
-        qualify(*rows[0], args)
-        return
     if args.merge and args.shards != 1:
         raise ValueError("merge reads all scenes, omit shard arguments")
     encode = None
     records = []
-    for video, row in rows:
+    plan = None
+    for video, row in incoming(args):
+        if plan is not None and row["plan_sha256"] != plan:
+            raise ValueError("mixed collection plans")
+        plan = row["plan_sha256"]
+        if args.qualify:
+            qualify(video, row, args)
+            return
         if row["scene_id"] % args.shards != args.shard:
             continue
         if not args.merge and encode is None and not (output / row["path"]).exists():
             encode = load_encoder(args.encoder, args.device, args.batch_size)
         records.append(cache_episode(video, row, output, encode, args.batch_size))
         print(row["episode_id"], row["frames"] // CLIP, flush=True)
-    if args.shards == 1:
+    if args.shards == 1 and not args.follow:
         with tempfile.TemporaryDirectory(dir=output) as directory:
             temporary = Path(directory) / "manifest.jsonl"
             temporary.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in records))
@@ -194,11 +218,15 @@ def main():
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--expected", type=int, help="Required total input receipts across shards")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--follow", action="store_true",
+                      help="Cache arrivals until --expected receipts exist, then run --merge separately")
     mode.add_argument("--qualify", action="store_true", help="Check batching on the first episode")
     mode.add_argument("--merge", action="store_true", help="Verify all cached episodes and publish manifest")
     args = parser.parse_args()
     if args.batch_size < 1 or not 0 <= args.shard < args.shards:
         parser.error("require positive batch size and 0 <= shard < shards")
+    if args.follow and (args.expected is None or args.expected < 1):
+        parser.error("--follow requires a positive --expected")
     run(args)
 
 
