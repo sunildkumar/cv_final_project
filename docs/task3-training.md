@@ -60,3 +60,48 @@ eligible predictions by episode and cutoff, precision-recall CSVs, metrics and
 configuration provenance. Join predictions with the manifest by episode for
 scene-grouped uncertainty estimates. Retain the input caches and Git revision.
 The primary metric is window average precision on this single task.
+
+## Frozen nine-fit production protocol
+
+Use the merged paired production caches from the Task 3 collector with 200
+distinct scenes and five attempts per scene. Scenes 0–139 train, 140–169
+validate and 170–199 test. Include all noise levels and outcomes. Exclude the
+ten calibration scenes. The launcher checks that the two manifests describe
+identical trajectories and writes their hashes, collection plan, encoder
+revisions, training commit, widths and variants to plan.json before fitting.
+Keep the working tree clean and use that same revision through evaluation.
+
+| Input | Backbone | Width | Depth | Residual coefficient |
+|---|---|---:|---:|---|
+| DINOv2 | MLP | 384 | 2 | 0 |
+| V-JEPA 2 | MLP | 384 | 2 | 0 and 1 |
+| V-JEPA 2 | RNN | 288 | 2 | 0 and 1 |
+| V-JEPA 2 | GRU | 128 | 2 | 0 and 1 |
+| V-JEPA 2 | Memory Transformer | 128 | 2 | 0 and 1 |
+
+Use the remaining defaults above. The widths approximately match inference
+backbone parameter counts. Auxiliary head sizes vary with width. Use single
+GPU float32 training, full trajectories, no gradient accumulation and no
+encoder updates. Limit to nine fits, each at most 100 epochs, seed 2026.
+Pool all eligible windows within Task 3. Report AP and paired AP differences
+for residual versus classification and memory versus video MLP. Report
+elapsed-time and image baselines, validation-threshold metrics, and per-offset
+skill against persistence. Interpret findings as exploratory single-seed
+results. The image comparison also changes pretraining. Keep all nine
+validation selections fixed before opening test metrics.
+
+From the clean repo root in an allocated worker with its device lease held,
+use a fresh output directory. Both commands use the same frozen source.
+
+```sh
+uv run --project training --locked --no-sync python scripts/task3_matrix.py fit \
+  --cache ~/cv-task3-cache/outputs/production --output outputs/production
+uv run --project training --locked --no-sync python scripts/task3_matrix.py test \
+  --cache ~/cv-task3-cache/outputs/production --output outputs/production
+```
+
+Use --only vjepa-gru-1 (or another listed variant name) for an individual
+worker. Initialize plan.json once before launching concurrent workers.
+A failure in one variant leaves other variants eligible. Keep failed outputs
+and move them aside before retrying that variant. The separate --pilot mode
+uses disposable calibration splits, two epochs, and disabled W&B.

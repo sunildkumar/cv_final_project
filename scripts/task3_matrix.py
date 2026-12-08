@@ -1,6 +1,8 @@
 """Run the nine Task 3 fits in order, or score their fixed selections separately."""
 
 import argparse
+from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -31,6 +33,40 @@ def variants():
             yield "vjepa", model, weight
 
 
+def production_plan(cache):
+    """Bind both merged caches, the source revision and scene assignments."""
+    plan = {"git": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+            "fits": list(variants()), "widths": WIDTHS}
+    reference = None
+    fields = ("episode_id", "scene_id", "scene_sha256", "video_sha256", "split",
+              "first_success_frame", "frames", "fps", "plan_sha256", "receipt_sha256")
+    for folder, encoder in (("dino", "dinov2"), ("vjepa", "vjepa2")):
+        raw = (cache / folder / "manifest.jsonl").read_bytes()
+        rows = [json.loads(line) for line in raw.splitlines()]
+        if Counter(r["scene_id"] for r in rows) != Counter({i: 5 for i in range(200)}):
+            raise ValueError("expected five attempts per production scene")
+        scenes = {}
+        for row in rows:
+            scene = row["scene_id"]
+            expected = "train" if scene < 140 else "val" if scene < 170 else "test"
+            split = "val" if row["split"] == "validation" else row["split"]
+            if split != expected or scenes.setdefault(scene, row["scene_sha256"]) != row["scene_sha256"]:
+                raise ValueError("unexpected scene split or identity")
+            if row["encoder"] != encoder or row["clip_frames"] != 16 or row["stride"] != 16:
+                raise ValueError("unexpected encoder or clip geometry")
+        if len(set(scenes.values())) != 200 or len({r["plan_sha256"] for r in rows}) != 1:
+            raise ValueError("duplicate scenes or mixed collection plans")
+        if len({(r["model_id"], r["revision"]) for r in rows}) != 1:
+            raise ValueError("mixed encoder revisions")
+        episodes = sorted(tuple(r[key] for key in fields) for r in rows)
+        if reference is not None and episodes != reference:
+            raise ValueError("encoder manifests describe different rollouts")
+        reference = episodes
+        plan[folder] = {"sha256": hashlib.sha256(raw).hexdigest(), "revision": rows[0]["revision"]}
+        plan["collection"] = rows[0]["plan_sha256"]
+    return json.dumps(plan, indent=2, sort_keys=True) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("fit", "test"))
@@ -41,6 +77,23 @@ def main():
     parser.add_argument("--only", help="One variant, e.g. vjepa-gru-1")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    if args.pilot and (args.output / "plan.json").exists():
+        parser.error("use a separate pilot directory")
+    if not args.pilot:
+        if any(args.output.glob("pilot-*.jsonl")):
+            parser.error("use a separate production directory")
+        frozen = args.output / "plan.json"
+        plan = production_plan(args.cache)
+        if not frozen.exists() and args.stage == "fit":
+            with frozen.open("x") as stream:
+                stream.write(plan)
+        if frozen.read_text() != plan:
+            parser.error("production inputs or source revision changed")
+        if args.stage == "test":
+            for encoder, model, weight in variants():
+                selection = args.output / f"{encoder}-{model}-{weight}" / "selection.json"
+                if not selection.is_file():
+                    parser.error(f"freeze all nine validation selections first, missing {selection}")
     matched = False
     failed = []
     for encoder, model, weight in variants():

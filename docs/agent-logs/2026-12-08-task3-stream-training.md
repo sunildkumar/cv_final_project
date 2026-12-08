@@ -33,7 +33,13 @@ implementation or review of this patch is recorded yet.
   one. All eight fit/test paths completed. The classification MLP used W&B
   offline. These are software checks with synthetic feature arrays.
 
+- Added a frozen production matrix and paired-manifest checks. The expanded
+  default suite passed 183 tests with 28 skipped. W&B project read access was
+  verified on the server.
+- See [training qualification](../experiments/task3-training-qualification.md)
+  for CUDA checks on real calibration caches and reproduction instructions.
+
 ## Remaining limitations
 
-Real rollout caches, online tracking, CUDA and scientific model performance
-remain unverified. Report production results in a separate experiment PR.
+Online W&B writes and production model performance remain unverified.
+Report production results in a separate experiment PR.
