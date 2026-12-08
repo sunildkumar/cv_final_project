@@ -1,0 +1,59 @@
+"""Validate finished paired scenes and summarize pilot outcomes by noise level."""
+
+import argparse
+from collections import defaultdict
+import json
+from pathlib import Path
+
+import numpy as np
+
+from cv_final_project.video.collection import digest, perturb_action
+from cv_final_project.video.task3 import Plan
+
+
+def audit(root, count):
+    plan = Plan(**json.loads((root / "plan.json").read_text()))
+    outcomes = defaultdict(list)
+    hashes = set()
+    for scene in range(count):
+        directory = root / f"scene-{scene:04d}"
+        state = digest(directory / "initial_state.npy")
+        if state in hashes:
+            raise ValueError(f"duplicate scene at {directory}")
+        hashes.add(state)
+        for identity in plan.attempts(scene):
+            attempt = directory / f"attempt-{identity['attempt']}"
+            row = json.loads((attempt / "receipt.json").read_text())
+            trajectory = attempt / "trajectory.npz"
+            expected = dict(identity, scene_sha256=state, plan_sha256=plan.sha256,
+                            video_sha256=digest(attempt / "episode.mp4"),
+                            trajectory_sha256=digest(trajectory))
+            if any(row.get(k) != v for k, v in expected.items()):
+                raise ValueError(f"receipt mismatch at {attempt}")
+            rng = np.random.default_rng(row["noise_seed"])
+            with np.load(trajectory, allow_pickle=False) as data:
+                proposed = data["proposed_actions"]
+                actual = data["actions"]
+                replay = np.concatenate([
+                    perturb_action(a[None], mode=row["intervention"], step=i, start_step=0,
+                                   noise_std=row["noise_std"], rng=rng)
+                    for i, a in enumerate(proposed)
+                ])
+                if not np.array_equal(replay, actual) or not np.array_equal(proposed[:, 6], actual[:, 6]):
+                    raise ValueError(f"noise or gripper mismatch at {attempt}")
+                success = np.flatnonzero(data["success"])
+                first = int(success[0] + 1) if len(success) else None
+                if first != row["first_success_frame"] or bool(first) != row["ever_success"]:
+                    raise ValueError(f"outcome mismatch at {attempt}")
+            outcomes[row["noise_std"]].append(first)
+    for std, frames in outcomes.items():
+        times = [frame / plan.fps for frame in frames if frame is not None]
+        print(f"sigma={std}: {len(times)}/{len(frames)} successes; completion seconds {times}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--count", type=int, required=True)
+    args = parser.parse_args()
+    audit(args.root, args.count)

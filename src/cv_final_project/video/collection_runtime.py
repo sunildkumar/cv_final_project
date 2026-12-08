@@ -128,7 +128,8 @@ class LiberoRuntime:
             processor.reset()
         bind_relative_anchor(self.policy, self.pre)
         reset_seed = seed if scene_seed is None else scene_seed
-        set_seed(reset_seed)
+        if scene_seed is not None:
+            set_seed(reset_seed)
         raw, reset_info = self.env.reset(seed=[reset_seed])
         initial = {}
         if scene_seed is not None:

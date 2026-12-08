@@ -6,6 +6,8 @@ import fcntl
 import hashlib
 import json
 import math
+import os
+import subprocess
 from pathlib import Path
 import tempfile
 import time
@@ -92,6 +94,7 @@ def collect_scene(root, plan, scene, runtime):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["collect"])
+    parser.add_argument("--gpu", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--scenes", type=int, nargs="+", required=True)
     parser.add_argument("--low-noise", type=float, required=True)
@@ -111,6 +114,27 @@ def main():
             raise ValueError("output already contains a different plan")
         write_json(path, asdict(plan))
 
+    from .collection_parallel import _gpu_environment, _gpu_status, _lease, _verify_device
+
+    index = int(subprocess.check_output(
+        ["nvidia-smi", "-i", args.gpu, "--query-gpu=index", "--format=csv,noheader"], text=True))
+    leases = Path.home() / ".local/share/cv_final_project/gpu-leases"
+    leases.mkdir(parents=True, exist_ok=True)
+    with _lease(leases / f"{args.gpu}.lock"), _lease(Path(f"/run/lock/cv-final-project-{args.gpu}.lock")):
+        uuid, memory, utilization = _gpu_status(index)
+        processes = subprocess.check_output(
+            ["nvidia-smi", "-i", uuid, "--query-compute-apps=pid", "--format=csv,noheader"], text=True)
+        if uuid != args.gpu or memory > 64 or utilization or processes.strip():
+            raise RuntimeError(f"GPU {index} changed identity or is busy")
+        environment = _gpu_environment(index)
+        for key in ("LIBERO_CONFIG_PATH", "CV_LIBERO_ASSETS_PATH"):
+            os.environ.pop(key, None)
+        os.environ.update(environment)
+        _verify_device(index, uuid)
+        collect(args, plan)
+
+
+def collect(args, plan):
     from .collection_runtime import LiberoRuntime
 
     runtime = LiberoRuntime(plan, args.output, 3, random_scenes=True)
