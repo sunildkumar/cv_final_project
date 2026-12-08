@@ -4,6 +4,7 @@ This module is deliberately not imported by CPU dataset/collection utilities.
 """
 
 from contextlib import nullcontext
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -12,6 +13,22 @@ import numpy as np
 
 from .collection import digest, perturb_action
 from .server import configure_libero, ensure_assets, preflight
+
+
+def select_pi0_action(policy, observation, sampling_scale, draw_hashes):
+    """Scale the native flow initial condition only when LeRobot refills its queue."""
+    if sampling_scale is None:
+        return policy.select_action(observation)
+    if not np.isfinite(sampling_scale) or sampling_scale <= 0:
+        raise ValueError("sampling_scale must be finite and positive")
+    if policy._action_queue:
+        return policy.select_action(observation)
+    state = observation["observation.state"]
+    shape = (state.shape[0], policy.config.chunk_size, policy.config.max_action_dim)
+    draw = policy.model.sample_noise(shape, state.device)
+    # Record unscaled draws so paired attempts can verify their common prefix.
+    draw_hashes.append(hashlib.sha256(draw.detach().cpu().numpy().tobytes()).hexdigest())
+    return policy.select_action(observation, noise=draw * sampling_scale)
 
 
 class LiberoRuntime:
@@ -115,7 +132,8 @@ class LiberoRuntime:
             raise RuntimeError("canonical camera must be batched uint8 NHWC RGB")
         return np.array(frame[0], copy=True)
 
-    def run(self, seed, mode, start_step, *, scene_seed=None, snapshot=None, noise_seed=None, noise_std=None):
+    def run(self, seed, mode, start_step, *, scene_seed=None, snapshot=None, noise_seed=None, noise_std=None,
+            sampling_scale=None):
         import torch
         from lerobot.envs.utils import prepare_canonical_observation
         from lerobot.processor import bind_relative_anchor, policy_output_to_transition, transition_to_policy_action
@@ -156,6 +174,9 @@ class LiberoRuntime:
             set_seed(seed)
         if bool(np.asarray(reset_info.get("is_success", [False]))[0]):
             raise RuntimeError("initially successful episode is unsuitable for prospective labels")
+        draws = []
+        if sampling_scale is not None:
+            initial["sampling_noise_sha256"] = draws
         frames = [self._frame(raw)]
         actions, proposed, success, rewards, terminated, truncated = [], [], [], [], [], []
         limit = min(self.plan.max_steps, self.env.call("_max_episode_steps")[0])
@@ -165,7 +186,8 @@ class LiberoRuntime:
             observation = self.pre(self.env_pre(observation))
             amp = torch.autocast(device_type="cuda") if self.policy.config.use_amp else nullcontext()
             with torch.inference_mode(), amp:
-                action = transition_to_policy_action(policy_output_to_transition(self.policy.select_action(observation)))
+                selected = select_pi0_action(self.policy, observation, sampling_scale, draws)
+                action = transition_to_policy_action(policy_output_to_transition(selected))
             action = self.env_post({"action": self.post(action)})["action"].detach().cpu().numpy()
             executed = perturb_action(action, mode=mode, step=step, start_step=start_step,
                                       noise_std=self.plan.noise_std if noise_std is None else noise_std, rng=rng,
