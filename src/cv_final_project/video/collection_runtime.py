@@ -133,7 +133,7 @@ class LiberoRuntime:
         return np.array(frame[0], copy=True)
 
     def run(self, seed, mode, start_step, *, scene_seed=None, snapshot=None, noise_seed=None, noise_std=None,
-            sampling_scale=None):
+            sampling_scale=None, bounds=None):
         import torch
         from lerobot.envs.utils import prepare_canonical_observation
         from lerobot.processor import bind_relative_anchor, policy_output_to_transition, transition_to_policy_action
@@ -156,6 +156,9 @@ class LiberoRuntime:
             simulator = wrapper._env
             model = simulator.sim.model
             if not snapshot.exists():
+                if bounds is not None:
+                    from .task3_scenes import sample_scene
+                    sample_scene(simulator, bounds, scene_seed, snapshot.with_name("scene.json"))
                 # The flattened state omits fixed fixture placements.
                 temporary = snapshot.with_suffix(".tmp.npz")
                 np.savez(temporary, state=simulator.get_sim_state(),
@@ -165,6 +168,11 @@ class LiberoRuntime:
                 model.body_pos[:] = saved["body_pos"]
                 model.body_quat[:] = saved["body_quat"]
                 restored = simulator.set_init_state(saved["state"])
+            if bounds is not None:
+                simulator.sim.data._data.qacc_warmstart[:] = 0
+                controller = simulator.robots[0].controller
+                controller.update(force=True)
+                controller.reset_goal()
             canonical = self.env._canonical_observation(wrapper._format_raw_obs(restored))
             raw = {key: np.expand_dims(value, 0) for key, value in canonical.items()}
             state = np.array(simulator.get_sim_state(), copy=True)
@@ -177,6 +185,10 @@ class LiberoRuntime:
         draws = []
         if sampling_scale is not None:
             initial["sampling_noise_sha256"] = draws
+        observer = None
+        if bounds is not None:
+            from .task3_observables import Observer, validate_observables
+            observer = Observer(simulator)
         frames = [self._frame(raw)]
         actions, proposed, success, rewards, terminated, truncated = [], [], [], [], [], []
         limit = min(self.plan.max_steps, self.env.call("_max_episode_steps")[0])
@@ -195,6 +207,8 @@ class LiberoRuntime:
             if not self.env.single_action_space.contains(executed[0]):
                 raise RuntimeError("postprocessed action outside simulator bounds")
             raw, reward, term, trunc, info = self.env.step(executed)
+            if observer is not None:
+                observer.capture()
             # Pinned LocalVectorEnv never autoresets and exposes this key every step.
             if "is_success" not in info:
                 raise RuntimeError("simulator did not expose a success predicate")
@@ -208,6 +222,10 @@ class LiberoRuntime:
             truncated.append(bool(trunc[0]))
             if ok or term[0] or trunc[0]:
                 break
+        if observer is not None:
+            arrays = observer.arrays()
+            validate_observables(arrays, success)
+            initial.update(observables=arrays, observer_seconds=observer.seconds)
         return {**initial, "frames": np.asarray(frames), "actions": np.asarray(actions),
                 "proposed_actions": np.asarray(proposed), "success": np.asarray(success, dtype=bool),
                 "rewards": np.asarray(rewards), "terminated": terminated, "truncated": truncated}
