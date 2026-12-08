@@ -52,3 +52,13 @@ def test_reset_drift(tmp_path):
     runtime.drift = True
     with pytest.raises(RuntimeError, match="reset mismatch"):
         collect_scene(tmp_path, plan(), 0, runtime)
+
+
+def test_noise_preserves_out_of_range_gripper_command():
+    from cv_final_project.video.collection import perturb_action
+
+    action = np.full((1, 7), 1.03, dtype=np.float32)
+    actual = perturb_action(action, mode="action_noise", step=0, start_step=0,
+                            noise_std=.05, rng=np.random.default_rng(7), preserve_gripper=True)
+    assert actual[0, 6] == action[0, 6]
+    assert np.max(np.abs(actual[0, :6])) <= 1

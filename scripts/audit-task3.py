@@ -11,8 +11,10 @@ from cv_final_project.video.collection import digest, perturb_action
 from cv_final_project.video.task3 import Plan
 
 
-def audit(root, count):
+def audit(root, count, legacy_pilot=False):
     plan = Plan(**json.loads((root / "plan.json").read_text()))
+    if legacy_pilot and not plan.pilot:
+        raise ValueError("legacy clipping only applies to the original pilot")
     if not 1 <= count <= 200:
         raise ValueError("expected 1–200 scenes")
     if len(list(root.glob("scene-*/attempt-*/receipt.json"))) != count * 5:
@@ -46,10 +48,13 @@ def audit(root, count):
                 actual = data["actions"]
                 replay = np.concatenate([
                     perturb_action(a[None], mode=row["intervention"], step=i, start_step=0,
-                                   noise_std=row["noise_std"], rng=rng)
+                                   noise_std=row["noise_std"], rng=rng, preserve_gripper=not legacy_pilot)
                     for i, a in enumerate(proposed)
                 ])
-                if not np.array_equal(replay, actual) or not np.array_equal(proposed[:, 6], actual[:, 6]):
+                gripper = proposed[:, 6]
+                if legacy_pilot and row["noise_std"]:
+                    gripper = np.clip(gripper, -1, 1)
+                if not np.array_equal(replay, actual) or not np.array_equal(gripper, actual[:, 6]):
                     raise ValueError(f"noise or gripper mismatch at {attempt}")
                 if len(actual) != row["steps"] or len(actual) + 1 != row["frames"] or row["fps"] != plan.fps:
                     raise ValueError(f"frame geometry mismatch at {attempt}")
@@ -67,5 +72,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--count", type=int, required=True)
+    parser.add_argument("--legacy-pilot", action="store_true", help="Replay gripper clipping in pilot revision 1e74ddb")
     args = parser.parse_args()
-    audit(args.root, args.count)
+    audit(args.root, args.count, args.legacy_pilot)

@@ -64,7 +64,8 @@ def collect_scene(root, plan, scene, runtime):
         snapshot = directory / "snapshot.npz"
         for identity in plan.attempts(scene):
             target = directory / f"attempt-{identity['attempt']}"
-            identity.update(task=runtime.task, task_bddl_sha256=runtime.task_bddl_sha256)
+            identity.update(task=runtime.task, task_bddl_sha256=runtime.task_bddl_sha256,
+                            gripper_mode="preserve")
             if target.exists():
                 row = json.loads((target / "receipt.json").read_text())
                 expected = dict(identity, plan_sha256=plan.sha256, scene_sha256=digest(state_path),

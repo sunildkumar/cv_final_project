@@ -168,7 +168,8 @@ class LiberoRuntime:
                 action = transition_to_policy_action(policy_output_to_transition(self.policy.select_action(observation)))
             action = self.env_post({"action": self.post(action)})["action"].detach().cpu().numpy()
             executed = perturb_action(action, mode=mode, step=step, start_step=start_step,
-                                      noise_std=self.plan.noise_std if noise_std is None else noise_std, rng=rng)
+                                      noise_std=self.plan.noise_std if noise_std is None else noise_std, rng=rng,
+                                      preserve_gripper=scene_seed is not None)
             if not self.env.single_action_space.contains(executed[0]):
                 raise RuntimeError("postprocessed action outside simulator bounds")
             raw, reward, term, trunc, info = self.env.step(executed)
