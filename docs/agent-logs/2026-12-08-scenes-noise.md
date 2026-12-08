@@ -1,13 +1,27 @@
 # 2026-12-08 — Scenes; noise
 
+[PR 44](https://github.com/sunildkumar/cv_final_project/pull/44)
+
 ## Work and tooling
 
-Codex data agent implemented deterministic Task 3 scheduling, seeded native scene
-resets, paired clean and perturbed attempts, artifact validation and a GPU worker.
+Codex data agent implemented seeded native Task 3 resets, clean and perturbed
+attempts, matched scene validation, a GPU worker and a collection audit. The
+parent agent coordinates other model and training agents. Workers run through
+normal Git checkouts in tmux and acquire GPU leases.
 
 ## Agent failures and corrections
 
-Runtime qualification pending.
+My first launch used HF offline mode and failed during asset metadata lookup.
+I enabled the normal online metadata request. I stopped an initial boot to
+replace UUID-only masking with the repository's CUDA/EGL mapping verification.
+At revision 62e5d66, four clean episodes completed but every second attempt
+failed exact scene replay. My assumption that a seed alone would reproduce the
+same settled scene was wrong. I isolated those artifacts, saved MuJoCo state
+and model body poses, restored both before every attempt, and added an initial
+RGB hash comparison. The corrected pilot used a new directory.
+The audit then caught inherited gripper clipping. I verified the installed
+Panda implementation uses sign, added explicit legacy pilot replay, and
+corrected the production path to preserve exact gripper values.
 
 ## Human diagnosis and implementation
 
@@ -16,8 +30,12 @@ review recorded yet.
 
 ## Verification and evidence
 
-Local CPU `uv run --locked pytest -q tests/test_task3.py` passed all three tests.
+Local CPU `make test PYTEST_ARGS="-q"` passed 186 tests with 26 skipped after
+the snapshot and gripper fixes, including scheduling, resume and drift tests. See the [pilot report](../experiments/task3-noise-pilot.md) for
+runtime evidence.
 
 ## Remaining limitations
 
-The schedule alone cannot establish physical scene diversity or policy quality.
+Saved snapshots are authoritative for replay. Recreating a scene from its seed
+alone can vary with simulator state. Match checks cover the initial image and
+physics state. They do not establish bit-identical future policy execution.
