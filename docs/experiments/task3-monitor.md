@@ -57,3 +57,25 @@ their scenes. Reserve every fifth represented scene in sorted order starting
 at index zero for internal validation. Exclude unresolved annotations. Fit
 two epochs without W&B or held-out scoring. No smoke result selects a
 production architecture or threshold.
+
+## Reproduction
+
+Use an allocated GPU with its lease, set CUDA_VISIBLE_DEVICES to its UUID
+and export WANDB_API_KEY. Run from the repository root. We shard the same
+commands with --only on bumbershoot1 and bumbershoot2, allowing one worker
+to create plan.json before siblings start. CPU scoring restores the selected
+weights. The W&B project is cv-final-project/libero-forecasting. Run the
+freeze audit before releasing tests. The final audit rechecks the hashes.
+
+```sh
+uv sync --project training --locked --extra cu128
+export OMP_NUM_THREADS=2
+cache=~/cv-task3-cache/outputs/production
+labels=~/cv-task3-pilot/outputs/gemini326
+uv run --project training --locked --no-sync python scripts/task3_matrix.py fit --target monitor --monitor-smoke --labels "$labels/smoke.jsonl" --cache "$cache" --output outputs/monitor-smoke
+uv run --project training --locked --no-sync python scripts/task3_monitor_audit.py outputs/monitor-smoke "$cache/vjepa/manifest.jsonl" "$labels/smoke.jsonl" --smoke
+uv run --project training --locked --no-sync python scripts/task3_matrix.py fit --target monitor --labels "$labels/labels.jsonl" --cache "$cache" --output outputs/monitor
+uv run --project training --locked --no-sync python scripts/task3_monitor_audit.py outputs/monitor "$cache/vjepa/manifest.jsonl" "$labels/labels.jsonl" --freeze-selections
+uv run --project training --locked --no-sync python scripts/task3_matrix.py test --target monitor --labels "$labels/labels.jsonl" --cache "$cache" --output outputs/monitor
+uv run --project training --locked --no-sync python scripts/task3_monitor_audit.py outputs/monitor "$cache/vjepa/manifest.jsonl" "$labels/labels.jsonl"
+```

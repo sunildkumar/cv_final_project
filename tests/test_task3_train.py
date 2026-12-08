@@ -189,3 +189,17 @@ def test_monitor_fit_and_label_binding(tmp_path):
     annotations.write_text(annotations.read_text().replace("1.51", "1.52"))
     with pytest.raises(ValueError, match="changed monitor labels"):
         main(["test", *common, "--output", str(tmp_path / "changed"), "--fit", str(fit)])
+
+
+def test_monitor_excludes_unresolved_and_preserves_decimal_frame_ties(tmp_path):
+    from cv_final_project.task3_monitor import monitor_rows
+
+    rows = [dict(episode_id=str(i), scene_id=i, split="train", video_sha256=str(i),
+                 frames=521, fps=20, ever_success=False) for i in range(2)]
+    labels = [dict(rows[0], onset=4.15, onset_frame=83, outcome="failure"),
+              dict(rows[1], onset=None, onset_frame=None, outcome="ambiguous")]
+    path = tmp_path / "labels.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in labels))
+    assert monitor_rows(rows, path) == [dict(rows[0], onset=4.15, onset_frame=83)]
+    with pytest.raises(ValueError, match="identity"):
+        monitor_rows([dict(rows[0], video_sha256="wrong"), rows[1]], path)
