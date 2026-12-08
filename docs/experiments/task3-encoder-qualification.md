@@ -38,3 +38,33 @@ episodes="$HOME/cv-task3-pilot/outputs/pilot"
 uv run --project encoder-cu128 --locked --no-sync python -m cv_final_project.task3_cache "$episodes" outputs/pilot vjepa --qualify
 uv run --project encoder-cu128 --locked --no-sync python -m cv_final_project.task3_cache "$episodes" outputs/pilot dino --qualify
 ```
+
+## End-to-end cache check on the corrected scene replay pilot
+
+We then ran both encoders over all 50 calibration rollouts from
+[collection PR #44](https://github.com/sunildkumar/cv_final_project/pull/44).
+The pilot used collection revision 1e74ddb, ten scene seeds from 900000 through
+900900 in steps of 100, and five attempts per scene. These data predate the
+change preserving exact gripper magnitudes. Keep the pilot separate from the
+production splits.
+
+Using the same source, devices and environment as above, run each command on
+its own leased GPU. Extraction stops after validating every receipt.
+
+```sh
+episodes="$HOME/cv-task3-pilot/outputs/pilot-v2"
+uv run --project encoder-cu128 --locked --no-sync python -m cv_final_project.task3_cache "$episodes" outputs/pilot-v2 vjepa --expected 50 --batch-size 4
+uv run --project encoder-cu128 --locked --no-sync python -m cv_final_project.task3_cache "$episodes" outputs/pilot-v2 dino --expected 50 --batch-size 4
+```
+
+Each encoder yielded 1,162 complete clip embeddings across the same 50 episodes.
+All 100 NPZ hashes matched their manifests. Episode IDs, receipt hashes, frame
+counts, first success indices and split tags matched across encoders. Counts
+include every full block before downstream label masking.
+
+Bumbershoot1 stores logs at `~/task3-cache-{vjepa,dino}-pilot2.log` and artifacts
+at `~/cv-task3-cache/outputs/pilot-v2/{vjepa,dino}/manifest.jsonl`. Manifest
+SHA-256 values identify these particular outputs.
+
+- V-JEPA 2 `01e3c879a47dbb7f300a003ac91c8b26cb2ac3cd3395e8eb28870b80d42c4087`
+- DINOv2 `2399e3706cd8df483dfa8d4b736f906c1ffe03a499b01d9762a39c6dae2457fb`
