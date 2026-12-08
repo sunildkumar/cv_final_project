@@ -39,3 +39,12 @@ runtime evidence.
 Saved snapshots are authoritative for replay. Recreating a scene from its seed
 alone can vary with simulator state. Match checks cover the initial image and
 physics state. They do not establish bit-identical future policy execution.
+
+## Production follow-through
+
+After the parent accepted the pilot, I ran one exact-gripper qualification
+scene and then 1,000 production attempts across four leased Floodcity A100s
+in tmux. All passed the full replay audit. I sent the training and embedding
+agents the shared output path and verified split counts. See the
+[production report](../experiments/task3-production.md) for commands, evidence
+and limitations. No additional simulator predicates were enabled.
