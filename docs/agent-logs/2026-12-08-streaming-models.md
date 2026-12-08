@@ -1,5 +1,7 @@
 # 2026-12-08 — Streaming models
 
+PR [#42](https://github.com/sunildkumar/cv_final_project/pull/42)
+
 ## Work and tooling
 
 Codex implemented a batch-first PyTorch API for four backbone choices and an
