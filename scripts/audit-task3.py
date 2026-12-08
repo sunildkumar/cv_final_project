@@ -1,7 +1,7 @@
-"""Validate finished paired scenes and summarize pilot outcomes by noise level."""
+"""Validate finished paired scenes and summarize collection outcomes by noise level."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
@@ -20,6 +20,8 @@ def audit(root, count, legacy_pilot=False):
     if len(list(root.glob("scene-*/attempt-*/receipt.json"))) != count * 5:
         raise ValueError("unexpected number of receipts")
     outcomes = defaultdict(list)
+    splits = defaultdict(Counter)
+    scene_outcomes = defaultdict(set)
     images = set()
     hashes = set()
     for scene in range(count):
@@ -63,9 +65,28 @@ def audit(root, count, legacy_pilot=False):
                 if first != row["first_success_frame"] or bool(first) != row["ever_success"]:
                     raise ValueError(f"outcome mismatch at {attempt}")
             outcomes[row["noise_std"]].append(first)
+            scene_outcomes[scene].add(first is not None)
+            totals = splits[row["split"]]
+            totals["episodes"] += 1
+            totals["successes"] += int(first is not None)
+            # Complete non-overlapping 16-frame observations. Omit terminal
+            # cutoffs. A success in the next three seconds resolves early.
+            for cutoff in range(15, row["steps"], 16):
+                horizon = cutoff + 3 * plan.fps
+                if first is not None and first <= horizon:
+                    totals["positive"] += 1
+                elif horizon <= row["steps"]:
+                    totals["negative"] += 1
+                else:
+                    totals["censored"] += 1
+    for split, totals in splits.items():
+        print(split, dict(totals))
+    print("Mixed-outcome scenes:", sum(len(values) == 2 for values in scene_outcomes.values()))
     for std, frames in outcomes.items():
         times = [frame / plan.fps for frame in frames if frame is not None]
-        print(f"sigma={std}: {len(times)}/{len(frames)} successes; completion seconds {times}")
+        print(f"sigma={std}: {len(times)}/{len(frames)} successes")
+        if times:
+            print("Completion time (s), min/median/max:", min(times), np.median(times), max(times))
 
 
 if __name__ == "__main__":
