@@ -14,7 +14,9 @@ and experiment design.
 An initial draft verified the manifest but did not compare NPZ payload hashes
 to the cache writer's sha256 field. Added that check after coordinating with
 the cache agent. The first Lightning smoke warned about a nonempty checkpoint
-directory. Moved checkpoints to their own subdirectory and retested.
+directory. Moved checkpoints to their own subdirectory and retested. A preliminary CSV audit read float32 clock scores as
+float64, shifting threshold ties. Restoring the recorded precision reproduced
+the saved decisions and metrics.
 
 ## Human diagnosis and implementation
 
@@ -38,8 +40,14 @@ implementation or review of this patch is recorded yet.
   verified on the server.
 - See [training qualification](../experiments/task3-training-qualification.md)
   for CUDA checks on real calibration caches and reproduction instructions.
+- After the collection audit and paired-cache checks passed, the training
+  agent ran all nine production fits on leased Bumbershoot GPUs. The agent
+  froze all checkpoint selections before opening held-out predictions, checked
+  the event reconstruction independently and computed scene-paired bootstrap
+  intervals. See the [production report](../experiments/task3-streaming-production.md)
+  for exact inputs, commands, W&B links and results. Verified all 18 finished
+  W&B summaries against local metrics within 1e-6 tolerance.
 
 ## Remaining limitations
 
-Online W&B writes and production model performance remain unverified.
-Report production results in a separate experiment PR.
+All nine fits use one seed on one task. No independent human review is recorded.
