@@ -1,5 +1,7 @@
 # 2026-12-08 — Timeout matched scenes
 
+PR [#47](https://github.com/sunildkumar/cv_final_project/pull/47)
+
 ## Work and tooling
 
 Codex coordinated six leased GPU workers with the training agent, who owns
@@ -24,6 +26,14 @@ A CPU fixture checks ties, unequal pair counts, single-outcome exclusion and
 identical-model bootstrap differences. A synthetic end-to-end fixture exercised
 score alignment, AP checks and both plot renders. These fixture values are
 excluded from scientific results.
+
+The CPU suite passed 350 tests with 6 skips. Six leased tmux workers
+completed nine GPU fits. The training agent verified validation and sealed
+selections before releasing three CPU test queues. All nine tests completed.
+The analysis verified paired scores and rendered both figures, which Codex
+inspected. See the [report](../experiments/task3-timeout-matched-scenes.md).
+Remote logs are ~/task3-timeout-fit-*.log and ~/task3-timeout-test-*.log on
+Bumbershoot1.
 
 ## Remaining limitations
 
