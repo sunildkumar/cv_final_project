@@ -134,3 +134,62 @@ artifact hashes.
 ## Evidence
 
 Production fits and fresh assessment have yet to run.
+
+### CPU qualification
+
+At source `0371d6ebca18992914017b20063a0c5da697463b`, 13 targeted CPU
+tests passed locally and on `bumbershoot2` under the locked PyTorch
+2.11.0+cu128 runtime with CUDA hidden. The locked environment used
+`training/uv.lock` SHA-256
+`e551df019d89cb3c744a7c8fd061d56020af8f01283a7b6a5fe4c251652b3664`.
+The encoder-enabled local suite passed 338 tests with five skips. Fixtures verify prior isolation,
+exact initialization, Gaussian KL, energy and CRPS arithmetic, sealed
+evidence and checkpoint replay, stable oracle averaging, aligned
+prediction axes, and reuse of the deterministic scene draws. The two
+plot layouts were rendered from the synthetic pipeline and visually
+checked. The first remote invocation stopped before running Python
+because the fresh clone lacked an `outputs/` directory. Creating that
+ignored directory resolved the setup failure.
+
+The separate two-mode synthetic exercise uses 128 training and 128
+validation vectors (four features), with residuals exactly -1 or +1
+along all coordinates. The lower and upper mode probabilities are
+75% and 25% for one visible input condition and the reverse for the
+other. It uses the same model and optimizer path with a toy-specific
+training budget. The initial production-relative setting learned a
+low posterior MSE of 0.00275, but the prior nearly missed both rare
+modes. The subsequent settings increased the relative KL penalty
+and training time together. Mode masses below are the fraction of
+prior draws below -0.5 or above +0.5, with the remaining draws between
+these thresholds. The point reference is the analytic conditional
+mean, with energy 0.71875 on the same validation vectors.
+
+| Toy epochs | KL weight | Reconstruction scale | Prior energy | Lower / upper mass, condition 0 | Lower / upper mass, condition 1 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 0.01 | 0.025887 | 0.6202 | 26.34% / 0.02% | 0.00% / 57.57% |
+| 160 | 0.10 | 1.0 | 0.4233 | 66.22% / 2.41% | 2.04% / 73.34% |
+| 240 | 0.25 | 1.0 | 0.4082 | 59.76% / 8.57% | 4.90% / 70.11% |
+| 480 | 0.20 | 1.0 | 0.3507 | 66.47% / 20.66% | 19.04% / 67.70% |
+
+These values were measured on macOS with CPU PyTorch 2.15.0. The
+480-epoch run put mass in both mode regions for both conditions and
+improved energy over the point reference. Rare modes remained
+underweighted and about 13% of the draws fell between modes. The
+qualification establishes latent-dependent, partially multimodal
+recovery on this synthetic task. The production setting remains the
+predeclared two-weight budget above. The locked bumbershoot2 CPU
+replay of the final toy setting returned energy 0.3508. The lower
+and upper masses were 66.45% and 20.64% for condition 0, and 19.06%
+and 67.67% for condition 1. The test log, runtime identity and toy
+JSON are in
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-scale-cvae/outputs/scale-v1-cpu.Kaptni/`.
+
+```bash
+OMP_NUM_THREADS=1 uv run --locked --extra encoder pytest -q \
+  tests/test_bottle_scale_cvae.py tests/test_bottle_scale.py tests/test_bottle_dynamics.py
+PYTHONPATH="$PWD/src" uv run --locked --extra encoder python scripts/qualify-bottle-cvae.py \
+  --beta .2 --reconstruction-scale 1 --epochs 480
+uv run --no-project --python 3.12 --with matplotlib==3.10.7 python \
+  scripts/plot-bottle-scale-cvae.py "$run/140" "$run/700" "$run/figures" \
+  --results "$run/assessment/results.json"
+```
