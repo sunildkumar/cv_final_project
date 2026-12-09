@@ -164,11 +164,11 @@ def remaining_credit():
     return min(balance,key) if key is not None else balance
 
 
-def annotate(root, rows, budget, *, live_credit=False):
+def annotate(root, rows, budget, *, live_credit=False, floor=Decimal("1"), workers=5):
     """Account for paid responses and unresolved requests before every batch."""
     folder = root / "responses"
     folder.mkdir(exist_ok=True)
-    with (root / ".lock").open("a") as guard, ThreadPoolExecutor(5) as pool:
+    with (root / ".lock").open("a") as guard, ThreadPoolExecutor(workers) as pool:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         todo = [r for r in rows if not (root / "results" / f"{identifier(r)}.json").exists()
                 and not (folder / f"{identifier(r)}.json").exists()
@@ -182,9 +182,9 @@ def annotate(root, rows, budget, *, live_credit=False):
             if live_credit:
                 remaining = remaining_credit()
                 pending = RESERVE * len(list(folder.glob("*.pending")))
-                allowance = min(allowance, remaining - Decimal("1") - pending)
+                allowance = min(allowance, remaining - floor - pending)
                 print("available USD before reserve", remaining, flush=True)
-            size = min(5, int(allowance / RESERVE))
+            size = min(workers, int(allowance / RESERVE))
             if size < 1:
                 raise RuntimeError("budget reservation exhausted")
             print("accounted USD", spent, "remaining", len(todo), flush=True)
