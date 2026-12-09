@@ -104,3 +104,15 @@ The merged labels are the unchanged original rows followed by new model proposal
 ### First 50 new scenes
 
 All 250 attempts passed rollout verification. There were 65 successes and 185 timeouts, with mixed outcomes in 28 scenes. The same Gemini prompt returned 178 numeric times and seven success contradictions, left unresolved. This stage cost $0.77839725 excluding the separate repeat audit. The seven cases remain available under review-50/manual.html on the annotation host. No human corrections entered the fit.
+
+The first expansion added 6,957 complete clips. Merge checked every new file and separated the 50 scenes from the prior receipt identities. The release hashes are recorded under ~/cv-moderate-extra/outputs/merge.log.
+
+### Frozen-label sensitivity
+
+Separately, rerun the identical prompt on every previously timed validation timeout. The request contains the video and fixed prompt, with no first-pass decisions. Retain the original labels and model selections. To reproduce on the annotation host with the same input layout and shared accounting ledger, run
+
+```sh
+uv run --locked --env-file .env python -m cv_final_project.validation_repeat outputs/moderate-annotations outputs/extra-annotations
+```
+
+The repeat cost $0.429. Of 101 episodes, four lost their numeric label. Among the 97 numeric pairs, median absolute drift was 0.5 s (quartiles 0 and 2 s, maximum 10 s). Only 29/97 agreed within 0.4 s and 51/97 within 0.8 s. In 13/97 the change exceeded the entire 3.2 s forecast horizon. These are repeated judgments by the same annotator on the same recordings. They measure repeatability and cannot establish accuracy. Selection on original availability excludes originally unresolved failures. Frozen validation predictions can be rescored on the intersection plus successes using ~/cv-moderate-extra/outputs/annotations/validation-repeat-v1.jsonl (SHA-256 07c9cb1567217c93d9be7ad989120bc726785ac2aecc449649e030f0221b57f2).
