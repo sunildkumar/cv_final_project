@@ -67,3 +67,21 @@ audit, not a population estimate. Preserve simulator labels and flag
 disagreements. Prefer endpoints with defensible visual evidence, both
 classes across several scenes, and usable lead support. Report limitations
 instead of selecting on a downstream model score.
+
+## Design clarification before pilot inspection
+
+The collector stops at first native success. Each task has exactly one
+goal predicate. Consequently native placement and native success will
+coincide, and ten frames of native placement cannot be observed on such
+episodes. Treat this as structural censoring. A held terminal placement
+does not establish a released stable placement. Report a separate physical
+proxy using the same ten-frame stability rule with object–target contact
+and neither finger touching, independent of the native predicate. This
+can count leaning against the cabinet or caddy. Also report any stable
+rest after confirmed release using target or other non-robot support,
+regardless of location. Neither proxy certifies correct placement.
+
+For release and recovery, restrict cutoffs to already confirmed grasp and
+tip respectively. Exclude negatives whose horizon intersects an unresolved
+terminal onset candidate. Report same-scene, same-cutoff disagreement among
+eligible attempts, which controls elapsed time as well as initial layout.
