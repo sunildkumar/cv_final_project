@@ -15,3 +15,10 @@ All three 5% thresholds and Gaussian credits matched the independent
 campaign export. Codex added plots of the training agent's horizon
 tables and inspected the native/common and paired figures on interim
 exports. The training agent owns the underlying estimates and protocol.
+
+After explicit release of the 12-fit pooled catalog, Codex verified its
+digest and staged and scored those fits. Independent reconstruction
+matched all 21 native/common rows for hard AP, pre-onset AP, false alarms,
+hard timely warnings, empirical and Gaussian credit, including minimum
+lead variants. The four paired mean differences also matched. The training
+agent supplied the bootstrap intervals. Three CPU boundary tests passed.

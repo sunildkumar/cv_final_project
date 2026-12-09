@@ -63,3 +63,41 @@ With the tables exported by the campaign, run
 ```sh
 uv run --locked --with matplotlib==3.11.2 python scripts/plot_warning_horizons.py /tmp/validation-horizons.csv outputs/warnings --intervals /tmp/horizon-intervals.csv
 ```
+
+## Independent sealed pooled test audit
+
+Only the 12 pooled horizon checkpoints were released for this analysis.
+The SHA256 of `seals/pooled-horizons.json` is
+`b004325ddb2aed7529dc2333032e096b11ac3fd6821630466f23a9e1cf156329`.
+The test contains 98 resolved failures and 44 successes. At a common
+3.2-second scoring horizon, training at 4.8 rather than 3.2 seconds
+increased timely warnings from 8.8% to 22.1% averaged over seeds
+2026–2028. The change was +13.3 percentage points (paired 95% scene
+interval +2.9 to +24.6). Gaussian credit rose from 8.6% to 24.4%.
+Pre-onset AP changed by +2.0 points (−0.3 to +6.1). Successful-rollout
+alarms also increased from 10.6% to 12.9%. The validation-calibrated
+5% budget did not transfer to test. This comparison does not establish
+an effect at matched test false-alarm rates.
+
+At revision 59ccd9b, on a leased RTX 3090 with the locked cu128
+environment, the following commands reproduce scoring in a fresh output
+copy with the catalog's original absolute paths. Existing output
+directories are protected. Use the training campaign's report worker
+to create the two test CSVs, then run the independent audit from this PR.
+W&B URLs are in the campaign tables and per-run `pooled-test/wandb.json`.
+
+```sh
+root=~/cv-task3-token-training/outputs
+manifest=~/cv-task3-tokens/outputs/production/manifest.jsonl
+labels=~/cv-task3-moderate/outputs/annotations/labels.jsonl
+five=~/cv-moderate-extra/outputs/annotations/five-test-v1.jsonl
+seal=$root/seals/pooled-horizons.json
+export WANDB_ENTITY=cv-final-project OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2
+uv run --project training --locked --no-sync python -m cv_final_project.raw_stage --manifest "$manifest" --labels "$labels" --test --output "$root/pooled-test.npz"
+uv run --no-project python -c 'import json,sys;print(*json.load(open(sys.argv[1])),sep=chr(10))' "$seal" > /tmp/pooled-list
+while read -r fit; do
+  uv run --project training --locked --no-sync --env-file ~/cv_final_project/.env python -m cv_final_project.raw_train test --catalog "$seal" --manifest "$manifest" --labels "$labels" --arm pooled --output "$(dirname "$fit")" --device gpu --wandb online --workers 1 --pooled-cache "$root/pooled-test.npz" </dev/null
+done < /tmp/pooled-list
+uv run --no-project python scripts/audit_pooled_holdout.py "$root" "$manifest" "$labels" "$five" /tmp/test-horizons.csv /tmp/test-horizon-intervals.csv
+uv run --locked --with matplotlib==3.11.2 python scripts/plot_warning_horizons.py /tmp/test-horizons.csv "$root/diagnostics/warnings/test" --intervals /tmp/test-horizon-intervals.csv --split test
+```
