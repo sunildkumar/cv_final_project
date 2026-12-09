@@ -19,6 +19,7 @@ def test_lead_boundaries_and_ties():
     values = {k: float(k[0] == "break") for k in labels}
     result, _ = audit["summary"](episodes, 16, labels, values, .5)
     assert result["timely_16"] == result["eligible_16"] == result["timely"] == 1
+    assert result["windows_16"] == result["hits_16"] == 1
     assert result["missed"] == 1 and result["failures"] == 2
     assert audit["ap"]([(1, 1), (1, 0)]) == .5
     assert audit["ap"]([(1, 0)]) is None

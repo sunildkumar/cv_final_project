@@ -41,3 +41,9 @@ uv run --locked python scripts/horizon_sensitivity.py ~/cv-task3-cache/outputs/p
 uv run --locked python scripts/horizon_sensitivity.py ~/cv-task3-moderate-cache/outputs/production/vjepa/manifest.jsonl ~/cv-task3-moderate/outputs/annotations/labels.jsonl outputs/audit/moderate --runs "$runs/moderate"
 uv run --no-project --with matplotlib==3.11.2 python scripts/plot_horizon_sensitivity.py outputs/audit/{original,moderate,plots}
 ```
+
+## Video timing and compression
+
+All 2,000 trajectory timestamp arrays equal frame index / 20 exactly. On the decoded observations, streaming evaluation matches processing one clip at a time in the CPU model tests. Full recordings were nevertheless encoded with lossy H.264. In packet order, a later display frame precedes completion of the observed prefix at 9,325/13,348 train, 1,876/2,823 validation and 2,027/2,910 test active cutoffs in original. Moderate counts are 12,144/17,824, 2,683/3,907 and 2,654/3,822. This permits codec lookahead. It does not establish that any model exploits it or bound its effect. For strict online equivalence, retain raw frames or independently lossless observations. Reproduce with scripts/horizon_codec.py, passing the same manifest and labels followed by the production video directory.
+
+For window-level sensitivity, hits_L / windows_L measures above-threshold recall on positive pre-onset observations whose actual lead in frames falls in (L−16,L]. Empty bins have undefined recall. This credits repeated warnings, unlike first-alert recall. All lead suffixes in exported CSVs are frame counts.

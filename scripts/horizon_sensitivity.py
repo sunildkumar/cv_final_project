@@ -133,11 +133,19 @@ def summary(episodes, h, labels, values, threshold):
                missed=leads.count(None), late=sum(v <= 0 for v in available),
                timely=sum(0 < v <= h for v in available), too_early=sum(v > h for v in available))
     possible = defaultdict(list)
+    bins, hits = Counter(), Counter()
     for e, t in labels:
         onset = episodes[e][1]
         if onset is not None:
-            possible[e].append(Decimal(str(onset))*20-t)
+            delta = Decimal(str(onset))*20-t
+            possible[e].append(delta)
+            if 0 < delta <= h:
+                upper = 16 * math.ceil(delta / 16)
+                bins[upper] += 1
+                hits[upper] += int(values[e,t] >= threshold)
     for lead in range(16, 97, 16):
+        out[f"windows_{lead}"] = bins[lead]
+        out[f"hits_{lead}"] = hits[lead]
         out[f"early_{lead}"] = sum(v >= lead for v in available)
         out[f"timely_{lead}"] = sum(lead <= v <= h for v in available)
         out[f"eligible_{lead}"] = sum(any(lead <= v <= h for v in seq) for seq in possible.values())
@@ -156,11 +164,12 @@ def main():
     for arg in ("manifest", "labels", "destination"):
         p.add_argument(arg, type=Path)
     p.add_argument("--runs", type=Path)
+    p.add_argument("--horizons", type=int, choices=HORIZONS, nargs="+", default=HORIZONS)
     args = p.parse_args()
     data = inventory(args.manifest, args.labels)
     args.destination.mkdir(parents=True, exist_ok=True)
     support_rows, results = [], []
-    for h in HORIZONS:
+    for h in args.horizons:
         for split, episodes in data.items():
             for mode in ("observed", "fixed", "active"):
                 support_rows.append(dict(h=h, split=split, mode=mode,
