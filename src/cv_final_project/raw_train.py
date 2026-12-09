@@ -18,12 +18,14 @@ import torch
 from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
+from .raw_stage import load_means
 from .raw_tokens import Clips, PooledHead, TokenHead, examples, shared_digest
 from .task3_data import inventory
 from .task3_monitor import alert_threshold, forecast_metrics, monitor_rows
 from .video.collection import digest
 
 SEED = 2026
+COHORT = {"train": 667, "val": 145, "test": 142}
 
 
 def save(path, value):
@@ -274,11 +276,14 @@ def run(args):
     model = make_model(args.arm)
     rows = monitor_rows(inventory(args.manifest, train_only=args.tiny), args.labels, subset=args.tiny)
     if not args.tiny:
-        expected = {"train": 667, "val": 145, "test": 142}
-        if any(len(split_rows(rows, k)) != n for k, n in expected.items()):
+        if any(len(split_rows(rows, k)) != n for k, n in COHORT.items()):
             raise ValueError("unexpected moderate cohort counts")
+    if args.pooled_cache and args.arm != "pooled":
+        raise ValueError("staged means apply only to pooled")
+    means = load_means(args.pooled_cache, args.manifest) if args.pooled_cache else None
     shape = (args.tokens, 1024)
     config = dict(vars(args), manifest=str(args.manifest), labels=str(args.labels), output=str(args.output),
+                  pooled_sha256=digest(args.pooled_cache) if args.pooled_cache else None,
                   seed=SEED, shape=shape, effective_batch=64, horizon_frames=64,
                   manifest_sha256=digest(args.manifest), labels_sha256=digest(args.labels),
                   parameters=sum(p.numel() for p in model.parameters()), shared_sha256=shared_digest(model),
@@ -315,13 +320,13 @@ def run(args):
         if args.tiny:
             records = tiny_records(records, {r["episode_id"] for r in train if r["onset"] is None})
         observed = [r for r in records if r["valid"]]
-        dataset = Clips(train, observed, args.arm, shape)
+        dataset = Clips(train, observed, args.arm, shape, means)
         loader = make_loader(dataset, args, True)
         evaluations = {}
         for split in (["train"] if args.tiny else ["train", "val"]):
             subset = split_rows(rows, split)
             active = records if split == "train" else examples(subset)
-            data = dataset if args.tiny else Clips(subset, active, args.arm, shape)
+            data = dataset if args.tiny else Clips(subset, active, args.arm, shape, means)
             evaluations[split] = make_loader(data, args), onsets(subset, active)
         probe_ids = random.Random(SEED).sample(range(len(observed)), args.batch_size)
         save(args.output / "probe.json", [observed[i] for i in probe_ids])
@@ -343,7 +348,7 @@ def run(args):
         from contextlib import nullcontext
         test = split_rows(rows, "test")
         records = examples(test)
-        loader = make_loader(Clips(test, records, args.arm, shape), args)
+        loader = make_loader(Clips(test, records, args.arm, shape, means), args)
         device = torch.device("cuda" if args.device == "gpu" else "cpu")
         context = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if args.device == "gpu" else nullcontext
         metrics, predictions = evaluate(model.to(device), loader, device, context, onsets(test, records),
@@ -363,6 +368,7 @@ def main(argv=None):
     parser.add_argument("--arm", choices=("raw", "aux", "pooled"))
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--labels", type=Path)
+    parser.add_argument("--pooled-cache")
     parser.add_argument("--device", choices=("gpu", "cpu"), default="cpu")
     parser.add_argument("--wandb", choices=("disabled", "online"), default="disabled")
     parser.add_argument("--tiny", action="store_true")
