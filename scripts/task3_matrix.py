@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -26,14 +27,21 @@ def pilot_manifest(source, destination):
             print(json.dumps(row), file=stream)
 
 
-def variants(reset="off"):
+def horizon_frames(seconds):
+    value = Decimal(seconds) * 20
+    if not value.is_finite() or value < 0 or value % 16:
+        raise argparse.ArgumentTypeError("horizon must be a nonnegative multiple of 0.8 seconds")
+    return int(value)
+
+
+def variants(reset="off", horizon=None):
     if reset != "off":
         yield "reset", "mlp", 0
     if reset == "only":
         return
     yield "dino", "mlp", 0
     for model in WIDTHS:
-        for weight in (0, 1):
+        for weight in ((0,) if horizon == 0 else (0, 1)):
             yield "vjepa", model, weight
 
 
@@ -98,9 +106,12 @@ def main():
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--device", choices=("cpu", "gpu"), default="gpu")
     parser.add_argument("--only", help="One variant, e.g. vjepa-gru-1")
+    parser.add_argument("--horizon", type=horizon_frames, help="Future state horizon in seconds")
     parser.add_argument("--reset", choices=("off", "include", "only"), default="off")
     parser.add_argument("--reset-manifest", type=Path)
     args = parser.parse_args()
+    if args.horizon is not None and args.target != "monitor":
+        parser.error("forecast horizon requires monitor")
     if args.reset != "off" and args.target != "monitor":
         parser.error("reset requires monitor")
     if args.reset_manifest and args.reset == "off":
@@ -119,6 +130,8 @@ def main():
         plan = production_plan(args.cache, args.target, args.reset, args.reset_manifest)
         if args.labels:
             protocol = json.loads(plan)
+            if args.horizon is not None:
+                protocol.update(horizon_frames=args.horizon, fits=list(variants(args.reset, args.horizon)))
             protocol.update(labels_sha256=hashlib.sha256(args.labels.read_bytes()).hexdigest(),
                             monitor_smoke=args.monitor_smoke)
             plan = json.dumps(protocol, indent=2, sort_keys=True) + "\n"
@@ -130,7 +143,7 @@ def main():
         if args.stage == "test":
             if args.target in ("timeout", "monitor"):
                 seal = json.loads((args.output / "frozen-selections.json").read_text())
-            for encoder, model, weight in variants(args.reset):
+            for encoder, model, weight in variants(args.reset, args.horizon):
                 selection = args.output / f"{encoder}-{model}-{weight}" / "selection.json"
                 if not selection.is_file():
                     parser.error(f"freeze all validation selections first, missing {selection}")
@@ -138,7 +151,7 @@ def main():
                     parser.error(f"changed selection: {selection}")
     matched = False
     failed = []
-    for encoder, model, weight in variants(args.reset):
+    for encoder, model, weight in variants(args.reset, args.horizon):
         name = f"{encoder}-{model}-{weight}"
         if args.only and name != args.only:
             continue
@@ -156,6 +169,8 @@ def main():
                    "--manifest", str(manifest), "--wandb", "disabled" if args.pilot or args.monitor_smoke else "online"]
         if args.labels:
             command.extend(["--labels", str(args.labels)])
+        if args.horizon is not None:
+            command.extend(["--horizon-frames", str(args.horizon)])
         if args.monitor_smoke:
             command.append("--monitor-smoke")
         if args.stage == "fit":

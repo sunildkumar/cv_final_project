@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from cv_final_project.task3_data import inventory
-from cv_final_project.task3_monitor import alert_threshold, monitor_metrics, monitor_rows
+from cv_final_project.task3_monitor import alert_threshold, forecast_metrics, monitor_metrics, monitor_rows
 from task3_matrix import variants
 
 
@@ -22,7 +22,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def split_data(rows, split):
+def split_data(rows, split, horizon=None):
     labels, onsets = {}, {}
     counts, positives = Counter(), Counter()
     for row in rows:
@@ -32,7 +32,10 @@ def split_data(rows, split):
         onset = row["onset"]
         onsets[episode] = onset
         for frame in range(15, row["frames"] - 1, 16):
-            label = int(onset is not None and frame / 20 >= onset)
+            target = frame + (horizon or 0)
+            if target >= row["frames"]:
+                continue
+            label = int(onset is not None and target / 20 >= onset)
             labels[episode, frame] = label
             counts[frame] += 1
             positives[frame] += label
@@ -41,12 +44,12 @@ def split_data(rows, split):
     return labels, onsets, counts, positives
 
 
-def audit_split(output, expected, onsets, clock, thresholds, *, validation):
+def audit_split(output, expected, onsets, clock, thresholds, *, validation, horizon=None):
     with (output / "predictions.csv").open() as stream:
         rows = list(csv.DictReader(stream))
     windows = [(r["episode_id"], int(r["cutoff_frame"]), int(r["label"]), float(r["score"])) for r in rows]
     if len(windows) != len(expected) or {(e, f): y for e, f, y, _ in windows} != expected:
-        raise ValueError(f"zero-shift label or cutoff mismatch in {output}")
+        raise ValueError(f"forecast label or cutoff mismatch in {output}")
     if output.name.startswith("reset-"):
         first = {}
         for episode, _, _, score in windows:
@@ -61,7 +64,8 @@ def audit_split(output, expected, onsets, clock, thresholds, *, validation):
         threshold = thresholds[source]
         if validation and alert_threshold(windows, scores, onsets) != threshold:
             raise ValueError(f"validation threshold mismatch in {output}")
-        summary, events, matched = monitor_metrics(windows, scores, onsets, threshold)
+        args = windows, scores, onsets, threshold
+        summary, events, matched = monitor_metrics(*args) if horizon is None else forecast_metrics(*args, horizon)
         if validation and summary["success_false_alarm_rate"] > 0.05:
             raise ValueError(f"validation false alarm budget exceeded in {output}")
         if events != read(output / "alerts.json")[source] or matched != read(output / "matched_times.json")[source]:
@@ -87,16 +91,22 @@ def main():
             or digest(args.labels) != plan["labels_sha256"]):
         parser.error("expected the frozen video manifest and monitor annotations")
     rows = monitor_rows(inventory(args.manifest), args.labels, smoke=args.smoke)
-    labels, _, counts, positives = split_data(rows, "train")
+    horizon = plan.get("horizon_frames")
+    labels, _, counts, positives = split_data(rows, "train", horizon)
     clock = {frame: (positives[frame] + 1) / (n + 2) for frame, n in counts.items()}
-    expected, onsets, _, _ = split_data(rows, "val")
+    expected, onsets, _, _ = split_data(rows, "val", horizon)
     hashes = {}
-    for encoder, model, weight in variants(plan.get("reset_mode", "off")):
+    for encoder, model, weight in variants(plan.get("reset_mode", "off"), horizon):
         name = f"{encoder}-{model}-{weight}"
         fit = args.output / name
         selection = fit / "selection.json"
         selected = read(selection)
         config = selected["config"]
+        if horizon is not None:
+            offsets = [horizon // 16] if horizon else []
+            if (config.get("horizon_frames") != horizon or config["future_offsets"] != offsets
+                    or config["model"]["num_future_offsets"] != (1 if weight else 0)):
+                raise ValueError(f"horizon or auxiliary mismatch for {name}")
         if (config["target"] != "monitor" or config["selection"] != "maximum val_ap"
                 or config["git_commit"] != plan["git"] or config["manifest_hash"] != plan[encoder]["sha256"]
                 or config["labels_sha256"] != plan["labels_sha256"] or config["monitor_smoke"] != args.smoke
@@ -108,7 +118,7 @@ def main():
         if digest(fit / selected["checkpoint"]) != selected["checkpoint_hash"]:
             raise ValueError(f"checkpoint mismatch for {name}")
         hashes[name] = digest(selection)
-        metrics = audit_split(fit, expected, onsets, clock, selected["thresholds"], validation=True)
+        metrics = audit_split(fit, expected, onsets, clock, selected["thresholds"], validation=True, horizon=horizon)
         with (fit / "history/version_0/metrics.csv").open() as stream:
             best = max(float(r["val_ap"]) for r in csv.DictReader(stream) if r.get("val_ap"))
         # Replaying on CPU can move nearly tied scores relative to GPU validation.
@@ -123,11 +133,11 @@ def main():
         return
     if hashes != read(seal):
         parser.error("selection hashes changed after validation")
-    expected, onsets, _, _ = split_data(rows, "test")
+    expected, onsets, _, _ = split_data(rows, "test", horizon)
     for name in hashes:
         selected = read(args.output / name / "selection.json")
         output = args.output / f"{name}-test"
-        metrics = audit_split(output, expected, onsets, clock, selected["thresholds"], validation=False)
+        metrics = audit_split(output, expected, onsets, clock, selected["thresholds"], validation=False, horizon=horizon)
         print(name, "test AP", metrics["ap"], "coverage", metrics["coverage"])
 
 

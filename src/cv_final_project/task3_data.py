@@ -83,6 +83,8 @@ def load_split(rows, split, target="completion"):
             x = cache["embeddings"]
         if target == "monitor":
             targets = monitor_targets(row)
+            if not targets[:, 1].any():
+                raise ValueError("forecast horizon leaves no eligible clip in an episode")
         elif target == "timeout":
             targets = timeout_targets(row)
         else:
@@ -95,7 +97,8 @@ def load_split(rows, split, target="completion"):
                 or not np.isfinite(x).all()):
             raise ValueError(f"invalid embeddings in {path}")
         sequences.append(dict(episode=row["episode_id"], x=torch.from_numpy(x.astype(np.float32)),
-                              y=targets[:, 0], valid=targets[:, 1].bool()))
+                              y=targets[:, 0], valid=targets[:, 1].bool(),
+                              active=torch.arange(15, row["frames"], 16) < row["frames"] - 1))
     if target == "monitor":
         balance(sequences)
     return sequences, stable_hash(hashes)

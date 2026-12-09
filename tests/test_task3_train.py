@@ -163,7 +163,8 @@ def test_monitor_tied_threshold_and_misses():
     assert events["late"]["delay"] is None
 
 
-def test_monitor_fit_and_label_binding(tmp_path):
+@pytest.mark.parametrize("horizon", [None, 32])
+def test_monitor_fit_and_label_binding(tmp_path, horizon):
     manifest = cache(tmp_path)
     rows = [json.loads(line) for line in manifest.read_text().splitlines()]
     labels = []
@@ -175,6 +176,8 @@ def test_monitor_fit_and_label_binding(tmp_path):
     annotations = tmp_path / "labels.jsonl"
     annotations.write_text("".join(json.dumps(row) + "\n" for row in labels))
     common = ["--manifest", str(manifest), "--wandb", "disabled", "--labels", str(annotations)]
+    if horizon is not None:
+        common.extend(["--horizon-frames", str(horizon)])
     fit, test = tmp_path / "fit", tmp_path / "test"
     main(["fit", *common, "--output", str(fit), "--device", "cpu", "--encoder", "vjepa2",
           "--backbone", "gru", "--weight", "1", "--width", "8", "--epochs", "1",
@@ -184,8 +187,12 @@ def test_monitor_fit_and_label_binding(tmp_path):
     metrics = json.loads((test / "metrics.json").read_text())
     assert metrics["threshold"] == selected["thresholds"]["model"]
     assert metrics["successes"] == metrics["failures"] == 1
-    assert metrics["windows"] == 9
+    assert metrics["windows"] == (9 if horizon is None else 7)
     assert metrics["positives"] == 4
+    if horizon:
+        assert metrics["future_2_pairs"] == 7
+        assert metrics["preonset_positives"] == 1
+        assert len((test / "active_predictions.csv").read_text().splitlines()) == 10
     annotations.write_text(annotations.read_text().replace("1.51", "1.52"))
     with pytest.raises(ValueError, match="changed monitor labels"):
         main(["test", *common, "--output", str(tmp_path / "changed"), "--fit", str(fit)])
@@ -230,3 +237,17 @@ def test_reset_monitor_reuses_one_score_even_with_dropout(tmp_path):
     np.savez(rows[0]["path"], embeddings=x[0].numpy())
     with pytest.raises(ValueError, match="one reset"):
         load_split(rows, "train", "monitor")
+
+
+def test_forecast_boundary_and_lead():
+    from cv_final_project.task3_monitor import forecast_metrics, monitor_targets
+
+    target = monitor_targets(dict(frames=64, onset_frame=31, horizon_frames=16))
+    assert target.tolist() == [[1, 1], [1, 1], [1, 1], [1, 0]]
+    onsets = {"success": None, "early": 1.551, "exact": 1.55, "late": .75, "miss": 1.0}
+    windows = [(e, 15, int(t is not None and t <= 1.55), 0.) for e, t in onsets.items()]
+    metrics, events, _ = forecast_metrics(windows, [0., 1., 1., 1., 0.], onsets, .5, 16)
+    assert [metrics[k] for k in ("too_early", "timely", "late", "missed")] == [1] * 4
+    assert events["exact"]["lead"] == .8
+    assert metrics["preonset_windows"] == 4
+    assert metrics["preonset_positives"] == 2
