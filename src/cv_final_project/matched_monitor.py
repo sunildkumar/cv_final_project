@@ -123,6 +123,22 @@ def analyze(expected, values):
     return result
 
 
+def paired_differences(result, reference="dino-mlp-0"):
+    """Use identical resampled scenes for both methods in every contrast."""
+    baseline = result[reference]["paired"]
+    if baseline is None:
+        return
+    base = baseline["by_scene"]
+    for row in result.values():
+        other = row["paired"]["by_scene"]
+        if other.keys() != base.keys():
+            raise ValueError("mismatched contributing scenes")
+        delta = np.array([other[k] - base[k] for k in sorted(base)])
+        draws = np.random.default_rng(2026).choice(delta, (5000, len(delta))).mean(1)
+        row["difference_vs_latest"] = dict(mean=float(delta.mean()),
+                                           interval=np.percentile(draws, [2.5, 97.5]).tolist())
+
+
 def plot(result, output):
     import matplotlib.pyplot as plt
     from matplotlib.ticker import PercentFormatter
@@ -164,6 +180,7 @@ def main():
     expected = windows(args.manifest, args.annotations)
     values, published = scores(args.root, args.reset or args.root, expected)
     result = analyze(expected, values)
+    paired_differences(result)
     for name, target in published.items():
         np.testing.assert_allclose(result[name]["matched_ap"], target)
     args.output.mkdir(parents=True, exist_ok=True)
