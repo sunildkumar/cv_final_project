@@ -5,7 +5,14 @@ from pathlib import Path
 from time import perf_counter
 from types import SimpleNamespace
 import numpy as np
-from .collection import CollectionPlan, digest, save_episode
+from .collection import (
+    CollectionPlan,
+    digest,
+    save_episode,
+    write_rgb_video,
+    validate_video,
+    write_json,
+)
 from .task3 import with_gpu
 
 TASKS = {
@@ -118,8 +125,8 @@ class Observer:
         )
 
 
-def validate_observables(a, success):
-    y = np.r_[False, np.asarray(success, bool)]
+def validate_observables(a, success, initial=False):
+    y = np.r_[initial, np.asarray(success, bool)]
     if not np.array_equal(a["success"], y) or not np.array_equal(
         a["predicates"], y[:, None]
     ):
@@ -152,6 +159,66 @@ def validate_observables(a, success):
 
 def sha(v):
     return hashlib.sha256(np.asarray(v).tobytes()).hexdigest()
+
+
+def save_extension(stage, result, a, row):
+    c = result["continuation"]
+    b = c["observables"]
+    validate_observables(b, c["success"], True)
+    if len(c["success"]) != 40 or not np.array_equal(
+        result["frames"][-1], c["frames"][0]
+    ):
+        raise ValueError("extension boundary")
+    for k in (
+        "qpos",
+        "qvel",
+        "sim_time",
+        "object_pos",
+        "target_pos",
+        "gripper_pos",
+        "success",
+    ):
+        if not np.array_equal(a[k][-1], b[k][0]):
+            raise ValueError(k)
+    if not np.allclose(np.diff(b["sim_time"]), 1 / 20, atol=1e-6):
+        raise ValueError("reset or clock discontinuity")
+    d = stage / "continuation"
+    d.mkdir()
+    write_rgb_video(d / "episode.mp4", c["frames"], 20)
+    validate_video(d / "episode.mp4", 41, 20)
+    np.savez_compressed(d / "observables.npz", **b)
+    np.savez_compressed(
+        d / "trajectory.npz",
+        timestamps=np.arange(41) / 20,
+        **{
+            k: c[k]
+            for k in (
+                "actions",
+                "proposed_actions",
+                "success",
+                "rewards",
+                "terminated",
+                "truncated",
+            )
+        },
+    )
+    write_json(
+        d / "extension.json",
+        dict(
+            native_receipt_sha256=digest(stage / "receipt.json"),
+            episode_id=row["episode_id"],
+            noise_std=row["noise_std"],
+            native_frame=row["steps"],
+            boundary_rgb_sha256=sha(c["frames"][0]),
+            frames=41,
+            steps=40,
+            fps=20,
+            sampling_noise_sha256=c["sampling_noise_sha256"],
+            video_sha256=digest(d / "episode.mp4"),
+            trajectory_sha256=digest(d / "trajectory.npz"),
+            observables_sha256=digest(d / "observables.npz"),
+        ),
+    )
 
 
 def collect(args, plan):
@@ -190,6 +257,7 @@ def collect(args, plan):
                         noise_seed=noise,
                         sampling_scale=1.0,
                         native_index=idx,
+                        continuation_steps=40,
                     )
                     a = result.pop("observables")
                     with tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -231,6 +299,8 @@ def collect(args, plan):
                             result["actions"][:, 6], result["proposed_actions"][:, 6]
                         ):
                             raise ValueError("gripper changed")
+                        if row["ever_success"]:
+                            save_extension(stage, result, a, row)
                         stage.rename(target)
                 if reference is None:
                     reference = row
@@ -270,7 +340,7 @@ def main():
         fps=20,
         max_steps=300 if suite == "libero_goal" else 520,
         noise_std=0.05,
-        protocol="paired-native-v1",
+        protocol="paired-native-v2",
         task=args.task,
         smoke=args.smoke,
     )

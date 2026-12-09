@@ -133,7 +133,7 @@ class LiberoRuntime:
         return np.array(frame[0], copy=True)
 
     def run(self, seed, mode, start_step, *, scene_seed=None, snapshot=None, noise_seed=None, noise_std=None,
-            sampling_scale=None, bounds=None, native_index=None):
+            sampling_scale=None, bounds=None, native_index=None, continuation_steps=0):
         import torch
         from lerobot.envs.utils import prepare_canonical_observation
         from lerobot.processor import bind_relative_anchor, policy_output_to_transition, transition_to_policy_action
@@ -197,7 +197,13 @@ class LiberoRuntime:
         frames = [self._frame(raw)]
         actions, proposed, success, rewards, terminated, truncated = [], [], [], [], [], []
         limit = min(self.plan.max_steps, self.env.call("_max_episode_steps")[0])
-        for step in range(limit):
+        native = None
+        def pack(metadata):
+            return {**metadata, "frames": np.asarray(frames), "actions": np.asarray(actions),
+                    "proposed_actions": np.asarray(proposed), "success": np.asarray(success, dtype=bool),
+                    "rewards": np.asarray(rewards), "terminated": terminated, "truncated": truncated}
+
+        for step in range(limit + continuation_steps):
             observation = prepare_canonical_observation(raw)
             observation["task"] = list(self.env.call("task_description"))
             observation = self.pre(self.env_pre(observation))
@@ -211,7 +217,13 @@ class LiberoRuntime:
                                       preserve_gripper=scene_seed is not None or native_index is not None)
             if not self.env.single_action_space.contains(executed[0]):
                 raise RuntimeError("postprocessed action outside simulator bounds")
-            raw, reward, term, trunc, info = self.env.step(executed)
+            if native is None:
+                raw, reward, term, trunc, info = self.env.step(executed)
+            else:
+                # Step the same simulator directly, bypassing vector auto-reset.
+                obs, r, done, cut, details = wrapper.step(executed[0])
+                raw = {k: np.expand_dims(v, 0) for k, v in self.env._canonical_observation(obs).items()}
+                reward, term, trunc, info = [r], [done], [cut], {"is_success": [details["is_success"]]}
             if observer is not None:
                 observer.capture()
             # Pinned LocalVectorEnv never autoresets and exposes this key every step.
@@ -225,15 +237,31 @@ class LiberoRuntime:
             rewards.append(float(reward[0]))
             terminated.append(bool(term[0]))
             truncated.append(bool(trunc[0]))
-            if ok or term[0] or trunc[0]:
+            if native is not None:
+                if len(actions) == continuation_steps:
+                    break
+                continue
+            if ok and continuation_steps:
+                arrays = observer.arrays()
+                validate_observables(arrays, success)
+                native = pack(dict(initial, observables=arrays, observer_seconds=observer.seconds,
+                                   sampling_noise_sha256=list(draws)))
+                wrapper = self.env._envs[0].unwrapped
+                observer = Observer(wrapper._env)
+                frames = [frames[-1]]
+                actions, proposed, success, rewards, terminated, truncated = [], [], [], [], [], []
+                draws = []
+                continue
+            if ok or term[0] or trunc[0] or step + 1 == limit:
                 break
+        if native is not None:
+            native["continuation"] = pack(dict(observables=observer.arrays(), sampling_noise_sha256=draws))
+            return native
         if observer is not None:
             arrays = observer.arrays()
             validate_observables(arrays, success)
             initial.update(observables=arrays, observer_seconds=observer.seconds)
-        return {**initial, "frames": np.asarray(frames), "actions": np.asarray(actions),
-                "proposed_actions": np.asarray(proposed), "success": np.asarray(success, dtype=bool),
-                "rewards": np.asarray(rewards), "terminated": terminated, "truncated": truncated}
+        return pack(initial)
 
     def close(self):
         if self.env is not None:

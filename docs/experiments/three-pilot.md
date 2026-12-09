@@ -1,3 +1,7 @@
 # Native placement pilot
 
 Before collection we selected Goal 8 bowl, Goal 2 bottle and Long 5 book, default order. Use the pinned LeRobot LIBERO π0 checkpoint, native language, relative actions, 20 Hz, first success or native stop, caps 300/300/520. Smoke the first clean start separately. Then use ten evenly spaced native indices including endpoints, rounded down. Each triplet shares reset and policy seed 912000 + 100 task ID + scene. Attempt zero is native. Attempts one and two add independent Gaussian noise of SD 0.05 in normalized action units to the six arm coordinates every step, clipped to ±1, leaving gripper unchanged. Noise seeds equal ten times policy seed plus attempt. Check common latent draws, even when action histories diverge. Report success counts and contact coverage by condition, with starts as paired units. No fitting, model selection or held-out claims. Native termination censors later release and stability.
+
+## Diagnostic extension declared before expansion
+
+After the first native smoke launch we specified a separate two-second continuation after success only. Keep the exact terminal RGB and simulator state as extension frame zero. Continue the policy queue, random streams and intervention for 40 transitions without reset. Save native predicate reversals, including any loss of placement. This deliberately exceeds the task boundary and never changes the benchmark score. Check native parity against the initial smoke and verify uninterrupted simulator time. No continuation on capped failures.
