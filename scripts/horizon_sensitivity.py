@@ -203,6 +203,9 @@ def audit(root, data, h):
                 flips = sum((original[source][k] >= threshold) != (full[source][k] >= threshold)
                             for k in observed)
                 check(drift < 1e-4, (folder, drift))
+                def replay_ap(values):
+                    return ap((values[k], y) for k, y in observed.items())
+                ap_delta = abs(replay_ap(full[source]) - replay_ap(original[source]))
                 full[source].update(original[source])
                 for mode in ("observed", "fixed", "active"):
                     labels = support(episodes, h, mode)
@@ -232,7 +235,7 @@ def audit(root, data, h):
                                 Decimal(str(onset))-Decimal(str(alert)))
                             check(events[e] == dict(onset=onset, first_alert=alert, lead=lead), e)
                     yield dict(h=h, split=split, name=name, source=source, mode=mode,
-                               replay_max_delta=drift, replay_crossing_changes=flips, **row)
+                               replay_max_delta=drift, replay_ap_delta=ap_delta, replay_crossing_changes=flips, **row)
 
 
 if __name__ == "__main__":
