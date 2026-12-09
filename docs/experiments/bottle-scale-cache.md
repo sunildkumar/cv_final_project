@@ -87,8 +87,22 @@ the device was released to the collection stage.
 The same fixture completed on `bumbershoot1` GPU 3 at 21:39:54 UTC. All
 seven records matched the prior 3090 run, including all 119 decoded RGB
 fingerprints and 21 rehashed identical token and pooled payloads. The
-training cache worker started on that board after this exact check and
-waits only on sealed producer chunks.
+training cache worker started on that board after this exact check.
+
+## First production chunk
+
+The producer manifest `train/worker-4/part-00/manifest.jsonl` has SHA-256
+`a54443cac5ae990a213a63c3a77d6d5be843b5f116087e637096eb7066ed9867`.
+It supplies all 70 attempts from 14 scenes. An independent replay of the
+raw frame ranges found 738 dense pairs, including 507 without a detected
+grasp, and 155 event pairs from 31 eligible attempts. Twenty eligible
+attempts were stable. Dense and event schedules share seven current
+cutoffs, leaving 886 persisted token rows from 1,174 unique clips across
+both arms. The CUDA worker held the GPU for 249 seconds and exited zero
+at 22:04:56 UTC. All 210 per-attempt payloads were rehashed. Ten event
+prefixes and four dense prefixes retained their RGB fingerprints and
+the largest FP16-token mean difference from its FP32 cache value was
+0.00017929.
 
 ## Reproduction
 
@@ -163,6 +177,8 @@ The qualification files and their bounded diagnostic commands are in `smoke/`.
 | `smoke/grouping-audit.json` | `92a8d103050c1b01013bb4c652f0a08b23199595b012dae56e8f790fe0597b56` |
 | `smoke/forecast-parity.json` | `8798b7729cba4acd4fb4c69a87849e40c496b1d75208c627be352b2e07a1b1a0` |
 | `smoke-bs1-gpu3/exact-parity.json` | `58babc13f114d4ae5d507c4e052d6daeca0a82ba529c6a389d4d81684e4b3bc1` |
+| `development/worker-4/part-00/seal.json` | `46aba74ca91bf4ddd1071cefc19abf5b80f71eaf571d1a4ef16ed3891d7b4e82` |
+| `first-part-independent-audit.json` | `e29a9d86191244169e0ebff34130cf268338053b84c4f9d759e9b8c7ae1f2d29` |
 
 The focused CPU command `make test PYTEST_ARGS='-q tests/test_bottle_scale_cache.py
 tests/test_bottle_dynamics_cache.py tests/test_bottle_oracle.py'` passed eight
