@@ -133,12 +133,17 @@ class LiberoRuntime:
         return np.array(frame[0], copy=True)
 
     def run(self, seed, mode, start_step, *, scene_seed=None, snapshot=None, noise_seed=None, noise_std=None,
-            sampling_scale=None, bounds=None, native_index=None, continuation_steps=0):
+            sampling_scale=None, bounds=None, native_index=None, continuation_steps=0,
+            scene_sampler=None, post_native=None):
         import torch
         from lerobot.envs.utils import prepare_canonical_observation
         from lerobot.processor import bind_relative_anchor, policy_output_to_transition, transition_to_policy_action
         from lerobot.utils.random_utils import set_seed
 
+        if post_native is not None and (native_index is None or continuation_steps):
+            raise ValueError("post-native callback requires native observer and its own budget")
+        if scene_sampler is not None and scene_seed is None:
+            raise ValueError("scene sampler requires a scene seed")
         set_seed(seed)
         rng = np.random.default_rng(seed if noise_seed is None else noise_seed)
         self.policy.reset()
@@ -158,7 +163,9 @@ class LiberoRuntime:
             simulator = wrapper._env
             model = simulator.sim.model
             if not snapshot.exists():
-                if bounds is not None:
+                if scene_sampler is not None:
+                    scene_sampler(simulator, scene_seed, snapshot.with_name("scene.json"))
+                elif bounds is not None:
                     from .task3_scenes import sample_scene
                     sample_scene(simulator, bounds, scene_seed, snapshot.with_name("scene.json"))
                 # The flattened state omits fixed fixture placements.
@@ -170,7 +177,7 @@ class LiberoRuntime:
                 model.body_pos[:] = saved["body_pos"]
                 model.body_quat[:] = saved["body_quat"]
                 restored = simulator.set_init_state(saved["state"])
-            if bounds is not None:
+            if bounds is not None or scene_sampler is not None:
                 simulator.sim.data._data.qacc_warmstart[:] = 0
                 controller = simulator.robots[0].controller
                 controller.update(force=True)
@@ -198,12 +205,15 @@ class LiberoRuntime:
         actions, proposed, success, rewards, terminated, truncated = [], [], [], [], [], []
         limit = min(self.plan.max_steps, self.env.call("_max_episode_steps")[0])
         native = None
+        native_end = None
         def pack(metadata):
             return {**metadata, "frames": np.asarray(frames), "actions": np.asarray(actions),
                     "proposed_actions": np.asarray(proposed), "success": np.asarray(success, dtype=bool),
                     "rewards": np.asarray(rewards), "terminated": terminated, "truncated": truncated}
 
-        for step in range(limit + continuation_steps):
+        # The callback owns the extension budget. A hard cap still bounds malformed callers.
+        max_steps = limit + (200 if post_native is not None else continuation_steps)
+        for step in range(max_steps):
             observation = prepare_canonical_observation(raw)
             observation["task"] = list(self.env.call("task_description"))
             observation = self.pre(self.env_pre(observation))
@@ -217,7 +227,7 @@ class LiberoRuntime:
                                       preserve_gripper=scene_seed is not None or native_index is not None)
             if not self.env.single_action_space.contains(executed[0]):
                 raise RuntimeError("postprocessed action outside simulator bounds")
-            if native is None:
+            if native is None and native_end is None:
                 raw, reward, term, trunc, info = self.env.step(executed)
             else:
                 # Step the same simulator directly, bypassing vector auto-reset.
@@ -237,6 +247,13 @@ class LiberoRuntime:
             rewards.append(float(reward[0]))
             terminated.append(bool(term[0]))
             truncated.append(bool(trunc[0]))
+            if post_native is not None:
+                if native_end is None and (ok or term[0] or trunc[0] or step + 1 == limit):
+                    native_end = step + 1
+                    wrapper = self.env._envs[0].unwrapped
+                if native_end is not None and post_native(observer.rows, native_end):
+                    break
+                continue
             if native is not None:
                 if len(actions) == continuation_steps:
                     break
@@ -261,6 +278,10 @@ class LiberoRuntime:
             arrays = observer.arrays()
             validate_observables(arrays, success)
             initial.update(observables=arrays, observer_seconds=observer.seconds)
+        if post_native is not None:
+            if native_end is None or not post_native(observer.rows, native_end):
+                raise RuntimeError("post-native policy exceeded the hard limit")
+            initial["native_end_frame"] = native_end
         return pack(initial)
 
     def close(self):
