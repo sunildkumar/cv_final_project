@@ -11,10 +11,10 @@ the token grid four clips ahead to the raw classifier. Only that auxiliary
 target may use future video during training. All inference inputs end at
 the observation cutoff.
 
-Hold seed 2026, batch size 8, maximum 40 epochs and patience 8 fixed.
-Choose the first maximum pooled validation AP separately per arm. Report
-strictly pre-onset AP, including successful episodes as negatives, as a
-secondary diagnostic. Repeated validation inspection and earlier use of
+Hold seed 2026, effective batch size 64 (eight accumulated microbatches
+of eight), maximum 40 epochs and patience 8 fixed. Choose the first maximum
+strictly pre-onset validation AP separately per arm, including successful
+episodes as negatives. Overall AP is a secondary diagnostic. Repeated validation inspection and earlier use of
 these scenes make these exploratory comparisons. Hold test scoring until
 validation diagnostics are reviewed. No hyperparameter search in round one.
 

@@ -18,3 +18,8 @@ No human verification is recorded.
 ## Verification and evidence
 
 Pending implementation and runs.
+
+Before launch the orchestrator corrected two mistaken assumptions in the
+first draft. The primary checkpoint criterion is first maximum validation
+pre-onset AP. The effective batch is 64, with microbatch size eight and
+gradient accumulation. No data were fit under the superseded draft.
