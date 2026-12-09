@@ -29,7 +29,7 @@ Training has 461 resolved timeouts. Of these, 347 annotations land at whole seco
 
 ### Blinded repeatability
 
-Using seed 20261208, sample 40 distinct training scenes uniformly among those with a numeric onset and then one such timeout per sampled scene. Submit the original video alone to the unchanged Gemini 3.8 Flash prompt through OpenRouter. No previous answer, timing or simulator label enters the request. Keep repeats separate from every training label. Selection excludes initially unresolved calls and cannot estimate agreement on those. Repeating one model measures stability, not accuracy.
+Using seed 20261208, sample 40 distinct training scenes uniformly among those with a numeric onset and then one such timeout per sampled scene. Submit the original video alone to the unchanged Gemini 3.8 Flash prompt through OpenRouter. No previous answer, timing or simulator label enters the request. Keep repeats separate from the primary hard labels. The later uncertainty ablation explicitly reuses eligible training draws. Selection excludes initially unresolved calls and cannot estimate agreement on those. Repeating one model measures stability, not accuracy.
 
 All 40 repeats returned a numeric time (zero null disagreements). Total provider cost was $0.15939375. Median absolute drift was 0.5 s, the 75th percentile was 2.625 s and the maximum was 5 s. Only 15/40 agreed within 0.4 s and 21/40 within one 0.8 s observation interval. Seven moved by more than the entire forecast horizon. Interpret precise warning lead cautiously and prioritize a blinded human timing check before investing heavily in additional weak labels.
 

@@ -111,7 +111,7 @@ def summarize(root, manifest, labels, sizes):
                 print(*msg, flush=True)
                 previous[mode] = means
     with (root / "summary.csv").open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=rows[0])
+        writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 

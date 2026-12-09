@@ -138,3 +138,49 @@ def test_distributional_warning():
     )
     assert rows[-1]["warning"] == 0.25
     assert rows[-1]["false_alarms"] == 1
+
+
+def test_merge_reports_only_added_inventory(tmp_path, monkeypatch, capsys):
+    import json
+    from types import SimpleNamespace
+    from cv_final_project import extra_cache as c
+    from cv_final_project.video import diversity_audit
+
+    def row(i):
+        return dict(
+            episode_id=str(i),
+            scene_id=i,
+            scene_sha256=str(i),
+            video_sha256=str(i),
+            path=str(i),
+            frames=32,
+            first_success_frame=31,
+        )
+
+    def write(name, rows):
+        p = tmp_path / name
+        p.parent.mkdir(exist_ok=True)
+        p.write_text("".join(json.dumps(x) + "\n" for x in rows))
+        return p
+
+    base = write("base", [row(i) for i in range(1000)])
+    labels = write("labels", [])
+    write("annotations/labels-140.jsonl", [])
+    write("merged-50/labels.jsonl", [])
+    for name in ("tokens", "pooled"):
+        write("merged-50/" + name + ".jsonl", [dict(row(0), path=str(tmp_path / "0"))])
+    monkeypatch.setattr(diversity_audit, "audit", lambda *a, **kw: None)
+    monkeypatch.setattr(c, "inventory", lambda *a: [(None, row(1000))])
+    monkeypatch.setattr(c, "verify", lambda r, *a: (r, r))
+    c.merge(
+        SimpleNamespace(
+            root=tmp_path,
+            prior=[],
+            extra=140,
+            base_pooled=base,
+            base_tokens=base,
+            base_labels=labels,
+        )
+    )
+    out = capsys.readouterr().out
+    assert "new episodes 1 timeouts 0" in out and "new clips 2" in out

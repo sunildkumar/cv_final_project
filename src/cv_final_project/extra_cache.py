@@ -150,11 +150,11 @@ def merge(a):
     )
     combined["labels"] = read(a.base_labels) + labels
     if a.extra == 140:
-        for name, rows in combined.items():
+        for name, merged in combined.items():
             prior = read(a.root / "merged-50" / f"{name}.jsonl")
-            require(rows[: len(prior)] == prior, f"changed +50 prefix in {name}")
-    for name, rows in combined.items():
-        publish(out / f"{name}.jsonl", rows)
+            require(merged[: len(prior)] == prior, f"changed +50 prefix in {name}")
+    for name, merged in combined.items():
+        publish(out / f"{name}.jsonl", merged)
     print(
         "new episodes",
         len(rows),
