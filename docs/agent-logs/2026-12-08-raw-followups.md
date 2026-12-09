@@ -97,3 +97,8 @@ After scoring, added a descriptive paired scene interval for the original
 observed-support primary AP endpoint. Existing common-window contrasts
 remain unchanged. The added interval skips comparisons across different
 native horizons. No selection or threshold was changed.
+
+All 33 tests finished under the seven reviewed catalogs. Independent checks
+matched all test W&B metrics and the original 200 paired interval rows.
+Failure GPU leases were released. The primary result and weight, scale and
+depth controls are reported in raw-held-out-attention.md.

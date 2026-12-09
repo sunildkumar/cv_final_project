@@ -118,7 +118,7 @@ done
 
 The eighth released fit used the [two-block raw attention model](raw-token-forecast.md)
 on RTX 4090 with seed 2026. Its paired original raw comparator belongs to
-the primary three-seed family and remains pending here. On the unchanged
+the [primary three-seed family](raw-held-out-attention.md), reported separately. On the unchanged
 test cohort, observed pre AP was .544 and active pre AP .490. The first
 alert was timely on 17 of 98 failures, at least 0.8 s ahead on 11. Two
 of 44 successful rollouts triggered alarms. Gaussian and empirical credit

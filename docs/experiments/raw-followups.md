@@ -2,7 +2,7 @@
 
 ## Reading guide
 
-All 33 fixed candidates completed training. The following reports separate
+All 33 fixed candidates completed training and sealed test scoring. The following reports separate
 three research questions and include held-out reproduction commands.
 
 * [Does a longer training horizon improve first-warning timing?](raw-held-out-horizons.md)
@@ -22,6 +22,12 @@ The remainder preserves the chronological decision process. References to
 pending work describe the stage when each protocol was fixed. All candidate
 identities were registered before the first test release. Later test releases
 were grouped by completion without changing the pending settings.
+
+The primary observed test pre AP moved from .518 to .532 with auxiliary
+supervision. Mean timely alerts moved from 10.7 to 9.7 of 98 failures.
+The strongest consistent evidence came from increasing the number of
+training scenes. Longer training horizons also improved first-warning
+timing, with increased test alarms on successful rollouts.
 
 ## Decision plan before validation results
 
