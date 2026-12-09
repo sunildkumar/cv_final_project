@@ -19,7 +19,7 @@ WINDOW = WindowConfig(frames_per_clip=CLIP, context_clips=1, window_stride=CLIP,
                       future_offsets_seconds=tuple(i * CLIP / 20 for i in OFFSETS))
 
 
-def inventory(manifest):
+def inventory(manifest, *, train_only=False):
     manifest = Path(manifest)
     rows = []
     scenes, videos, episodes, paths = {}, {}, set(), set()
@@ -45,8 +45,9 @@ def inventory(manifest):
             raise ValueError(f"invalid Task 3 timing for {episode}")
         row.setdefault("ever_success", row["first_success_frame"] is not None)
         rows.append(dict(row, path=path))
-    if set(scenes.values()) != {"train", "val", "test"}:
-        raise ValueError("expected train, val and test scenes")
+    expected = {"train"} if train_only else {"train", "val", "test"}
+    if set(scenes.values()) != expected:
+        raise ValueError(f"expected splits {sorted(expected)}")
     return rows
 
 

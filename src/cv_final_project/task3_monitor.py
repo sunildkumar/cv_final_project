@@ -13,13 +13,15 @@ from .libero_train import average_precision
 from .task3_metrics import classification
 
 
-def monitor_rows(rows, labels_path, *, smoke=False):
+def monitor_rows(rows, labels_path, *, smoke=False, subset=False):
     """Bind annotations to exact videos. Unresolved timeouts have no timing supervision."""
     by_id = {r["episode_id"]: r for r in rows}
     labels = {}
     for line in Path(labels_path).read_text().splitlines():
         label = json.loads(line)
         episode = label["episode_id"]
+        if subset and episode not in by_id:
+            continue
         row = by_id[episode]
         if smoke and row["split"] != "train":
             continue
