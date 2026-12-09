@@ -126,3 +126,26 @@ for raw, path in ((False, a.compact), (True, a.raw_csv)):
                     r[key],
                 )
     print("verified", len(rows), path)
+
+# Draw 2 is the previously frozen validation repeat, including its nulls.
+paired = {r["episode_id"]: r["seconds"][:2] for r in val(a.five)}
+smoothing = list(csv.DictReader(a.compact.with_name("moderate-smoothing.csv").open()))
+for r in smoothing:
+    z = np.load(a.curves / f"{r['tag']}-140-{r['seed']}" / "validation.npy")
+    for name in ("full", "original", "repeat"):
+        for active in (False, True):
+            points = []
+            for (e, t), score in zip(keys, z, strict=True):
+                if not active and t + 64 > end[e]:
+                    continue
+                if e in paired:
+                    if name != "full" and paired[e][1] is None:
+                        continue
+                    onset = paired[e][int(name == "repeat")]
+                    if t / 20 >= onset:
+                        continue
+                    points.append((score, (t + 64) / 20 >= onset))
+                else:
+                    points.append((score, False))
+            same(ap(points), r[name + ("_active" if active else "") + "_pre_ap"])
+print("verified", len(smoothing), "smoothing comparisons")
