@@ -53,3 +53,5 @@ Matched BS2 raw expansion finished. Added reproduction commands and refreshed al
 The data agent independently reconstructed all 36 five-label rows including credit at the inclusive 0.8 s boundary. Added W&B links, tie-aware scene intervals and horizon commands. Parent approved a bounded freeze review, preserving original replication. No test release.
 
 Encoded the 33 identities, cohort hashes and exact whole-family seal checks. Registry coverage fixture passed. No seal created.
+
+All 12 pooled horizon fits finished. Recorded the validation-motivated held-out contrast and independent annotation procedure before test access. Every other candidate remains fixed at registry revision 14a72f4.

@@ -373,3 +373,51 @@ catalog, append `--families` with the completed family names and
 checkpoint and validation predictions. Auxiliary arms must match their raw
 control on initialization, order and CUDA RNG at every shared epoch.
 A catalog is a record of selection. Test release is a separate decision.
+
+### Three-seed pooled validation horizon results
+
+Across 3,907 active windows, the 1,594 pre-onset or successful windows
+have 25.2% prevalence under a common 3.2 s target. Each fit alarms on two
+of 44 successes at its own validation-calibrated threshold. Entries average
+seeds 2026–2028. Timely and ≥0.8 s columns count failures out of 101.
+Only the first two metric columns change target with training horizon.
+[Per-seed W&B and scores](raw-validation-horizons.csv) and
+[paired scene intervals](raw-horizon-intervals.csv) provide details.
+
+| Train seconds | Native pre prevalence | Native pre AP | Common pre AP | Timely | ≥0.8 s | Gaussian credit | Empirical credit |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.8 | .063 | .267 | .549 | 17.7 | 11.3 | .137 | .129 |
+| 1.6 | .127 | .423 | .554 | 17.0 | 8.0 | .125 | .121 |
+| 3.2 | .252 | .546 | .546 | 11.7 | 5.7 | .091 | .088 |
+| 4.8 | .361 | .646 | .562 | 19.3 | 11.7 | .224 | .206 |
+
+At a common target, training 4.8 s ahead raised Gaussian first-warning
+credit by 12.1, 12.2 and 15.7 percentage points across seeds. The mean
+difference was 13.4 points (paired scene interval 9.9 to 17.2). Primary
+timely counts increased by 9, 3 and 11. Common pre-onset AP differences
+had mixed signs, averaging +.016 (−.023 to +.066). The mean of seed-level
+median signed leads among alerted failures moved from −4.28 to −1.25 s.
+Most first alarms still came late.
+
+### Held-out five-annotation diagnostic fixed before test access
+
+Lock all 33 candidates in registry revision 14a72f4. Seal the completed
+12 pooled horizon fits together. Remaining campaigns keep their fixed
+settings and order independent of all held-out results. Use no test-based
+changes. The specific validation-motivated contrast is 4.8 versus 3.2 s
+training under a common 3.2 s scoring window, averaged over paired seeds.
+Report all horizons, including native scoring. Keep primary hard observed
+metrics and active sensitivity. The following additional diagnostic uses
+all active decisions and each fit's frozen active validation threshold.
+
+For every originally timed test failure retain its original timestamp
+and request four blinded same-prompt, same-model draws. Keep valid times
+and report missingness. Match episode, split, scene and video hash. Use
+the exact validation rules above for Gaussian, empirical and original
+hard first-warning credit, both any positive lead up to 3.2 s and at
+least 0.8 s through 3.2 s inclusive. Misses score zero. Report actual
+successful-rollout false alarms at fixed thresholds even when they exceed
+the validation rate. Repeat the shared 2,000-draw paired scene bootstrap
+on the 30 test scenes, fixed thresholds and seed 2026. Do not optimize on
+annotations, alarm rates, differences or intervals. Interpret as an
+exploratory held-out check because this benchmark informed prior work.
