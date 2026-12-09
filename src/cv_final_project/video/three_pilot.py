@@ -249,6 +249,22 @@ def collect(args, plan):
                         ]
                     ):
                         raise ValueError(target)
+                    ext = target / "continuation"
+                    if ext.exists() != row["ever_success"]:
+                        raise ValueError("extension coverage")
+                    if ext.exists():
+                        manifest = json.loads((ext / "extension.json").read_text())
+                        if manifest["native_receipt_sha256"] != digest(
+                            target / "receipt.json"
+                        ) or any(
+                            digest(ext / f) != manifest[k + "_sha256"]
+                            for f, k in [
+                                ("episode.mp4", "video"),
+                                ("trajectory.npz", "trajectory"),
+                                ("observables.npz", "observables"),
+                            ]
+                        ):
+                            raise ValueError("corrupt continuation")
                 else:
                     result = rt.run(
                         seed,
