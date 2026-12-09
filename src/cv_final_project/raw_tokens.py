@@ -106,13 +106,20 @@ def mapped(path):
 
 
 class Clips(Dataset):
-    def __init__(self, rows, records, arm, shape):
+    def __init__(self, rows, records, arm, shape, means=None):
         self.rows = {row["episode_id"]: row for row in rows}
         self.records, self.arm = records, arm
         self.weights = weights(records)
         self.means = {}
         for episode in sorted({r["episode_id"] for r in records}):
             row = self.rows[episode]
+            if means is not None:
+                value = means[episode]
+                if (arm != "pooled" or value.shape != (row["frames"] // 16, shape[1])
+                        or value.dtype != np.float32 or not np.isfinite(value).all()):
+                    raise ValueError(f"invalid staged means for {episode}")
+                self.means[episode] = value
+                continue
             array = mapped(row["path"])
             if array.shape != (row["frames"] // 16, *shape) or array.dtype != np.float16:
                 raise ValueError(f"invalid raw token cache for {episode}")

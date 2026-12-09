@@ -87,3 +87,70 @@ def test_tiny_lightning_pair(tmp_path, monkeypatch):
         assert len(history) == 2 and (out / "selection.json").exists()
         results.append([(r["order_sha256"], r["rng_sha256"]) for r in history])
     assert results[0] == results[1]
+
+
+def test_three_arm_seal_and_held_out_replay(tmp_path, monkeypatch):
+    monkeypatch.setattr(training, "COHORT", dict(train=2, val=2, test=2))
+    rows, labels = [], []
+    for scene, split in enumerate(("train", "val", "test")):
+        for success in (False, True):
+            e = f"{scene}-{success}"
+            path = tmp_path / f"{e}.npy"
+            np.save(path, np.full((16, 2, 1024), float(success), dtype="float16"))
+            row = dict(episode_id=e, scene_id=scene, split=split, frames=257, fps=20,
+                       first_success_frame=256 if success else None, path=path.name, video_sha256=e)
+            rows.append(row)
+            if not success:
+                labels.append(dict(row, onset=6., onset_frame=120, outcome="failure"))
+    for name, items in (("manifest", rows), ("labels", labels)):
+        (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in items))
+
+    class Small(TokenHead):
+        def forward(self, x):
+            logits, future = super().forward(x[..., :8])
+            if future is not None:
+                future = torch.cat((future, x[..., 8:] + .01), dim=-1)
+            return logits, future
+
+    for row in rows:
+        path = tmp_path / row["path"]
+        x = np.load(path)
+        x[:, :, 0] = np.arange(16)[:, None] / 16
+        np.save(path, x)
+    monkeypatch.setattr(training, "make_model", lambda arm: PooledHead(hidden=8) if arm == "pooled"
+                        else Small(arm == "aux", width=8, heads=2))
+    common = ["--manifest", str(tmp_path / "manifest"), "--labels", str(tmp_path / "labels"),
+              "--epochs", "1", "--workers", "0", "--tokens", "2", "--device", "cpu"]
+    for arm in ("raw", "aux", "pooled"):
+        training.main(["fit", *common, "--arm", arm, "--output", str(tmp_path / arm)])
+    test = ["test", *common, "--arm", "aux", "--output", str(tmp_path)]
+    with pytest.raises(FileNotFoundError):
+        training.main(test)
+    training.main(["seal", "--output", str(tmp_path)])
+    training.main(test)
+    metrics = json.loads((tmp_path / "aux-test/metrics.json").read_text())
+    assert metrics["windows"] == 24 and metrics["active_windows"] == 32
+    assert metrics["aux_pairs"] == 24
+    assert metrics["threshold"] == json.loads((tmp_path / "aux/selection.json").read_text())["threshold"]
+    (tmp_path / "aux/selection.json").write_text("{}")
+    with pytest.raises(ValueError, match="changed selection"):
+        training.main(test)
+
+
+def test_staged_means_equal_direct_and_bind_payload(tmp_path):
+    from cv_final_project.raw_stage import load_means, stage
+    from cv_final_project.video.collection import digest
+
+    path = tmp_path / "tokens.npy"
+    np.save(path, np.ones((1, 2048, 1024), dtype=np.float16))
+    row = dict(path=path, sha256=digest(path), episode_id="scene/attempt",
+               frames=17, grid=[8, 16, 16], order="time,row,column")
+    manifest = tmp_path / "manifest"
+    manifest.write_text("fixed")
+    out = tmp_path / "means.npz"
+    stage([row], manifest, out)
+    pooled = load_means(out, manifest)[row["episode_id"]]
+    np.testing.assert_array_equal(pooled, np.load(path).mean(axis=1, dtype=np.float32))
+    out.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        load_means(out, manifest)
