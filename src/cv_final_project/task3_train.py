@@ -131,7 +131,7 @@ def evaluate(checkpoint, train, sequences, config, output, thresholds=None, onse
         expanded = Epoch(model.hparams.offsets)
         for batch in loader(active, config):
             model.step(batch, expanded)
-        write_predictions(output / "active_predictions.csv", expanded.windows, clock_scores(train, active))
+        write_predictions(output / "active_predictions.csv", expanded.windows, clock_scores(train, active).astype(float))
     write_curve(output / "precision_recall.csv", labels, scores)
     write_curve(output / "clock_precision_recall.csv", labels, clock)
     write_json(output / "metrics.json", metrics)
