@@ -164,9 +164,8 @@ against W&B. Live fits remain outside this check until they finish.
 For paired seed lines, use matplotlib and run
 `python scripts/plot_campaign_trends.py /tmp/test-horizons.csv /tmp/test-scaled-pooled.csv OUTPUT/selected.csv OUTPUT/trends`.
 The scene and horizon charts use the sealed test rows. The scaling axis counts eligible training trajectories (667, 910 and
-1,346). The auxiliary chart is descriptive validation evidence. Weight
-zero combines three RTX 4090 seeds with one RTX 3090 repeat of seed
-2026. Unit weight uses three RTX 4090 seeds. Weights 10 and 100 each
-use one RTX 3090 fit. Dropout random-state histories differed across
-GPU families. Run counts differ from independent seed counts, and
-these means cannot isolate a hardware-independent dose response.
+1,346). The auxiliary chart is descriptive validation evidence. Weights
+zero and one use only matched, completed RTX 4090 seeds. The separate
+RTX 3090 weight-zero control is retained in the full fit diagnostics.
+Weights 10 and 100 each use one RTX 3090 fit when complete. Dropout random-state histories differed across
+GPU families. These means cannot isolate a hardware-independent dose response.

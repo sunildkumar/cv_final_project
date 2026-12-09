@@ -30,7 +30,7 @@ def trend(rows, x, scaling, out):
     )
     xlabel = "Eligible training trajectories" if scaling else "Training horizon (s)"
     fig, axes = plt.subplots(1, 3, figsize=(16, 8))
-    fig.subplots_adjust(left=0.075, right=0.977, bottom=0.25, top=0.70, wspace=0.30)
+    fig.subplots_adjust(left=0.075, right=0.977, bottom=0.25, top=0.65, wspace=0.30)
     fig.text(0.048, 0.90, title, fontsize=29, weight="bold", color=INK)
     fig.text(
         0.05,
@@ -70,20 +70,12 @@ def trend(rows, x, scaling, out):
             label = f"{y:.1%}" if key != "preonset_ap" else f"{y:.3f}"
             ax.annotate(
                 label,
-                (
-                    h,
-                    min(values[:, i])
-                    if not scaling and i == 0 and key != "false_alarms"
-                    else max(values[:, i]),
-                ),
-                xytext=(0, -23)
-                if not scaling and i == 0 and key != "false_alarms"
-                else (
-                    (-9 if i == 0 else 10)
-                    if not scaling and i < 2 and key == "false_alarms"
-                    else 0,
-                    10,
-                ),
+                (h, y),
+                xytext=((18, 23) if i == 0 else (9, -25) if i == 1 else (0, 19))
+                if not scaling
+                else (0, 22),
+                arrowprops=dict(arrowstyle="-", color=color, lw=1.1, shrinkB=6),
+                bbox=dict(facecolor="white", edgecolor="none", pad=0.6, alpha=0.9),
                 textcoords="offset points",
                 ha="center",
                 fontsize=18,
@@ -122,15 +114,22 @@ def weights(table, out):
             "production/raw",
             "followups/seed2027/raw",
             "followups/seed2028/raw",
-            "followups/bs1match/raw",
         ],
         ["production/aux", "followups/seed2027/aux", "followups/seed2028/aux"],
         ["followups/lambda10/aux"],
         ["followups/lambda100/aux"],
     ]
     live = any(rows[k]["complete"] != "True" for g in groups for k in g)
+    pairs = [
+        (a, b)
+        for a, b in zip(*groups[:2])
+        if rows[a]["complete"] == rows[b]["complete"] == "True"
+    ]
+    groups = [list(g) for g in zip(*pairs)] + [
+        [k for k in g if rows[k]["complete"] == "True"] for g in groups[2:]
+    ]
     fig, axes = plt.subplots(1, 2, figsize=(16, 8))
-    fig.subplots_adjust(left=0.08, right=0.97, bottom=0.26, top=0.70, wspace=0.23)
+    fig.subplots_adjust(left=0.08, right=0.97, bottom=0.26, top=0.65, wspace=0.23)
     fig.text(
         0.05,
         0.90,
@@ -154,12 +153,24 @@ def weights(table, out):
         ["#225f9f", "#007e79"],
     ):
         values = [[float(rows[k][key]) for k in g] for g in groups]
-        means = [np.mean(v) for v in values]
-        ax.plot(range(4), means, lw=3.5, color=c)
+        means = [np.mean(v) if v else np.nan for v in values]
+        ax.plot(
+            range(4),
+            means,
+            lw=3.5,
+            color=c,
+            marker="D",
+            ms=12,
+            mec="white",
+            mew=1.5,
+            zorder=4,
+        )
         for i, v in enumerate(values):
+            if not v:
+                continue
             ax.scatter(
                 i
-                + (np.linspace(-0.09, 0.09, len(v)) if len(v) > 1 else np.array([0.0])),
+                + (np.linspace(-0.16, 0.16, len(v)) if len(v) > 1 else np.array([0.0])),
                 v,
                 s=95,
                 color=c,
@@ -178,11 +189,16 @@ def weights(table, out):
                 color=c,
             )
         ax.set_xticks(
-            range(4), [f"{w}\n(n = {len(g)})" for w, g in zip([0, 1, 10, 100], groups)]
+            range(4),
+            [
+                (f"{w}\n(n = {len(g)})" if g else f"{w}\nPending")
+                for w, g in zip([0, 1, 10, 100], groups)
+            ],
         )
         ax.set_xlabel("Auxiliary loss weight λ", fontsize=20, labelpad=14, color=INK)
         ax.set_title(title, fontsize=22, color=INK, pad=18)
-        ax.margins(x=0.14, y=0.30)
+        ax.set_xlim(-0.42, 3.42)
+        ax.margins(y=0.30)
         ax.tick_params(labelsize=17, length=0, pad=8, colors=INK)
         ax.yaxis.set_major_locator(MaxNLocator(5))
         ax.grid(axis="y", alpha=0.18)
@@ -190,7 +206,7 @@ def weights(table, out):
     fig.text(
         0.05,
         0.06,
-        "Dots show individual runs. Lines connect group means. At λ = 0, the model trains on classification alone.",
+        "Diamonds show means. Dots show runs. Weights 0 and 1 use matched seeds. Higher weights use one run each.",
         fontsize=18,
         color=MUTED,
     )

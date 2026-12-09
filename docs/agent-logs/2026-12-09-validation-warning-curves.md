@@ -41,3 +41,7 @@ unfinished fits. The W&B audit checks actual per-epoch remote records.
 At the user’s request the revised slides use eligible trajectory counts
 and one categorical weight series. Hardware and unequal replication
 remain explicit in methods. Interim points are refreshed as fits finish.
+
+The orchestration reviewer identified an ambiguous label position and
+requested completed matched seeds only. Codex added leader lines, removed
+the extra control from the weight chart and marked pending fits.
