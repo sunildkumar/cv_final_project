@@ -28,7 +28,7 @@ def summarize(fit, path):
                       epoch=selected["epoch"], observed_native_pre_ap=selected["score"],
                       annotations_sha256=digest(path), excluded_soft=len(excluded),
                       prevalence=hard["positives"] / hard["windows"],
-                      pre_prevalence=hard["preonset_positives"] / hard["preonset_windows"], **hard)
+                      pre_prevalence=hard["preonset_positives"] / hard["preonset_windows"], wandb=read(fit / "wandb.json")["url"], **hard)
         for empirical in (False, True):
             soft = evaluate(predictions, annotations, threshold, empirical, horizon)
             for key in ("soft_mse", "expected_binary_brier", "timely_credit", "timely_ge_08_credit"):

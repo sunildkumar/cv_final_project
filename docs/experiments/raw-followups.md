@@ -300,3 +300,66 @@ The paired raw run staged a second copy on BS2 at 63003ff, adding
 command. Its means matched BS1 exactly. The original pooled seed replicas
 use the original fit command with the seed changed and output directories
 `followups/seed2027/pooled` and `followups/seed2028/pooled`.
+
+### Reproducing the horizon comparison
+
+Use ad55607 for new fits. Reuse the original means archive, definitions
+and optimizer defaults. The following Bash commands use the environment
+and paths above. Select only completed directories from the linked snapshot
+when reproducing interim results. Native and common rows coincide at 64
+frames and are stored once. Common scoring retains absolute scores.
+
+```bash
+for seed in 2026 2027 2028; do
+  for h in 32 16 96; do
+    tag=h$h-seed$seed
+    "$py" -m cv_final_project.raw_train fit --manifest "$base" --labels "$labels" \
+      --device gpu --wandb online --workers 1 --seed "$seed" --arm pooled \
+      --pooled-cache "$root/pooled-train-val.npz" --horizon-frames "$h" --tag "$tag" \
+      --output "$root/horizons/$tag/pooled"
+  done
+done
+mapfile -t hz < <(find "$root/horizons" -name selection.json -printf '%h\n' | sort)
+for module in raw_horizons raw_horizon_intervals; do
+  "$py" -m cv_final_project."$module" ~/cv-moderate-extra/outputs/annotations/five-val-v1.jsonl \
+    /tmp/"$module".csv "$root/production/pooled" "$root/followups/seed2027/pooled" \
+    "$root/followups/seed2028/pooled" "$root/production/raw" "$root/production/aux" "${hz[@]}"
+done
+```
+
+Resample the 30 validation scenes together across arms and seeds, 2,000
+multinomial draws with seed 2026. Hold trained models and active thresholds
+fixed. Report exploratory percentile intervals for common-window metric
+differences versus each seed's own 3.2 s fit. Shared draws preserve scene
+correlations when averaging seeds. Intervals omit retraining, selection,
+threshold uncertainty and multiple comparison correction.
+
+### Bounded candidate list before any held-out scoring
+
+Close tuning. Keep all completed candidates, including negative outcomes.
+For every fit retain the first epoch maximizing observed validation
+pre-onset AP at its native horizon. Freeze both thresholds from validation
+only, using observed and full-active successful trajectory maxima separately.
+The primary raw versus unit-auxiliary comparison uses all three matched
+4090 seeds. Average metrics equally across seeds and show sample spread.
+Do not choose a seed. The primary endpoint remains observed pre-onset AP
+at 3.2 s. Deployment sensitivity uses full-active calibrated thresholds.
+
+* Original 140 scenes, 3.2 s, seeds 2026–2028, pooled/raw/unit auxiliary.
+* Nested 190 and 280 scenes, 3.2 s, three pooled seeds and seed-2026 raw.
+  Use a matching 3090 original raw control for 280 and the original 4090
+  control for 190. Preserve both originals.
+* Original 140 scenes, pooled 0.8/1.6/4.8 s for all three seeds and raw
+  versus unit auxiliary at 1.6 s for seed 2026.
+* Original 140 scenes, seed 2026, 3090 coefficient 10 and 100 screens
+  versus matched raw. Report hardware differences for the unit comparison.
+  No coefficient was selected for replacement of the primary pair.
+* Include width-512 pooled and one-block raw controls on the original data,
+  seed 2026, 3.2 s. Prioritize the smaller pooled control. Mark any
+  unfinished run pending and explain any omitted family.
+
+Review at 18:00 ET December 9. Seal completed families by hash before
+test. Record pending candidates at the same time and seal them separately
+after completion with no test-driven changes. Test scoring remains on hold.
+The five-label analysis covers validation only. Test onset-shift sensitivity
+reuses the fixed decisions. Earlier campaigns saw this test set.

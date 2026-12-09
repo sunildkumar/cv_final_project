@@ -310,3 +310,11 @@ def test_native_and_common_warning_credit_share_crossing():
     assert short["timely_credit"] == short["timely_ge_08_credit"] == .5
     assert long["timely_credit"] == long["timely_ge_08_credit"] == 1
     assert short["mean_target"] == .25 and long["mean_target"] == .5
+
+
+def test_horizon_bootstrap_ties_and_zero_weight_scenes():
+    from cv_final_project.raw_horizon_intervals import weighted_ap
+
+    counts = np.array([[1, 1, 1], [0, 2, 1], [1, 0, 2]])
+    actual = weighted_ap([0, 1, 1], [.9, .8, .8], [0, 1, 2], counts)
+    np.testing.assert_allclose(actual, [2 / 3, 1., 2 / 3])
