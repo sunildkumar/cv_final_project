@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import numpy as np
 from .pilot_events import analyze
+from .pilot_followup import followup
 
 
 def digest(path):
@@ -24,6 +25,7 @@ def episode(path):
         raise ValueError(f"unexpected receipt {path}")
     for file, key in [
         ("episode.mp4", "video_sha256"),
+        ("trajectory.npz", "trajectory_sha256"),
         ("observables.npz", "observables_sha256"),
     ]:
         if digest(d / file) != r[key]:
@@ -38,7 +40,7 @@ def episode(path):
             raise ValueError("unexpected continuation after success")
         axis = None if task == "book" else [0, 0, 1]
         z = float(a["object_rot"][0, 2, 2])
-        if axis and abs(z) < np.cos(np.deg2rad(10)):
+        if axis and z < np.cos(np.deg2rad(10)):
             raise ValueError("check upright reference axis")
         facts = analyze(
             a["object_pos"],
@@ -55,8 +57,32 @@ def episode(path):
         facts["held_at_success"] = bool(
             a["success"][-1] and (a["left_contact"][-1] or a["right_contact"][-1])
         )
+        continuation = d / "continuation"
+        facts["followup"] = None
+        if continuation.exists():
+            ext = json.loads((continuation / "extension.json").read_text())
+            if (
+                ext["native_receipt_sha256"] != digest(path)
+                or ext["episode_id"] != r["episode_id"]
+                or ext["native_frame"] != n - 1
+                or ext["fps"] != 20
+                or ext["frames"] != 41
+            ):
+                raise ValueError("invalid continuation provenance")
+            for file, key in [
+                ("episode.mp4", "video"),
+                ("trajectory.npz", "trajectory"),
+                ("observables.npz", "observables"),
+            ]:
+                if digest(continuation / file) != ext[key + "_sha256"]:
+                    raise ValueError("continuation checksum mismatch")
+            with np.load(continuation / "observables.npz") as b:
+                facts["followup"] = followup(a, b, axis)
     return dict(
         task=task,
+        attempt=r["attempt"],
+        noise_std=r["noise_std"],
+        reset=[r["initial_state_sha256"], r["initial_frame_sha256"]],
         episode_id=r["episode_id"],
         scene_id=r["scene_id"],
         frames=n,
@@ -143,7 +169,14 @@ def main():
         counts = Counter(f.parent.parent for f in files)
         if len(counts) != args.scenes or set(counts.values()) != {args.attempts}:
             raise ValueError(f"incomplete {task}: {counts}")
-        rows.extend(map(episode, files))
+        group = list(map(episode, files))
+        for scene in {r["scene_id"] for r in group}:
+            same = [r for r in group if r["scene_id"] == scene]
+            if len({tuple(r["reset"]) for r in same}) != 1 or sorted(
+                r["attempt"] for r in same
+            ) != list(range(args.attempts)):
+                raise ValueError("unmatched scene or attempts")
+        rows.extend(group)
     if len({r["episode_id"] for r in rows}) != len(rows):
         raise ValueError("duplicate episode")
     args.out.mkdir(parents=True, exist_ok=True)

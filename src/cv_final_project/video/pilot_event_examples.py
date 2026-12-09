@@ -24,6 +24,12 @@ def examples(group):
             categories.append("target_rest")
         if r["regrasps"]:
             categories.append("regrasp")
+        if r["followup"]:
+            categories.append(
+                "stable_end" if r["followup"]["stable_end"] else "unstable_end"
+            )
+            if not r["followup"]["retained_always"]:
+                categories.append("predicate_loss")
         for c in categories:
             selected.setdefault(c, r)
     return selected
@@ -93,6 +99,14 @@ def main():
                 src = args.root / row["relative_path"] / "episode.mp4"
                 shutil.copyfile(src, dest / (name + ".mp4"))
                 sheet(src, dest / (name + ".png"), row)
+                if row["followup"]:
+                    follow = src.parent / "continuation" / "episode.mp4"
+                    shutil.copyfile(follow, dest / (name + "-followup.mp4"))
+                    sheet(
+                        follow,
+                        dest / (name + "-followup.png"),
+                        dict(episode_id=name + "   continuation", events={}, frames=41),
+                    )
                 done.add(name)
 
 

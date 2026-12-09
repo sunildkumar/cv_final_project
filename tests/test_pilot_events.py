@@ -74,3 +74,33 @@ def test_tilt_and_support_by_scene():
     a["rot"][0] = 0
     with pytest.raises(ValueError):
         analyze(**a)
+
+
+def test_followup_boundary_and_return():
+    from cv_final_project.video.pilot_followup import followup
+
+    def obs(n):
+        a = inputs(n)
+        return dict(
+            object_pos=a["pos"],
+            object_rot=a["rot"],
+            left_contact=a["left"],
+            right_contact=a["right"],
+            predicates=a["native"][:, None],
+            success=a["native"],
+            target_contact=np.ones(n, bool),
+            support_contact=a["other"],
+            qpos=a["pos"],
+            qvel=a["pos"],
+        )
+
+    a, b = obs(20), obs(41)
+    a["success"][-1] = True
+    b["success"][:] = True
+    b["success"][2] = False
+    r = followup(a, b, None)
+    assert r["loss_then_return"] and r["stable_end"] and not r["retained_always"]
+    assert r["first_settle_relative"] == 3
+    b["object_pos"][0] = 1
+    with pytest.raises(ValueError, match="misaligned"):
+        followup(a, b, None)

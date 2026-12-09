@@ -85,3 +85,15 @@ For release and recovery, restrict cutoffs to already confirmed grasp and
 tip respectively. Exclude negatives whose horizon intersects an unresolved
 terminal onset candidate. Report same-scene, same-cutoff disagreement among
 eligible attempts, which controls elapsed time as well as initial layout.
+
+## Conditional continuation endpoint, declared before production
+
+For native successes with a same-policy continuation, analyze the next
+40 samples separately. Verify the shared terminal state, drop the duplicate
+frame and keep original labels and clip support unchanged. Count native
+predicate retention at +2 s, uninterrupted retention, loss then return,
+terminal finger contact, target contact, terminal ten-sample stable released
+placement, and any tipping through follow-up. Report these conditional on
+native success, with missing follow-up explicitly counted. Continuing the
+policy changes the evaluation protocol. These outcomes cannot establish
+how a stopped robot would behave. No follow-up frame is a predictor input.
