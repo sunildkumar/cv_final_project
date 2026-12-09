@@ -131,3 +131,63 @@ reference. Report both reference-specific pre-onset AP and AP on the stricter
 intersection where the input precedes both onset times. The latter holds
 input membership fixed even when positive labels change. No repeated label
 is used for fitting, checkpoint selection or threshold calibration.
+
+## Interim validation evidence
+
+The [per-fit table](raw-validation-table.csv) includes exact revisions,
+W&B links, checkpoints, optimization diagnostics and alarm counts. Paths
+are relative to `~/cv-task3-token-training/outputs` on Bumbershoot.
+The [repeat table](raw-validation-repeat.csv) contains only aggregate metrics.
+All results below use the same 30 validation scenes, 44 successes and 101
+initially timed failures. We have not run held-out inference for this campaign.
+
+### Does adding 50 training scenes help?
+
+Observed pre-onset AP uses 1,422 windows. Active scoring includes decisions
+near termination and assumes the terminal state persists. The capacity-matched
+pooled MLP uses the same validation selection rule in all six fits.
+
+| Seed | Observed 140 | Observed 190 | Active 140 | Active 190 |
+|---|---:|---:|---:|---:|
+| 2026 | .678 | .651 | .572 | .568 |
+| 2027 | .649 | .701 | .512 | .618 |
+| 2028 | .673 | .679 | .553 | .601 |
+| Mean | .667 | .677 | .546 | .596 |
+
+Observed AP varies in direction across seeds. Sample standard deviations are
+.016 and .025 respectively. The active comparison looks more promising,
+although one seed declines slightly. The additional 250 training attempts
+yielded 65 successes, 178 timed failures and seven unresolved exclusions.
+
+### Would a second annotation count the same first warning?
+
+The repeat used the same Gemini prompt. It retained 97 timed failures, with
+13 timestamps moving by more than 3.2 s. These annotations are provisional.
+For each original seed-2026 fit, hold the active threshold fixed at its
+primary calibration (two of 44 successes alerted). Count the first alert
+only. Timely means positive lead up to 3.2 s inclusive. Neither includes
+misses. Paired counts are ordered both / primary only / repeat only / neither.
+
+| Model | Timely | Also ≥0.8 s lead | Active pre AP primary → repeat | Common pre AP primary → repeat |
+|---|---|---|---|---|
+| Pooled | 4 / 8 / 4 / 81 | 2 / 5 / 3 / 87 | .570 → .534 | .444 → .451 |
+| Raw | 7 / 10 / 6 / 74 | 2 / 7 / 4 / 84 | .590 → .548 | .477 → .476 |
+| Auxiliary | 5 / 13 / 5 / 74 | 0 / 6 / 6 / 85 | .569 → .513 | .431 → .430 |
+
+Many individual warnings change status. The AP difference shrinks on the
+common subset. Restricting to times before both annotations also removes
+some of the easiest near-onset decisions. Neither annotation is human truth.
+
+Regenerate both tables from the reporting checkout using this Bash command
+with the locked training environment. The checked-in tables strip the
+absolute output prefix. Restrict the directory list to the snapshot rows to
+reproduce an earlier snapshot.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=2
+root=~/cv-task3-token-training/outputs
+mapfile -t fits < <(find "$root/production" "$root/followups" -name selection.json -printf '%h\n' | sort)
+py=~/cv-task3-token-training/training/.venv/bin/python
+"$py" -m cv_final_project.raw_repeat ~/cv-moderate-extra/outputs/annotations/validation-repeat-v1.jsonl /tmp/validation-repeat.csv "${fits[@]}"
+"$py" -m cv_final_project.raw_table /tmp/validation-table.csv "${fits[@]}"
+```
