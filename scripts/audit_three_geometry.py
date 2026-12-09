@@ -133,6 +133,29 @@ def segment(path, row, task, rng, legacy):
                 and np.allclose(np.linalg.det(v), 1),
                 k,
             )
+    size = {
+        "book": [0.02775, 0.06216, 0.06046],
+        "bottle": [0.12534, 0.09438, 0.00147],
+        "bowl": [0, 0, 0],
+    }[task]
+    check(
+        np.allclose(a["target_size"], size, rtol=0, atol=1e-8), "pinned site dimensions"
+    )
+    offsets = a["contact_offsets"]
+    check(
+        len(offsets) == n + 1
+        and offsets[0] == 0
+        and offsets[-1] == len(a["contact_body"])
+        and np.all(np.diff(offsets) >= 0),
+        "contact offsets",
+    )
+    check(
+        all(
+            len(t[k]) == n - 1
+            for k in ("actions", "success", "terminated", "truncated", "rewards")
+        ),
+        "transition lengths",
+    )
     proposed = t["proposed_actions"].copy()
     check(proposed.shape == (n - 1, 7), "actions")
     if row["noise_std"]:
@@ -208,6 +231,7 @@ def audit(root, smoke, require, legacy):
         identity = h, r["initial_frame_sha256"]
         check(states.setdefault(seed, identity) == identity, "reset pairing")
         hashes = list(r["sampling_noise_sha256"])
+        check(len(hashes) == (r["steps"] + 49) // 50, "50-action policy draw cadence")
         ext = path / "continuation"
         if ext.exists():
             e = json.loads((ext / "extension.json").read_text())
@@ -241,6 +265,10 @@ def audit(root, smoke, require, legacy):
                 "contact overlap",
             )
             hashes += e["sampling_noise_sha256"]
+            check(
+                len(hashes) == (r["steps"] + 40 + 49) // 50,
+                "continuation reused queued policy actions",
+            )
         elif require:
             check(not y[-1], "missing extension")
         prev = draws.get(seed, hashes)
@@ -261,7 +289,10 @@ def audit(root, smoke, require, legacy):
         "coverage",
     )
     check(
-        len(set(states.values())) == len(states) == len({x[0] for x in draws.values()}),
+        len({x[0] for x in states.values()})
+        == len({x[1] for x in states.values()})
+        == len(states)
+        == len({x[0] for x in draws.values()}),
         "distinct scenes",
     )
     print("episodes, successes, extensions", summary)
