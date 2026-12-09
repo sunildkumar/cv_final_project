@@ -28,3 +28,7 @@ documented isolated environment. Production results remain pending.
 The execution agent ran both 30-update qualification fits on RTX 4090.
 The paired audit passed at f59611d. Recorded training-only errors without
 claiming full memorization. This cleared the parent-approved full pair.
+
+Added validation-only sealing with exact stopping-rule replay, matched hashes,
+training scales and immutable output. The CPU fixture checks audit binding
+and refuses to overwrite a seal. All 36 focused tests passed.

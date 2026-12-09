@@ -82,9 +82,16 @@ def test_paired_lightning_and_training_only_normalization(tmp_path, monkeypatch)
         results.append((config["shared_sha256"], history["order_sha256"], history["rng_sha256"]))
     assert results[0] == results[1]
 
-    from cv_final_project.physical_audit import verify
+    from cv_final_project.physical_audit import verify, write_seal
 
     checked = verify(tmp_path)
+    audit = tmp_path / "audit.json"
+    audit.write_text(json.dumps(checked))
+    seal = tmp_path / "seal.json"
+    write_seal(tmp_path, audit, seal)
+    assert train.read(seal)["audit_sha256"] == digest(audit)
+    with pytest.raises(FileExistsError):
+        write_seal(tmp_path, audit, seal)
     assert checked["aux_minus_direct"]["mean"]["windows"] == 64
     (tmp_path / "aux/predictions.csv").write_text("changed")
     with pytest.raises(ValueError, match="artifact changed"):

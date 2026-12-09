@@ -88,6 +88,19 @@ def verify(root, ridge=None):
         history = list(map(json.loads, (fit / "metrics.jsonl").read_text().splitlines()))
         histories.append(history)
         best = min(history, key=lambda row: row[split + "_mean_cm"])
+        if [r["epoch"] for r in history] != list(range(1, len(history) + 1)):
+            raise ValueError("noncontiguous history")
+        stop = first["epochs"]
+        if not first["tiny"]:
+            running = history[0]
+            for row in history:
+                if row[split + "_mean_cm"] < running[split + "_mean_cm"]:
+                    running = row
+                if row["epoch"] - running["epoch"] >= first["patience"]:
+                    stop = row["epoch"]
+                    break
+        if len(history) != stop:
+            raise ValueError("incomplete or overrun history")
         seal = read(fit / "selection.json")
         for field, name in (("config", "config.json"), ("predictions", "predictions.csv"), ("checkpoint", "best.pt")):
             if seal[field] != digest(fit / name):
@@ -128,13 +141,33 @@ def verify(root, ridge=None):
     return results
 
 
+def write_seal(root, audit, path):
+    config = read(root / "direct/config.json")
+    if config["tiny"]:
+        raise ValueError("qualification is not a validation selection")
+    fields = ("git", "manifest_sha256", "states_sha256", "lock_sha256", "windows", "selection",
+              "seed", "shared_sha256", "train_mean_cm", "train_std_cm", "horizon_frames")
+    result = {k: config[k] for k in fields}
+    result.update(scope="physical train/validation only", audit_sha256=digest(audit))
+    for arm in ("direct", "aux"):
+        fit = root / arm
+        result[arm] = dict(**read(fit / "selection.json"), history_sha256=digest(fit / "metrics.jsonl"),
+                           selection_sha256=digest(fit / "selection.json"))
+    with path.open("x") as stream:
+        json.dump(result, stream, indent=2, sort_keys=True, allow_nan=False)
+    print(digest(path), path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--ridge", type=Path)
+    parser.add_argument("--seal", type=Path)
     args = parser.parse_args()
     save(args.output, verify(args.root, args.ridge))
+    if args.seal:
+        write_seal(args.root, args.output, args.seal)
 
 
 if __name__ == "__main__":
