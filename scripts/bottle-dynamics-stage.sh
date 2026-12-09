@@ -18,7 +18,7 @@ case "$physical" in
     *) exit 2 ;;
 esac
 case "$module" in
-    bottle_dynamics|bottle_dynamics_probe|bottle_direct|bottle_finetune) ;;
+    bottle_dynamics|bottle_dynamics_probe|bottle_direct|bottle_finetune|bottle_scale_fit|bottle_scale_score) ;;
     *) exit 2 ;;
 esac
 

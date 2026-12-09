@@ -147,7 +147,8 @@ def _state(model):
 
 
 def _candidate(train, validation, model, rate, device, workers, run, *,
-               parameter_groups=None, epoch_zero=None):
+               parameter_groups=None, epoch_zero=None, max_epochs=MAX_EPOCHS,
+               min_epochs=0, patience=PATIENCE):
     optimizer = torch.optim.AdamW(
         model.parameters() if parameter_groups is None else parameter_groups,
         lr=rate, weight_decay=0.01,
@@ -158,7 +159,7 @@ def _candidate(train, validation, model, rate, device, workers, run, *,
     initial_head = model.head.weight.detach().clone()
     history, all_logits = [], []
     best_key = (float("inf"), 0, rate)
-    for epoch in range(MAX_EPOCHS + 1):
+    for epoch in range(max_epochs + 1):
         if epoch == 0 and epoch_zero is not None:
             train_stats, val_stats, logits = epoch_zero
         else:
@@ -186,7 +187,7 @@ def _candidate(train, validation, model, rate, device, workers, run, *,
         key = (val_stats["bce"], epoch, rate)
         if key < best_key:
             best_key, best_state = key, _state(model)
-        if epoch - best_key[1] == PATIENCE:
+        if epoch >= min_epochs and epoch - best_key[1] >= patience:
             break
     if (history[-1]["projection_change_l2"] == 0.0
             or not any(row.get("train_projection_gradient_norm", 0.0) > 0 for row in history)
