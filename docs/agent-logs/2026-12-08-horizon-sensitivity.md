@@ -1,0 +1,5 @@
+# 2026-12-08 — Horizon sensitivity
+
+The audit agent independently reconstructed eligibility, targets, elapsed-time scores and first-alert metrics. Training and model agents own fitting and the primary analysis. Tools used include Git, Python, SSH and pytest. No matching human review exports were found at the top level of Downloads. No review corrections were used.
+
+All 2,000 trajectory timestamp arrays exactly matched frame index divided by 20. Independent key and label maps agreed with monitor_targets at c92cee4 on every split and horizon. Thirteen streaming tests and two audit fixture tests passed. Review identified a float32 serialization risk for clock thresholds in active replay. The trainer changed export precision and this audit restores float32 explicitly. This is a code-level verification of causal heads, not a guarantee against every predictive shortcut in encoded video.
