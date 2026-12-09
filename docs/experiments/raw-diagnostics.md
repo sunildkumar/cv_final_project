@@ -109,3 +109,27 @@ audit() { uv run --locked --with matplotlib==3.11.2 python -m cv_final_project.r
 audit "$runs/tiny" "$tokens/qualification.jsonl" "$pooled" "$labels" outputs/raw-diagnostics/tiny --tiny
 audit "$runs/production" "$tokens/manifest.jsonl" "$pooled" "$labels" outputs/raw-diagnostics/production
 ```
+
+### Production fitting
+
+Use revision `a196afe` with the paths above. The raw and auxiliary arms
+ran on separate RTX 4090 devices on Bumbershoot2. The pooled arm ran on
+an RTX 3090 on Bumbershoot1. Both hosts verified the 812 eligible files
+(91,205,244,416 bytes) before fitting. On Bumbershoot2 run the first
+stage command. On Bumbershoot1 run the second to save the exact means.
+Run each fit on its leased device.
+
+```sh
+export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2 WANDB_ENTITY=cv-final-project
+trainpy() { uv run --project training --locked --no-sync --env-file ~/cv_final_project/.env python -m "cv_final_project.$1" "${@:2}"; }
+trainpy raw_stage --manifest "$tokens/manifest.jsonl" --labels "$labels"
+trainpy raw_stage --manifest "$tokens/manifest.jsonl" --labels "$labels" --output "$runs/pooled-train-val.npz"
+fit() {
+  local arm=$1
+  shift
+  trainpy raw_train fit --arm "$arm" --manifest "$tokens/manifest.jsonl" --labels "$labels" --output "$runs/production/$arm" --batch-size 8 --device gpu --wandb online --workers 2 --lr .0001 --coefficient 1 --patience 8 --epochs 40 "$@"
+}
+fit raw
+fit aux
+fit pooled --pooled-cache "$runs/pooled-train-val.npz"
+```
