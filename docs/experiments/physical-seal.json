@@ -1,0 +1,357 @@
+{
+  "arms": [
+    "zero",
+    "one",
+    "hundred"
+  ],
+  "bootstrap": {
+    "draws": 2000,
+    "seed": 20261209,
+    "unit": "scene"
+  },
+  "controls": {
+    "bias": [
+      2.7044357196561184,
+      2.6401279938243745,
+      92.30839463329731,
+      3.4748336356601284,
+      12.90817575973777,
+      97.34005628649638,
+      -6.979465240545027
+    ],
+    "time": {
+      "111": [
+        1.8915962499231738,
+        3.888110963918956,
+        92.32633158681121,
+        0.5154086986192842,
+        5.931825105803741,
+        103.20586798201332,
+        -14.833210827006132
+      ],
+      "127": [
+        1.875755955841066,
+        4.567958340680933,
+        92.15702925268816,
+        2.755592897732443,
+        4.275659567812605,
+        99.5919891824028,
+        -13.618676669090744
+      ],
+      "143": [
+        1.9016757898367984,
+        6.345021246288892,
+        91.99842283188114,
+        3.2746558965210353,
+        10.25732067587992,
+        96.133611438769,
+        -8.945914532017154
+      ],
+      "15": [
+        3.28420664498098,
+        -6.082207599078972,
+        90.18323654124019,
+        -0.6773833817657842,
+        -5.95939812731332,
+        93.5222949964088,
+        -14.981748294239885
+      ],
+      "159": [
+        2.147692869543804,
+        6.330420288711853,
+        91.82075645122491,
+        3.2491009894446,
+        15.217736803460568,
+        95.08650851864056,
+        -4.627001378681007
+      ],
+      "175": [
+        2.3831082362768234,
+        5.067689226384688,
+        91.66244564752465,
+        3.320261767452499,
+        17.01779882365412,
+        94.93673012386046,
+        -3.1255051726677294
+      ],
+      "191": [
+        2.450939883185026,
+        4.514380736157388,
+        91.60842385492127,
+        3.577250371819957,
+        17.36179110585225,
+        94.8800298318012,
+        -2.7492278551199085
+      ],
+      "207": [
+        2.5020894646111027,
+        3.8852708033623973,
+        91.56276542564902,
+        3.9232135248882383,
+        17.563579821672253,
+        94.65769393143628,
+        -2.622254919685267
+      ],
+      "223": [
+        2.5457590766747478,
+        3.714941473121847,
+        91.55134742965674,
+        4.158895533930169,
+        17.879827518946417,
+        94.59476625825619,
+        -2.4203155093905133
+      ],
+      "239": [
+        2.5498015670098813,
+        3.624813892029799,
+        91.53544218603776,
+        4.311073695568392,
+        18.05276235350981,
+        94.65408575123467,
+        -2.309687706711674
+      ],
+      "255": [
+        2.573076584765308,
+        3.5014184431233324,
+        91.51303188544033,
+        4.67152710981438,
+        18.120833759990425,
+        94.6268153701274,
+        -2.247447448926953
+      ],
+      "271": [
+        2.5906174452529327,
+        3.3148264620014953,
+        91.47844738739398,
+        5.051353446935225,
+        18.231781941439696,
+        94.64815889014051,
+        -2.2439251782344427
+      ],
+      "287": [
+        2.5867357226884726,
+        3.332207877070796,
+        91.46487204359423,
+        5.345949030543749,
+        18.311852162243184,
+        94.69668008878857,
+        -2.211793861388577
+      ],
+      "303": [
+        2.6103174894239682,
+        3.1852847018902892,
+        91.40942535875246,
+        5.475838139957251,
+        18.4020792175626,
+        94.57995483732529,
+        -2.1407145835541765
+      ],
+      "31": [
+        4.619391446093939,
+        -6.176484927976355,
+        93.58884080324312,
+        1.621864651950968,
+        -5.9354375425139905,
+        100.61376257381379,
+        -14.979616312169895
+      ],
+      "319": [
+        2.624224871844208,
+        3.1401301103388235,
+        91.38276840875312,
+        5.812200447249466,
+        18.48037289937222,
+        94.67833018595668,
+        -2.1166045151800756
+      ],
+      "335": [
+        2.6364737160510128,
+        3.1509001109072434,
+        91.38111582228588,
+        6.19000314784231,
+        18.559378294809854,
+        94.80837563282054,
+        -2.1075955053911626
+      ],
+      "351": [
+        2.641778592132132,
+        3.2108543185465206,
+        91.3413811759162,
+        6.177437908835529,
+        18.445492832469533,
+        94.53066672378333,
+        -2.055063133813045
+      ],
+      "367": [
+        2.6567995682096353,
+        3.1464624456859447,
+        91.32981464934122,
+        6.50818094014732,
+        18.779277034081286,
+        94.65889054993853,
+        -2.0254897156469873
+      ],
+      "383": [
+        2.6695074743684253,
+        3.1072132766249436,
+        91.324239447089,
+        6.9282097377346865,
+        18.806168299900914,
+        94.85716017618118,
+        -2.026023918754991
+      ],
+      "399": [
+        2.692008047416208,
+        2.9923258259849668,
+        91.29768589125567,
+        6.9195505142323395,
+        18.433242370651445,
+        94.56458900816203,
+        -1.9930723922798355
+      ],
+      "415": [
+        2.7359658606615103,
+        2.8817443280810067,
+        91.28660618378802,
+        7.147696637262543,
+        18.969457711102265,
+        94.68338985104232,
+        -1.9506134378170774
+      ],
+      "431": [
+        2.761238049147453,
+        2.887921552535546,
+        91.2807386500131,
+        7.609737945593865,
+        18.98657175304172,
+        94.9868210372736,
+        -1.9434992334958827
+      ],
+      "447": [
+        2.7861718066140684,
+        2.818254222351809,
+        91.25947599771568,
+        7.606244375591728,
+        18.298296133390163,
+        94.71037617724721,
+        -1.942077560123224
+      ],
+      "47": [
+        5.074427239311356,
+        -2.236718212474212,
+        98.58519754157483,
+        2.5628275706365677,
+        1.7449772621324937,
+        110.43790176622123,
+        -14.979303521538293
+      ],
+      "63": [
+        3.33070824480095,
+        2.431166686894043,
+        97.07253161047352,
+        -0.5536414031612352,
+        10.244841125790629,
+        107.36627340635854,
+        -14.974008658033172
+      ],
+      "79": [
+        2.1698855953657814,
+        3.650827471180116,
+        94.03232837261532,
+        -2.9563853706418923,
+        12.3277165054783,
+        100.6067408754627,
+        -14.932423496797837
+      ],
+      "95": [
+        1.9292996675192762,
+        3.805246338877763,
+        92.79217682372787,
+        -2.4372027218692054,
+        11.10023369875351,
+        101.07103842769708,
+        -14.859580628669194
+      ]
+    }
+  },
+  "features": [
+    "pooled",
+    "grid"
+  ],
+  "files": {
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/cache.json": "2bd4c12388a76d35c982105efd4d5517feca3c0662f34f7ed88f8495d8eb8657",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/hidden-cache.json": "1591965de896df5b33eca848c1ac142609549021329ec73f78327dc4e79806d7",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/hidden-models/grid-current_hidden.npz": "4a16599e49a71c1d3b5234b09685db88eca6ec62014440c87211398506d7b254",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/hidden-models/grid-hidden.npz": "c36651eebcf28df5d4861ea3aa7adfb64b01ff9139a9e05d67fd74d830ad2a6e",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/hidden-models/pooled-current_hidden.npz": "889d752cfbe0b2ef8ef4ac1f6bc4ce78c42be6c065d3bd790074515d49deae2c",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/hidden-models/pooled-hidden.npz": "d07c20337990c836864b0ea029a39c0fdd5576687187ddaae9fca9a33c836e88",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/hidden.csv": "77398980b73e8712d219e33a736f961122eb130d2fcd2cadc5e6618158f6cddf",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/hidden.json": "e7c4eb1f8b9d350519c9cecc21b224d60047373fba2367ae6a03ffd155f359aa",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/predictions.csv": "dcf0d3c52145aae8df187138981e03df3f3f29a4e133d09ee817f751fa0de466",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/refit-models/grid-concat.npz": "14393fc36bc72ab8390e628972559f9d4485d1eef18bc12bedba5edfe8aa9c61",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/refit-models/grid-refit.npz": "b3f26ec7a131b0ad37a1a53593193db4dbcc1a5c6852c78dfb72954d5acd7525",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/refit-models/pooled-concat.npz": "a638453d43cc4eaab54d1864fd5c5c3cdffb1b391b3c54242d95aed6c58f624a",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/refit-models/pooled-refit.npz": "b8f6b45722dea4ad8de4e62fd4e6f3233adf8e887cf59eefbdeb3b1e0d0c3a99",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/refit.csv": "f34963fceda8552c95bc5ba8a59eb9592cf531c02eba956882d6ba56bf0a523a",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/refit.json": "673acba5eb203aa431616e83f0bb6a226ce7fbfb38667b06300c880c38a0514d",
+    "/millcreek/home/sunil/cv-state-probes/outputs/hundred/results.json": "9a87242a865144ed93dd857239a54b3cd23138295c643bfdf27520da2a4d635f",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/cache.json": "7d42d1b0b5e724b44e5f26ebc52d5e4b662af3449bb527bc559ec4dc00ee9470",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/decoders/grid-current.npz": "b4b47d2774f95e68febf92998e7f32523577c99b176922eaad7ed9b0ecc25c07",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/decoders/grid-direct.npz": "c02ad3bc868be21b9714b51d6bf4353c940e6077ee01581aaafb5a9254fb567d",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/decoders/pooled-current.npz": "c4b6b3585345fd0ab84bc1641ec8451cfd42f3c201ca4aec9189102a1463fb24",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/decoders/pooled-direct.npz": "624d91bc2af0c5e048a45081f08fdc816318013f1eaa2aa6c8bd62cd8ba97219",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/hidden-cache.json": "d89f68626f2514390e8059e6717656a1268d0a1f506347d170d1cd8c62e597aa",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/hidden-models/grid-current_hidden.npz": "589c3736a23f0cb203e881552ff495edb2e36564f213d939ae8fed129809dab4",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/hidden-models/grid-hidden.npz": "9e0f04d39289da68f7f09fe49d26082cf3f85630e08fd08c51959cdf53615199",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/hidden-models/pooled-current_hidden.npz": "212fa3972ae02a94d357e585a4d453fd2715a808825e35928acaf1bcadc9bb7c",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/hidden-models/pooled-hidden.npz": "6a3b243b48bd634a3ca2adc07145847f927082d93c9144efc537b245f6e0257e",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/hidden.csv": "0b3a346f9c5e14af6dd0e280c3df0e7f63cab6f313987c030889966914f52bc3",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/hidden.json": "524ef6d344e90d33c25f8404f19756a4cc6702ab70b53957ce173dd907403851",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/predictions.csv": "03bf8167c0da1749ff315b33f7c2fb329e901d69afef7fb6dafb9cdb1cefccf5",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/refit-models/grid-concat.npz": "3c696c8a978e8a3c14785f11d54533955d1f9538dffafe3ebcd766ed278839e0",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/refit-models/grid-refit.npz": "2585f0e3fca4422f7f52e856da23dcea8b7161fabda56d57dd0d91cab813f448",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/refit-models/pooled-concat.npz": "ab4bb9a8719f5de0161c3025a4f3df5c1dda17d7e15539975bbb7a5869b6bf16",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/refit-models/pooled-refit.npz": "1f7ecef6ad4e938c67b9bc160b8a95a1bfc5ecac8097858eb5f75f32399c50a7",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/refit.csv": "50691bae59a8d5ecbfb9bd25f7a516d94e48c222fc1a87dce3bb15076c7f92b2",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/refit.json": "3fc5d1e19c4c14d504ae17a061a9f21df0f955c3a388d1ae8522cfea787c6a75",
+    "/millcreek/home/sunil/cv-state-probes/outputs/one/results.json": "b0c6628136a216852b1d581cb93c245642db52611f75fe082ed9453ef73e1118",
+    "/millcreek/home/sunil/cv-state-probes/outputs/zero/hidden-cache.json": "cc049070f46e9a78fd849f1b281445f9dfd9e5b207caec854ea04d90a65d4b7a",
+    "/millcreek/home/sunil/cv-state-probes/outputs/zero/hidden-models/grid-current_hidden.npz": "4e1119c82f857fb754b8c175157934f250394e141edbd285f50dcf04cb5c5432",
+    "/millcreek/home/sunil/cv-state-probes/outputs/zero/hidden-models/grid-hidden.npz": "87e4b7e377fac477b4e389384d644edb24941bcbe4becfe2e3c2deeb81579a85",
+    "/millcreek/home/sunil/cv-state-probes/outputs/zero/hidden-models/pooled-current_hidden.npz": "de3300afd339daf6f6805d0f3f53daa442d9297016604fbeb9809bb276890883",
+    "/millcreek/home/sunil/cv-state-probes/outputs/zero/hidden-models/pooled-hidden.npz": "7c9d317d1cdda02ce9b8c8dde97fd9678fb1185a1f87870d58f8ae3545f05749",
+    "/millcreek/home/sunil/cv-state-probes/outputs/zero/hidden.csv": "345116fa51e729b91ae6beab8017b3ec40c98238d7518cf1e12b82f73d85f311",
+    "/millcreek/home/sunil/cv-state-probes/outputs/zero/hidden.json": "60d3632dd978d6b63ed19eace5e3703d08697073a90b4dd10dd908043f587c3d",
+    "/millcreek/home/sunil/cv-task3-token-training/outputs/followups/lambda100/aux/best.pt": "b7088399de014ed18cb43f3bf5f15a2b3954fbe44c4dd895fcb206b48cf82cbb",
+    "/millcreek/home/sunil/cv-task3-token-training/outputs/followups/lambda100/aux/selection.json": "3a883b0f73c2daaff34b3fc06dd8325e157277cbd06f4d881be75105f835c65a",
+    "/millcreek/home/sunil/cv-task3-token-training/outputs/production/aux/best.pt": "2ab55c62775abb1ea83db3b09596c64110b86f73c94857f6ca98eb02abdc7812",
+    "/millcreek/home/sunil/cv-task3-token-training/outputs/production/aux/selection.json": "cec410cb7d1ecf2d24ada8a2c32d892cf97f5313151574d88a519e95a2f14710",
+    "/millcreek/home/sunil/cv-task3-token-training/outputs/production/raw/best.pt": "37040edc282867cf34fcca5d0521eb519399452696a2c78bc7ce8e9bc1fa4ac5",
+    "/millcreek/home/sunil/cv-task3-token-training/outputs/production/raw/selection.json": "c79584af9f2123adfa94c04dfc5b3b8fefb75077dae3f6e044ec71df864dd62d"
+  },
+  "git": "da5a343014d66d73b51ad3fd3e6e6ea0be9a47ce",
+  "hidden_methods": [
+    "hidden",
+    "current_hidden"
+  ],
+  "horizon_frames": 64,
+  "manifest": "/millcreek/home/sunil/cv-task3-tokens/outputs/production/manifest.jsonl",
+  "manifest_sha256": "6bf2ad09790f1d85409c7b5e8eb62c1fffd976e1ba46c2633ea6ecb074bac991",
+  "methods": [
+    "current",
+    "copy",
+    "direct",
+    "oracle",
+    "forecast",
+    "refit",
+    "concat"
+  ],
+  "metric": "mean Euclidean cm per object, equal object mean",
+  "motion_cm": 2,
+  "root": "/millcreek/home/sunil/cv-state-probes/outputs",
+  "seed": 2026,
+  "test_scenes": [
+    170,
+    199
+  ]
+}

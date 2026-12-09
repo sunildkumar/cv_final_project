@@ -157,3 +157,23 @@ The no-auxiliary classifier is the matched seed-2026 production/raw checkpoint a
 The [epoch-24 λ=100 classifier](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/vxyd1wth) produces tokens that the **same** frozen current-state decoders read more accurately. The pooled forecast errors are 4.46 cm bowl, 4.26 gripper and 1.47 drawer (mean 3.40). Grid gives 4.06, 4.35 and 1.63 cm (mean 3.35). Both beat λ=1 transfer and remain worse than direct ridge. Against direct, pooled error is higher by 0.46 cm [0.40, 0.52] and grid by 0.45 [0.38, 0.51]. [W&B transfer run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/33ye2359). Reproduce its figures by replacing one with hundred and --weight 1 with --weight 100 in the earlier command.
 
 The λ=100 extraction ran on Bumbershoot1 GPU 1 (RTX 3090). An initial guard rejected tiny real-summary differences from the 4090 base. Revision 210057b preserves the original byte-identical real summaries, verifies simulator targets exactly and checks the independent replay. Maximum relative L2 change across real summaries was 4.82 × 10⁻⁸ or less. All reported comparisons reuse the original real-token controls.
+
+### Release procedure
+
+At the end of validation use a clean detached checkout of da5a343014d66d73b51ad3fd3e6e6ea0be9a47ce. The seal includes absolute artifact locations on shared storage. Rebuilding elsewhere changes its digest. Recompute the validation evidence first and independently review the new digest. The scoring command checks both the exact release digest and source revision before loading any evaluation payload. The held-out comparison includes all three hidden-state transforms, both residual predictors, and all predeclared decoders and controls. The held-out scene bootstrap uses the same 2,000 paired draws and seed. No model is selected by this score.
+
+```sh
+export PYTHONPATH="$PWD/src" OPENBLAS_NUM_THREADS=1
+py=$HOME/cv-task3-token-training/training/.venv/bin/python
+"$py" scripts/check-state-refit.py "$out/one"
+"$py" scripts/check-state-refit.py "$out/hundred"
+"$py" -m cv_final_project.state_compare "$out" zero one hundred
+"$py" scripts/state-evidence.py "$out" "$out/evidence-final.csv" zero one hundred
+"$py" -m cv_final_project.state_release seal "$out" "$out/physical-seal.json"
+# Only after separate release of the printed digest
+bash scripts/state-score.sh 0 "$out/physical-seal.json" "$APPROVED_SHA256" "$out/heldout"
+uv run --locked --no-sync --project training --env-file "$HOME/cv_final_project/.env" \
+  python scripts/log-state-release.py "$out/physical-seal.json" "$out/heldout/report.json"
+```
+
+The held-out checker separately reads the simulator arrays, reconstructs complete pairs and endpoint displacement masks, checks the truth rows and recomputes distances and intervals from flat exports. Its agreement verifies scoring consistency. These overlapping windows are not independent examples, and the intervals omit training seed and checkpoint uncertainty.
