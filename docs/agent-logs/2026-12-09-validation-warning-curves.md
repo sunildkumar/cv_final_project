@@ -22,3 +22,5 @@ matched all 21 native/common rows for hard AP, pre-onset AP, false alarms,
 hard timely warnings, empirical and Gaussian credit, including minimum
 lead variants. The four paired mean differences also matched. The training
 agent supplied the bootstrap intervals. Three CPU boundary tests passed.
+
+Codex inspected the single-slide comparison against the 12 sealed test rows.

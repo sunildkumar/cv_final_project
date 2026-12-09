@@ -101,3 +101,9 @@ done < /tmp/pooled-list
 uv run --no-project python scripts/audit_pooled_holdout.py "$root" "$manifest" "$labels" "$five" /tmp/test-horizons.csv /tmp/test-horizon-intervals.csv
 uv run --locked --with matplotlib==3.11.2 python scripts/plot_warning_horizons.py /tmp/test-horizons.csv "$root/diagnostics/warnings/test" --intervals /tmp/test-horizon-intervals.csv --split test
 ```
+
+For a single slide comparing timely and false alarms at the common
+3.2-second scoring horizon, run
+`uv run --locked --with matplotlib==3.11.2 python scripts/plot_pooled_alarm_tradeoff.py /tmp/test-horizons.csv outputs/warnings/test`.
+The chart shows each seed and its group mean. Thresholds remain frozen
+from validation.
