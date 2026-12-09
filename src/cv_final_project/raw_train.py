@@ -53,9 +53,9 @@ def batch_losses(model, batch):
     return logits, bce, weighted, mse, persistence
 
 
-def gradient_probe(model, batch, coefficient):
+def gradient_probe(model, batch, coefficient, losses=batch_losses):
     """Isolate the shared first block. The final visual outputs do not feed final CLS."""
-    _, _, weighted, mse, _ = batch_losses(model, batch)
+    _, _, weighted, mse, _ = losses(model, batch)
     params = list(model.probe().parameters())
 
     def gradient(loss, keep=False):
@@ -177,6 +177,21 @@ class Experiment(pl.LightningModule):
         self.norms, self.losses = [], []
         self.batch_ids = []
 
+    losses_for_batch = staticmethod(batch_losses)
+
+    def probe_metrics(self):
+        return gradient_probe(self.model, move(self.probe, self.device), self.args.coefficient,
+                              self.losses_for_batch)
+
+    def evaluation(self, loader, onsets, context):
+        values, rows = evaluate(self.model, loader, self.device, context, onsets, horizon=self.args.horizon_frames)
+        values["loss"] = values["weighted_bce"] + self.args.coefficient * values.get("aux_mse", 0.)
+        return values, rows
+
+    def selection(self, metrics):
+        key = "train_preonset_ap" if self.args.tiny else "val_preonset_ap"
+        return key, metrics[key]
+
     def configure_optimizers(self):
         opt = torch.optim.AdamW(self.model.parameters(), lr=self.args.lr, weight_decay=self.args.weight_decay)
         warmup = max(1, math.ceil(self.trainer.estimated_stepping_batches * .05))
@@ -186,7 +201,7 @@ class Experiment(pl.LightningModule):
     def on_train_start(self):
         self.model.eval()
         with torch.enable_grad(), self.trainer.precision_plugin.forward_context():
-            initial = gradient_probe(self.model, move(self.probe, self.device), self.args.coefficient)
+            initial = self.probe_metrics()
         save(self.args.output / "initial.json", initial)
         for logger in self.loggers:
             logger.log_metrics({"initial_" + k: v for k, v in initial.items()}, step=0)
@@ -204,7 +219,7 @@ class Experiment(pl.LightningModule):
     def training_step(self, batch, batch_idx):
         state = torch.cuda.get_rng_state(self.device) if self.device.type == "cuda" else torch.get_rng_state()
         self.rng.update(state.cpu().numpy().tobytes())
-        _, _, weighted, mse, _ = batch_losses(self.model, batch)
+        _, _, weighted, mse, _ = self.losses_for_batch(self.model, batch)
         loss = weighted.mean()
         if mse is not None and mse.numel():
             loss = loss + self.args.coefficient * mse.mean()
@@ -234,18 +249,16 @@ class Experiment(pl.LightningModule):
         self.norms.clear()
         self.batch_ids.clear()
         with torch.enable_grad(), context():
-            metrics.update(gradient_probe(self.model, move(self.probe, self.device), self.args.coefficient))
+            metrics.update(self.probe_metrics())
         for split, (loader, onsets) in self.evaluations.items():
-            values, rows = evaluate(self.model, loader, self.device, context, onsets, horizon=self.args.horizon_frames)
-            values["loss"] = values["weighted_bce"] + self.args.coefficient * values.get("aux_mse", 0.)
+            values, rows = self.evaluation(loader, onsets, context)
             metrics.update({split + "_" + k: v for k, v in values.items()})
         metrics["epoch_seconds"] = time.perf_counter() - self.started
         if self.device.type == "cuda":
             metrics["peak_gpu_gib"] = torch.cuda.max_memory_allocated(self.device) / 2**30
         if not all(math.isfinite(v) for v in metrics.values()):
             raise ValueError("nonfinite optimization or evaluation metric")
-        key = "train_preonset_ap" if self.args.tiny else "val_preonset_ap"
-        score = metrics[key]
+        key, score = self.selection(metrics)
         out = self.args.output
         if score > self.best:
             self.best, self.best_epoch = score, epoch

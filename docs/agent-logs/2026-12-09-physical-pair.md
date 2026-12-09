@@ -4,3 +4,13 @@ The training agent owns the matched raw-token regression comparison.
 The data agent independently reconstructs simulator targets for cheaper
 probes. The execution agent coordinates leased qualification runs.
 The parent requested qualification before any large fits. No test release.
+
+The first staging attempt encountered a partially installed Torch during
+environment setup. The execution agent retried using an existing environment
+with the same lock and successfully verified state archives. The training
+agent factored the existing Lightning loop into shared loss, probe and
+selection hooks. Nineteen focused CPU tests passed, including training-only
+normalization, paired initialization and order, exact future alignment,
+motion boundaries, receipt tampering and original forecast regression tests.
+No human label verification was involved. See the
+[experiment report](../experiments/physical-pair.md).

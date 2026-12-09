@@ -1,0 +1,64 @@
+# Does predicting future visual tokens help forecast physical state?
+
+## Protocol before qualification
+
+Use the original moderate Task 3 scenes 0–139 for training and 140–169 for
+validation. Include unresolved episodes. Read only train/validation token
+payloads and simulator states. Do not run test. The input is a single frozen
+16-frame V-JEPA 2 clip with 2,048 tokens of width 1,024. At cutoffs 15, 31,
+47, … keep a window exactly when frame t+64 exists, including terminal
+targets. Both arms see identical windows. This yields 16,090 windows across
+700 training episodes and 3,471 across 150 validation episodes.
+
+The only supervised state input to the loss is the future bowl XYZ,
+gripper XYZ and signed drawer joint coordinate. Convert metres to cm.
+Standardize each coordinate using its training-window population mean and
+standard deviation. Predict absolute standardized state using seven linear
+CLS outputs on the [same two-block raw head](raw-token-forecast.md).
+Average squared error within each of three groups, then average groups and
+windows equally. The auxiliary arm also predicts the token array exactly
+four clips ahead via the shared tokenwise residual linear map. Add unscaled
+mean token MSE with coefficient one. No future features or simulator state
+enter either forward prediction.
+
+Use the existing Lightning loop, fixed seed 2026, common shared weights,
+order and CUDA RNG traces. AdamW at 1e-4, weight decay .01, 5% warmup,
+gradient clip 1, dropout .1, no augmentation, bf16 on GPU. Microbatch 8,
+accumulate 8 for effective batch 64. Evaluate train and validation in eval
+mode every epoch. Record the auxiliary/main gradient norm ratio and cosine
+on a fixed training microbatch at the first shared block. Use the first
+minimum validation mean cm, up to 40 epochs with patience 8. Never tune on
+test. One seed is exploratory.
+
+Report mean per-window Euclidean cm for each XYZ group and mean absolute
+cm for the drawer, then their equal mean. Separately for each group report
+windows moving at least 2 cm between cutoff and target and the complement.
+This retrospective stratification uses simulator truth. Copying true current
+state is a privileged comparator. Compare with the separate frozen ridge
+probes on matching windows. Auxiliary skill is one minus mean token MSE
+divided by copying the current tokens' mean error against future tokens.
+
+Qualification uses only 64 seeded training windows, 30 epochs (30 updates)
+and training-error selection. It keeps the full training-only standardization
+and reads no validation examples for fitting or model evaluation. Qualification
+does not support generalization claims. Full fits await review of probe evidence.
+
+## Commands
+
+Use the locked GPU environment in training, an allocated device and project
+W&B credentials. On Bumbershoot use `~/cv-task3-physical`. The token manifest
+SHA256 is 6bf2ad09790f1d85409c7b5e8eb62c1fffd976e1ba46c2633ea6ecb074bac991.
+Staging at 81b66ed checks each receipt, video identity and state archive hash.
+State JSONL SHA256 is 536a7e0420fdea8062e3ab7504a7e8885ff417cf9ea4cb9c4b40e5be3f0ee1b4.
+
+```bash
+export PYTHONPATH=src
+py=training/.venv/bin/python
+manifest=~/cv-task3-tokens/outputs/production/manifest.jsonl
+"$py" -m cv_final_project.physical_data --manifest "$manifest" \
+  --root ~/cv-task3-moderate/outputs/production --output outputs/states.jsonl
+for arm in direct aux; do
+  "$py" -m cv_final_project.physical_train --manifest "$manifest" --states outputs/states.jsonl \
+    --arm "$arm" --tiny --workers 0 --device gpu --wandb online --output "outputs/tiny/$arm"
+done
+```

@@ -31,13 +31,13 @@ class Block(nn.Module):
 
 
 class TokenHead(nn.Module):
-    def __init__(self, auxiliary=False, width=1024, heads=16, dropout=.1, depth=2):
+    def __init__(self, auxiliary=False, width=1024, heads=16, dropout=.1, depth=2, outputs=1):
         super().__init__()
         self.cls = nn.Parameter(torch.empty(1, 1, width))
         nn.init.normal_(self.cls, std=.02)
         self.blocks = nn.Sequential(*(Block(width, heads, dropout) for _ in range(depth)))
         self.norm = nn.LayerNorm(width)
-        self.classifier = nn.Linear(width, 1)
+        self.classifier = nn.Linear(width, outputs)
         # Construct last so adding the auxiliary task never changes shared initialization.
         self.delta = nn.Linear(width, width) if auxiliary else None
 
