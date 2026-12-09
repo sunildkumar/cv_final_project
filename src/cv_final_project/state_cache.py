@@ -96,6 +96,8 @@ def run(fit, videos, out):
     )
     model.cuda().eval()
     hashes = {}
+    prior = {} if first else read(out / "one/cache.json")["hashes"]
+    max_base_drift = 0.0
     for i, r in enumerate(inventory(path)):
         e = r["episode_id"]
         val = r["split"] == "val"
@@ -115,7 +117,18 @@ def run(fit, videos, out):
         require(receipt["episode_id"] == e and receipt["frames"] == r["frames"], e)
         with checked(root / "observables.npz", receipt["observables_sha256"]) as z:
             y = state(z, r["frames"])
-        hashes[e] = dict(base=write(base, dict(state=y, **compact(x))))
+        if first:
+            hashes[e] = dict(base=write(base, dict(state=y, **compact(x))))
+        else:
+            with checked(base, prior[e]["base"]) as saved:
+                require(np.array_equal(saved["state"], y), "changed state")
+                for k, v in compact(x).items():
+                    drift = float(
+                        np.linalg.norm(saved[k] - v) / np.linalg.norm(saved[k])
+                    )
+                    require(drift < 1e-4, "changed real-token summary")
+                    max_base_drift = max(max_base_drift, drift)
+            hashes[e] = dict(base=prior[e]["base"])
         if val:
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 pred = torch.cat([model(b)[1].float() for b in x[:-4].split(8)])
@@ -126,6 +139,7 @@ def run(fit, videos, out):
             print(i, e, flush=True)
     meta = dict(
         hashes=hashes,
+        max_base_drift=max_base_drift,
         fit=str(fit),
         checkpoint=seal["checkpoint"],
         epoch=seal["epoch"],
