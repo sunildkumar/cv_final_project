@@ -37,3 +37,46 @@ carrying terminal state forward while preserving scores and thresholds.
 The clock falls back to 0.5 at unsupported training times. Also compare on
 the intersection of observed support across all horizons and stratify recall
 by actual lead. Adjacent windows and attempts from one scene are dependent.
+
+## Reproduction
+
+Training and scoring use a19cc6c. The frozen protocol commit c92cee4 was
+followed by a CSV precision correction before launch. Run on the shared
+Bumbershoot filesystem from the checkout at `~/cv-task3-horizons`. Use a
+fresh output root when repeating. Assign a leased GPU via CUDA_VISIBLE_DEVICES
+for fitting. The original run sharded each matrix with --only, sharing one
+plan.json per group. Test scoring is CPU. W&B uses cv-final-project and
+libero-forecasting. Install uv and configure the project credentials first.
+
+```bash
+set -euo pipefail
+uv sync --project training --locked --extra cu128
+export OMP_NUM_THREADS=2
+run() { uv run --project training --no-sync --env-file "$HOME/cv_final_project/.env" python "$@"; }
+c=~/cv-task3-moderate-cache/outputs
+for frames in 64 0 16 32 48 96; do
+  seconds=$(python3 -c "print($frames/20)")
+  for cohort in original moderate; do
+    out=outputs/$cohort/h$frames
+    cache=$c/production
+    labels=~/cv-task3-moderate/outputs/annotations/labels.jsonl
+    extra=()
+    if [[ $cohort == original ]]; then
+      cache=~/cv-task3-cache/outputs/production
+      labels=~/cv-task3-pilot/outputs/gemini326/labels.jsonl
+      extra=(--reset-manifest "$c/original/reset/manifest.jsonl")
+    fi
+    matrix=(--target monitor --reset include --horizon "$seconds" --cache "$cache" --labels "$labels" --output "$out" "${extra[@]}")
+    audit=("$out" "$cache/vjepa/manifest.jsonl" "$labels")
+    run scripts/task3_matrix.py fit --device gpu "${matrix[@]}"
+    run scripts/task3_monitor_audit.py "${audit[@]}" --freeze-selections
+    run scripts/task3_matrix.py test --device cpu "${matrix[@]}"
+    run scripts/task3_monitor_audit.py "${audit[@]}"
+  done
+done
+```
+
+From the reporting revision run
+`python3 scripts/task3_horizon_report.py ~/cv-task3-horizons/outputs horizons.csv`.
+The CSV links each fit and test W&B run. Epoch numbers start at one.
+Auxiliary skill is one minus prediction MSE divided by persistence MSE.
