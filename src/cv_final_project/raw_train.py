@@ -147,11 +147,19 @@ class Experiment(pl.LightningModule):
         return dict(optimizer=opt, lr_scheduler=dict(scheduler=schedule, interval="step"))
 
     def on_train_start(self):
+        self.model.eval()
+        with torch.enable_grad(), self.trainer.precision_plugin.forward_context():
+            initial = gradient_probe(self.model, move(self.probe, self.device), self.args.coefficient)
+        save(self.args.output / "initial.json", initial)
+        for logger in self.loggers:
+            logger.log_metrics({"initial_" + k: v for k, v in initial.items()}, step=0)
+        self.model.train()
         # Rewind after construction of the optional extra head. Loader RNG is separate.
         torch.manual_seed(SEED)
 
     def on_train_epoch_start(self):
         self.started = time.perf_counter()
+        self.start_weights = torch.cat([p.detach().flatten() for p in self.model.probe().parameters()])
         self.rng = hashlib.sha256()
         if self.device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(self.device)
@@ -180,6 +188,8 @@ class Experiment(pl.LightningModule):
                        optimization_loss=float(torch.stack(self.losses).mean()),
                        grad_mean=float(norms.mean()), grad_max=float(norms.max()),
                        clipped_fraction=float((norms > 1).float().mean()))
+        current = torch.cat([p.detach().flatten() for p in self.model.probe().parameters()])
+        metrics["probe_relative_update"] = float((current - self.start_weights).norm() / self.start_weights.norm())
         order = hashlib.sha256(np.asarray(self.batch_ids, dtype="<i8").tobytes()).hexdigest()
         metrics["train_seconds"] = time.perf_counter() - self.started
         metrics["train_clips_per_second"] = len(self.batch_ids) / metrics["train_seconds"]
@@ -287,6 +297,10 @@ def run(args):
                   seed=SEED, shape=shape, effective_batch=64, horizon_frames=64,
                   manifest_sha256=digest(args.manifest), labels_sha256=digest(args.labels),
                   parameters=sum(p.numel() for p in model.parameters()), shared_sha256=shared_digest(model),
+                  lock_sha256=digest(Path(__file__).resolve().parents[2] / "training/uv.lock"),
+                  augmentation="none", optimizer="AdamW", weight_decay=.01, warmup_fraction=.05,
+                  dropout=.1, clip_norm=1., selection="first maximum observed validation pre-onset AP"
+                  if not args.tiny else "first maximum tiny training AP",
                   git=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                   torch=str(torch.__version__), lightning=pl.__version__,
                   hardware=torch.cuda.get_device_name(0) if args.device == "gpu" else "cpu",
