@@ -75,3 +75,32 @@ uv run --no-project --with matplotlib==3.11.2 python scripts/plot-moderate-learn
 ### Updated collection decision
 
 While the +50 cache was still being built and before any +50 model score was available, Sunil prioritized measuring the larger scale directly. Proceed to +140 after verifying +50 unless a material quality or capacity problem appears. Preserve every +50 manifest and label row as an exact prefix, append scenes 250–339, and compare 190 and 280 training scenes on the same validation set. This supersedes the conditional resource rule above. No validation or test scenes are added.
+
+## Expansion reproduction and artifacts
+
+The shared root is ~/cv-moderate-extra/outputs. Keep the source checkout pinned separately from the output directory. The first 25 new scenes used Bumbershoot1 GPU 3 and the next 25 used GPU 0, each in a detached tmux worker. Collection revision fbaa03a. Use the same locked server environment and pinned policy assets as [moderate production](task3-moderate.md). Keep each scene on one GPU. The embedding worker uses the locked encoder-cu128 environment, both project GPU leases, and revision 36734e6 for +50. It caches FP16 tokens and computes the prior compact control with GPU float32 reduction before casting. The raw-arm matched pooled baseline separately averages the stored FP16 tokens.
+
+```sh
+root=$HOME/cv-moderate-extra/outputs
+extra=50
+export TORCH_COMPILE_DISABLE=1
+scripts/task3-worker.sh "$GPU_UUID" --output "$root/production" --extra-training --scenes $(seq "$FIRST" "$LAST")
+TOKEN_MODULE=cv_final_project.extra_cache scripts/token-worker.sh "$GPU_UUID" "$root" --extra "$extra" collect
+# On the annotation host, preserving the same response ledger and budget
+uv run --locked --env-file .env python -m cv_final_project.video.moderate_annotations outputs/extra-annotations --extra "$extra"
+# On the shared filesystem host, using the locked training environment
+run extra_cache "$root" --extra "$extra" merge \
+  --base-pooled "$m" --base-tokens ~/cv-task3-tokens/outputs/production/manifest.jsonl --base-labels "$l" \
+  --prior ~/cv-task3-pilot/outputs/{production,pilot,pilot-v2,gripper-qualification} \
+          ~/cv-task3-diversity/outputs/{qualification,pilot} ~/cv-task3-moderate/outputs/production
+run scene_curves "$root/merged-50/pooled.jsonl" "$root/merged-50/labels.jsonl" outputs/curves --sizes 190
+run scene_summary outputs/curves "$m" "$l" --sizes 35 70 140 190
+```
+
+For +140, use revision 313be04 for embedding and merge, extra=140 and only fresh scenes 250–339 in collection. Pass --skip-verified 50 to embedding. Merge still rechecks all files and requires identical +50 prefixes. Use merged-140 for the 280-scene fit and include 280 in the summary. The annotation host checks both workspace and key balances before every batch, reserving $1 and accounting for unknown calls. The $100 incremental ceiling covers the repeat audit and both expansion stages together. This is a spending limit, not a target.
+
+The merged labels are the unchanged original rows followed by new model proposals. The original manifest rows retain all fields except path, rewritten to absolute shared locations. Held-out membership and metadata are carried through without scoring, inspecting test predictions, or reading held-out video and cache payloads. The disjointness audit compares prior receipt identity fingerprints, including initial RGB where recorded. Some legacy pilot receipts lack that RGB digest. An exact match check cannot exclude similar layouts.
+
+### First 50 new scenes
+
+All 250 attempts passed rollout verification. There were 65 successes and 185 timeouts, with mixed outcomes in 28 scenes. The same Gemini prompt returned 178 numeric times and seven success contradictions, left unresolved. This stage cost $0.77839725 excluding the separate repeat audit. The seven cases remain available under review-50/manual.html on the annotation host. No human corrections entered the fit.
