@@ -1,4 +1,6 @@
-# 2026-12-09 — Goal 2 bottle collection
+# 2026-12-09 — Goal 2; Bottle collection
+
+PR: [#72](https://github.com/sunildkumar/cv_final_project/pull/72)
 
 ## Work and tooling
 
