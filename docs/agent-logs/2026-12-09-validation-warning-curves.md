@@ -66,3 +66,4 @@ released GPU1. All matched independent reconstruction. I verified 200
 paired interval rows and every numeric test summary for all 33 W&B runs.
 All failure campaign leases were released. Physical auxiliary training
 continued independently. Three focused warning tests passed locally.
+The final combined table added 23 native observed pre-onset comparisons. All 223 matched.

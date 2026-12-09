@@ -260,10 +260,11 @@ API reported finished status and each numeric field in `metrics.json`
 matched the corresponding `test_` summary field (relative tolerance
 1e-6, absolute 1e-7). Run links are in the campaign directory's
 `test-wandb.csv`. On BS1, after regenerating the combined table from
-the training report at `/tmp/test-all-intervals.csv`, run
+the training report at `/tmp/test-final-intervals.csv`, run
 `OPENBLAS_NUM_THREADS=1 uv run --locked python scripts/audit_campaign_intervals.py`.
-All 200 paired contrasts and intervals matched using 2,000 shared
-multinomial scene resamples with seed 2026 and the common 3.2 s window.
+All 223 paired contrasts and intervals matched using 2,000 shared
+multinomial scene resamples with seed 2026. Of these, 200 use the common
+3.2 s window and 23 compare native observed pre-onset AP at matched horizons.
 Weight and raw 280 comparisons use the matched BS1 control. These
 intervals describe scene sampling uncertainty conditional on fitted
 models. They do not account for model selection or multiple comparisons.
