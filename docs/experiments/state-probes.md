@@ -106,3 +106,20 @@ python scripts/check-state-refit.py "$out/$arm"
 ```
 
 The auxiliary training objective used failure eligibility. The physical probes include all attempts. Consequently some training inputs were seen by the upstream predictor, while others were not. Neither the transferred decoder nor the new refits are independent tests of the pretrained encoder alone.
+
+### λ=1 decoder refit results
+
+[W&B](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/8ag73dm0), revision 2ca934e. The independent flat-file check reproduced the validation support, object errors and paired intervals.
+
+| Future-supervised features | Bowl | Gripper | Drawer | Mean | Difference vs direct, paired scene 95% interval |
+|---|---:|---:|---:|---:|---:|
+| Pooled predicted | 3.57 | 3.58 | 1.19 | 2.78 | −.155 [−.176, −.136] |
+| Pooled current + predicted | 3.54 | 3.54 | 1.17 | 2.75 | −.185 [−.205, −.167] |
+| Grid predicted | 3.65 | 3.59 | 1.19 | 2.81 | −.091 [−.111, −.073] |
+| Grid current + predicted | 3.61 | 3.62 | 1.24 | 2.82 | −.076 [−.096, −.054] |
+
+Refitting the decoder on predicted embeddings reduces pooled error by 1.16 cm versus transferring the current-state decoder. This comparison changes both feature distribution during fitting and coordinate supervision. The gain over direct ridge is smaller. The predictor transforms all tokens nonlinearly before pooling. Its advantage over a mean-only linear baseline cannot isolate the role of auxiliary supervision.
+
+### Matched transform diagnostic declared after λ=1 refit
+
+Before any hidden-state extraction or held-out scoring, add the seed-2026 classification-selected no-auxiliary model and extract visual hidden states from it and both auxiliary checkpoints. Use the output of the final LayerNorm after the two transformer blocks, discarding the CLS token. Write this as Z. The actual forecast is X + WZ + b, where X denotes real current tokens. Z alone is neither the projected residual nor the forecast. Keep the original comparisons intact. For each of the three frozen checkpoints, repeat exactly the matched future-coordinate ridge protocol on pooled Z and grid Z, alone and concatenated with the corresponding X summaries. Compare to direct ridge, λ=0 hidden with the same feature option, and, where available, the corresponding actual forecast with the same concatenation choice. Use identical paired scene intervals. Include all these models and maps in the pre-test seal. This better controls architecture and input access, though different classification-selected epochs, single seeds and upstream training overlap remain limitations.
