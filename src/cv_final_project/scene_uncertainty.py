@@ -127,7 +127,20 @@ def main():
                 and full["threshold"] == best["val_threshold"],
                 "score or threshold mismatch",
             )
+            all_valid = (*val[:4], np.ones_like(val[4]), *val[5:])
+            active_threshold = metrics(all_valid, z, True)["threshold"]
+            active = {
+                r["distribution"]: r
+                for r in evaluate(val, labels, z, active_threshold)
+                if r["support"] == "active"
+            }
             for result in evaluate(val, labels, z, full["threshold"]):
+                matched = (
+                    active[result["distribution"]]
+                    if result["support"] == "active"
+                    else result
+                )
+                require(matched["false_alarms"] <= 2, "alarm budget")
                 require(
                     result["false_alarms"]
                     == best[
@@ -144,6 +157,12 @@ def main():
                         url=best["url"],
                         pre_ap=full["pre_ap"],
                         active_pre_ap=full["active_pre_ap"],
+                        frozen_threshold=full["threshold"],
+                        matched_threshold=active_threshold
+                        if result["support"] == "active"
+                        else full["threshold"],
+                        matched_warning=matched["warning"],
+                        matched_false_alarms=matched["false_alarms"],
                         **result,
                     )
                 )
