@@ -45,6 +45,10 @@ def controls(root, manifest, hashes):
     )
 
 
+from .state_hidden import features
+from .state_compare import contrasts as hidden_contrasts
+
+
 def seal(root, output):
     require(not output.exists(), "existing release")
     files = {}
@@ -77,6 +81,25 @@ def seal(root, output):
                 path = str(folder / (name + ".npz"))
                 require(files.get(path, info["sha256"]) == info["sha256"], path)
                 files[path] = info["sha256"]
+    for arm in ("zero", "one", "hundred"):
+        sub = root / arm
+        meta = read(sub / "hidden-cache.json")
+        upstream = Path(meta["fit"])
+        checkpoint = str(upstream / "best.pt")
+        require(
+            files.get(checkpoint, meta["checkpoint"])
+            == meta["checkpoint"]
+            == read(upstream / "selection.json")["checkpoint"],
+            "hidden checkpoint",
+        )
+        files[checkpoint] = meta["checkpoint"]
+        files[str(upstream / "selection.json")] = digest(upstream / "selection.json")
+        result = read(sub / "hidden.json")
+        files[str(sub / "hidden-cache.json")] = result["config"]["hidden_sha256"]
+        files[str(sub / "hidden.json")] = digest(sub / "hidden.json")
+        files[str(sub / "hidden.csv")] = result["predictions_sha256"]
+        for name, info in result["tuning"].items():
+            files[str(sub / "hidden-models" / (name + ".npz"))] = info["sha256"]
     for path, sha in files.items():
         require(digest(Path(path)) == sha, path)
     plan = dict(
@@ -91,7 +114,8 @@ def seal(root, output):
         test_scenes=[170, 199],
         motion_cm=2,
         features=["pooled", "grid"],
-        arms=["one", "hundred"],
+        arms=["zero", "one", "hundred"],
+        hidden_methods=["hidden", "current_hidden"],
         methods=["current", "copy", "direct", "oracle", "forecast", "refit", "concat"],
         bootstrap=dict(unit="scene", draws=2000, seed=20261209),
         metric="mean Euclidean cm per object, equal object mean",
@@ -147,14 +171,21 @@ def evaluate(plan_path, approved, videos, out):
     models = {}
     decoders = {}
     for arm in plan["arms"]:
-        checkpoint = Path(read(root / arm / "cache.json")["fit"]) / "best.pt"
-        model = TokenHead(auxiliary=True)
+        checkpoint = Path(read(root / arm / "hidden-cache.json")["fit"]) / "best.pt"
+        model = TokenHead(auxiliary=arm != "zero")
         model.load_state_dict(
             torch.load(checkpoint, map_location="cpu", weights_only=True)
         )
         models[arm] = model.cuda().eval()
         for k in plan["features"]:
             maps = {}
+            for name in plan["hidden_methods"]:
+                path = root / arm / "hidden-models" / f"{k}-{name}.npz"
+                with checked(path, plan["files"][str(path)]) as z:
+                    maps[name] = dict(z)
+            decoders[arm, k] = maps
+            if arm == "zero":
+                continue
             for name in ("current", "direct", "refit", "concat"):
                 folder = (
                     root / "one" / "decoders"
@@ -205,12 +236,29 @@ def evaluate(plan_path, approved, videos, out):
         }
         for arm, model in models.items():
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                future = compact(
-                    torch.cat([model(b)[1].float() for b in x[:-4].split(8)])
-                )
+                pairs = [features(model, b) for b in x[:-4].split(8)]
+            hidden = compact(torch.cat([z.float() for z, p in pairs]))
+            if arm != "zero":
+                future = compact(torch.cat([p.float() for z, p in pairs]))
             for k in plan["features"]:
-                values = decode(decoders[arm, k], real[k][:-4], real[k][4:], future[k])
-                require(set(values) == set(plan["methods"]), "method set")
+                maps = decoders[arm, k]
+                values = dict(
+                    hidden=predict(maps["hidden"], hidden[k]),
+                    current_hidden=predict(
+                        maps["current_hidden"],
+                        np.column_stack([real[k][:-4], hidden[k]]),
+                    ),
+                )
+                if arm != "zero":
+                    values.update(decode(maps, real[k][:-4], real[k][4:], future[k]))
+                require(
+                    set(values)
+                    == set(
+                        plan["hidden_methods"]
+                        + ([] if arm == "zero" else plan["methods"])
+                    ),
+                    "method set",
+                )
                 for name, v in values.items():
                     pred[arm + "/" + k + "/" + name] = v
         require(
@@ -223,7 +271,7 @@ def evaluate(plan_path, approved, videos, out):
     values = {k: np.concatenate([p[4][k] for p in pieces]) for k in pieces[0][4]}
     now = values["control/current_truth"]
     metrics = {}
-    contrasts = {}
+    contrasts = hidden_contrasts(y, scene, values)
     for k, z in values.items():
         present = k.endswith("/current")
         result = score(now if present else y, z, now)

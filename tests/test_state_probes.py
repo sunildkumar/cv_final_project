@@ -71,3 +71,34 @@ def test_frozen_feature_order_and_privileged_controls():
     )
     np.testing.assert_allclose(b["velocity"], 79)
     np.testing.assert_array_equal(b["time"], [[5], [4]])
+
+
+def test_visual_hidden_is_pre_delta_and_excludes_cls():
+    from cv_final_project.state_hidden import features
+    from cv_final_project.raw_tokens import TokenHead
+
+    torch.manual_seed(42)
+    x = torch.randn(2, 4, 8)
+    for aux in (False, True):
+        model = TokenHead(auxiliary=aux, width=8, heads=2).eval()
+        z, y = features(model, x)
+        assert z.shape == x.shape and not model.norm._forward_hooks
+        if aux:
+            torch.testing.assert_close(y, x + model.delta(z))
+        else:
+            assert y is None
+
+
+def test_matched_hidden_contrasts_use_same_feature_and_concat():
+    from cv_final_project.state_compare import contrasts
+
+    y = np.zeros((2, 7))
+    values = {
+        "one/grid/direct": y,
+        "zero/grid/current_hidden": y,
+        "one/grid/current_hidden": y + 1,
+        "one/grid/concat": y + 1,
+    }
+    out = contrasts(y, np.array([0, 1]), values)
+    assert out["one/grid/current_hidden vs zero/grid/current_hidden"][0] > 0
+    np.testing.assert_array_equal(out["one/grid/current_hidden vs one/grid/concat"], 0)
