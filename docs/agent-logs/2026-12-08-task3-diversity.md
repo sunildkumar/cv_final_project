@@ -11,3 +11,5 @@ An exploratory simulator import tried automatic asset discovery. Subsequent chec
 [PR #52](https://github.com/sunildkumar/cv_final_project/pull/52) · [Experiment](../experiments/task3-diversity.md)
 
 Four additional schedule and proposal tests passed. The instrumentation agent checked all nine fields in the first real receipt. The sampling agent independently verified native equivalence. The qualification audit passed all six receipts. Six detached workers launched only after qualification and fresh GPU checks.
+
+The full local CPU suite passed 193 tests with 27 skipped. All 300 pilot receipts passed the replay and artifact audit at 168659e. No collection worker failed. The separate analysis agent reviewed the paired outcomes.

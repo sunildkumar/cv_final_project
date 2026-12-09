@@ -22,6 +22,16 @@ python -m cv_final_project.video.diversity_audit "$ROOT/pilot"
 
 ## Results
 
-Collection is in progress.
+The complete pilot contained 60 distinct initial images and 300 verified episodes. All 203 unsuccessful episodes reached the environment limit. Each scale column gives successes out of 20. A mixed scene has both outcomes across its five attempts.
+
+| Bounds | 0.5 | 1 | Independent 1 | 1.5 | 2 | Success / 100 | Mixed / 20 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | 16 | 12 | 19 | 9 | 10 | 66 | 14 |
+| Moderate | 6 | 6 | 3 | 5 | 5 | 25 | 10 |
+| Aggressive | 1 | 2 | 2 | 1 | 0 | 6 | 3 |
+
+The widest proposals mostly produced scenes where every rollout timed out. That makes the starting configuration a potentially strong shortcut for forecasting. For more matched successes and timeouts, test widths between original and moderate. Differences between the two unit-scale draws caution against picking a scale from these small samples. Physical validity does not establish that every accepted scene is solvable.
+
+The audit verified all receipt identities, proposal replay, file hashes, matched initial images, action equality, paired noise prefixes, independent draw separation, terminal labels and frame-aligned predicates. Shards 0–3 ran on Bumbershoot1 GPUs 0–3 and shards 4–5 on Bumbershoot2 GPUs 0–1. The output plan pins policy 45dcc8fc0e02601c8ccf0554fbd1d26a55070c1f and assets 0b3ea86be5fe169d0fd036ae63d1070ec09e90f6. No larger collection was run.
 
 Qualification on a single aggressive scene on Bumbershoot1 produced six capped rollouts, all 520 actions long. Explicit scale 1 matched native sampling exactly across the full action sequence. The audit checked action equality before and after the motor interface, matching noise prefixes, reset identity and file integrity. The first rollout's nine observables covered 521 frames and reproduced the simulator goal conjunction exactly. Their collection took 51.15 ms of 27.47 s (0.19%, excluding validation and serialization) and used 88,815 bytes compressed. The drawer closed but the bowl never entered it. Qualification tests implementation fidelity only.
