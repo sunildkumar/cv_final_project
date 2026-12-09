@@ -1,0 +1,52 @@
+# First-warning tradeoffs on moderate validation
+
+How often does the first warning fall within 3.2 seconds before breakdown
+as we tolerate more false alarms? At a 10% budget the raw-token head
+warned in time on 34 of 101 failed rollouts. The auxiliary head warned on
+25 and the pooled head on 14. Each alarmed on 4 of 44 successes.
+
+Each cell gives single-timestamp / five-label Gaussian credit in percent.
+All three heads use the original 140 training scenes, seed 2026 and the
+first peak validation pre-onset AP checkpoint from a196afe. These are
+descriptive validation results on 30 scenes. No test data or refits.
+
+| Budget | Actual false alarms | Pooled | Raw | Raw + auxiliary |
+|---|---:|---:|---:|---:|
+| 5% | 2/44 | 11.9 / 10.9 | 16.8 / 12.4 | 17.8 / 11.7 |
+| 10% | 4/44 | 13.9 / 12.5 | 33.7 / 26.4 | 24.8 / 17.4 |
+| 20% | 8/44 | 23.8 / 22.8 | 43.6 / 36.8 | 32.7 / 25.1 |
+| 30% | 13/44 | 37.6 / 34.9 | 48.5 / 41.1 | 35.6 / 31.4 |
+
+For each head, sort successful rollout maxima over every active clip
+descending. Set the threshold just above the zero-indexed maximum at
+floor(44 × budget), using float64 nextafter and inclusive crossing.
+Sweep one threshold per permitted count, with zero for the unrestricted
+endpoint. Ties can leave budget unused. These connected operating points
+are a calibration policy, not an optimized envelope. Credit need not
+increase because the first crossing may become too early.
+
+For first crossing t, hard credit is one when t < onset ≤ t + 3.2.
+The Gaussian sensitivity assigns probability mass over that interval
+using the mean and sample SD of numeric repeat labels. Identical labels
+give a point mass. Missing alarms get zero under both rules. The denominator
+is all 101 resolved failures. The repeat annotations are correlated model
+judgments, not independent human ground truth. Histograms use original
+timestamps and show absent alarms separately. Additional CSV columns
+require at least 0.8 seconds of lead.
+
+## Reproduction
+
+Run on Bumbershoot with the existing selected exports and annotation files.
+
+```sh
+uv run --project training --locked --extra cpu --with matplotlib==3.11.2 python -m cv_final_project.warning_curves \
+ ~/cv-task3-token-training/outputs/production \
+ ~/cv-task3-tokens/outputs/production/manifest.jsonl \
+ ~/cv-task3-moderate/outputs/annotations/labels.jsonl \
+ ~/cv-moderate-extra/outputs/annotations/five-val-v1.jsonl \
+ ~/cv-task3-token-training/outputs/diagnostics/warnings
+```
+
+The output directory contains the sweep, operating-point counts, episode
+leads and PNG/PDF figures. See [training results](raw-token-forecast.md)
+and [five-label reference](raw-validation-soft.csv). No new W&B runs.
