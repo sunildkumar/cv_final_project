@@ -196,7 +196,7 @@ def group_bootstrap(labels, group_rows, draws, arm_logits, thresholds):
     draws_count, groups_count = draws.shape
     if groups_count != len(group_rows):
         raise ValueError("draw shape mismatch")
-    curves = np.full((draws_count, len(ARMS), len(LEADS), 2), np.nan)
+    curves = np.full((draws_count, *arm_logits.shape[:2], 2), np.nan)
     for i, draw in enumerate(draws):
         members = np.concatenate([group_rows[group] for group in draw])
         y = labels[members]
