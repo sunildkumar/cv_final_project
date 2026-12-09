@@ -76,7 +76,7 @@ def test_tiny_lightning_pair(tmp_path, monkeypatch):
                 future = torch.cat((future, x[..., 8:]), dim=-1)
             return logits, future
 
-    monkeypatch.setattr(training, "make_model", lambda arm: Small(arm == "aux", width=8, heads=2))
+    monkeypatch.setattr(training, "make_model", lambda arm, **kwargs: Small(arm == "aux", width=8, heads=2))
     results = []
     for arm in ("raw", "aux"):
         out = tmp_path / arm
@@ -117,7 +117,7 @@ def test_three_arm_seal_and_held_out_replay(tmp_path, monkeypatch):
         x = np.load(path)
         x[:, :, 0] = np.arange(16)[:, None] / 16
         np.save(path, x)
-    monkeypatch.setattr(training, "make_model", lambda arm: PooledHead(hidden=8) if arm == "pooled"
+    monkeypatch.setattr(training, "make_model", lambda arm, **kwargs: PooledHead(hidden=8) if arm == "pooled"
                         else Small(arm == "aux", width=8, heads=2))
     common = ["--manifest", str(tmp_path / "manifest"), "--labels", str(tmp_path / "labels"),
               "--epochs", "1", "--workers", "0", "--tokens", "2", "--device", "cpu"]
@@ -135,10 +135,17 @@ def test_three_arm_seal_and_held_out_replay(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError):
         training.main(test)
     training.main(["seal", "--output", str(tmp_path)])
-    training.main(test)
+    import sys
+    from cv_final_project import raw_compare
+    monkeypatch.setattr(sys, "argv", ["compare", str(tmp_path / "aux"), "--table", str(tmp_path / "table.csv"),
+                                     "--freeze", str(tmp_path / "catalog.json"), "--pair",
+                                     str(tmp_path / "raw"), str(tmp_path / "aux")])
+    raw_compare.main()
+    training.main([*test, "--catalog", str(tmp_path / "catalog.json")])
     metrics = json.loads((tmp_path / "aux-test/metrics.json").read_text())
     assert metrics["windows"] == 24 and metrics["active_windows"] == 32
     assert metrics["aux_pairs"] == 24
+    assert metrics["deployment_windows"] == 32
     assert metrics["threshold"] == json.loads((tmp_path / "aux/selection.json").read_text())["threshold"]
     (tmp_path / "aux/selection.json").write_text("{}")
     with pytest.raises(ValueError, match="changed selection"):
@@ -162,3 +169,19 @@ def test_staged_means_equal_direct_and_bind_payload(tmp_path):
     out.write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed"):
         load_means(out, manifest)
+
+
+def test_extension_changes_train_only(tmp_path):
+    base = [dict(episode_id=f"e{i}", split=s, scene_id=i, frames=257, fps=20, first_success_frame=256, ever_success=True,
+                 scene_sha256=str(i), initial_frame_sha256=str(i), revision="fixed", path=f"{i}.npy")
+            for i, s in enumerate(("train", "val", "test"))]
+    manifest = tmp_path / "manifest"
+    manifest.write_text("".join(json.dumps(r) + "\n" for r in base))
+    labels = tmp_path / "labels"
+    labels.write_text("")
+    extra = dict(base[0], scene_id=200, episode_id="task3-moderate-extra/scene-0200/attempt-0",
+                 scene_sha256="new", initial_frame_sha256="new")
+    training.check_extension(base + [extra], labels, manifest, labels)
+    for change in (dict(split="test"), dict(initial_frame_sha256="1"), dict(scene_id=170)):
+        with pytest.raises(ValueError, match="overlapping"):
+            training.check_extension(base + [dict(extra, **change)], labels, manifest, labels)

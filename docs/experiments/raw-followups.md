@@ -1,0 +1,56 @@
+# Validation-driven raw-token follow-ups
+
+## Decision plan before validation results
+
+Keep the [first comparison](raw-token-forecast.md) intact. Only train and
+validation diagnostics may guide new fits. The same held-out episodes were
+studied in earlier pooled forecasting work, so final evaluation is exploratory.
+Use the same moderate splits, provisional labels, 3.2 s target, no augmentation,
+seed 2026 for screening, effective batch 64, first maximum observed validation
+pre-onset AP and original stopping rule. Compare held-out results only after
+freezing the selected configurations together.
+
+1. If the unit auxiliary loss contributes weak shared gradients (probe norm
+   ratio below 0.3 in early production or persistently in qualification),
+   compare coefficients 10 and 100 against 0 and 1. The qualification ratio
+   ended at .0065. Monitor clipping, persistence skill, BCE, gradient direction
+   and divergence. Keep completed runs even if the auxiliary target hurts.
+2. If train ranking rises while validation stalls or BCE separates, try a
+   one-block raw control, a narrower pooled MLP (width 512), or stronger
+   dropout (0.3). Pair any auxiliary comparison on the same architecture.
+   If optimization instead stagnates or oscillates with heavy clipping,
+   compare a lower rate (0.00003) with the original 0.0001. Record the
+   triggering evidence and exact chosen runs before launching each branch.
+3. If grouped data curves and fit gaps justify more examples, append fresh
+   randomly sampled training scenes only. Preserve original manifest identity
+   and ordering, freeze all validation/test rows and annotations, and compare
+   identical training settings. Extra data also increases updates per epoch.
+4. Repeat the original raw versus unit-auxiliary comparison and the strongest
+   screened positive coefficient against its matching raw baseline using
+   seeds 2027 and 2028. Share the baseline where possible. Include null or
+   negative paired results. Report individual effects, mean and sample spread.
+   Avoid treating three seeds as a definitive significance test.
+
+Select the best epoch by pre-onset AP within each run. Rank screened settings
+by the same validation metric, breaking ties lexicographically by run path.
+For replicated comparisons retain every seed. Do not choose a seed by test
+performance. Freeze the original arms, prespecified replicated comparisons
+and any selected changed-capacity or expanded-data comparison together.
+
+## Operational sensitivity
+
+Keep the historical observed-success threshold. Separately calibrate the
+same 5% successful-rollout alarm cap on **all active validation inputs**,
+including late clips with censored forecast targets. Freeze both thresholds
+before testing. Report active false alarms and first-warning lead under this
+deployment calibration. A timely first alert must precede provisional onset
+by at most 3.2 s. Longer minimum-lead counts retain all failures in the
+denominator. Unresolved timeouts remain excluded.
+
+## Reproduction conventions
+
+Use the same environment, cache and labels as the first comparison. The
+follow-up CLI adds seed, depth, pooled hidden width, dropout, weight decay,
+W&B variant tag and paired base-manifest arguments for train-only expansion.
+The comparison tool checks selection artifacts and shared initialization,
+order and dropout RNG digests before writing the final test catalog.

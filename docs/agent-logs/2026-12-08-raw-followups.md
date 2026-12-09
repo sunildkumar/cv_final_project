@@ -1,0 +1,27 @@
+# 2026-12-08 — Raw follow-ups
+
+## Work and tooling
+
+Codex extended the training CLI, planned validation-driven comparisons and
+added full-active alarm calibration. The models agent coordinates leased
+workers. The data agent assesses expansion and provenance. See the
+[decision plan and report](../experiments/raw-followups.md).
+
+## Agent failures and corrections
+
+The extension test fixture initially omitted the normalized success field.
+Corrected it to match production inventory records. No real data changed.
+
+## Human diagnosis and implementation
+
+The user authorized overnight follow-ups. No new human timing verification
+is claimed here.
+
+## Verification and evidence
+
+22 focused CPU tests passed, including rejection of changed held-out scene
+membership, paired catalog generation and replay of the frozen threshold.
+
+## Remaining limitations
+
+No follow-up scores at protocol freeze. Earlier test exposure is documented.

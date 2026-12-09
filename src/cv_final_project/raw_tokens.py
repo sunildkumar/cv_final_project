@@ -31,11 +31,11 @@ class Block(nn.Module):
 
 
 class TokenHead(nn.Module):
-    def __init__(self, auxiliary=False, width=1024, heads=16, dropout=.1):
+    def __init__(self, auxiliary=False, width=1024, heads=16, dropout=.1, depth=2):
         super().__init__()
         self.cls = nn.Parameter(torch.empty(1, 1, width))
         nn.init.normal_(self.cls, std=.02)
-        self.blocks = nn.Sequential(Block(width, heads, dropout), Block(width, heads, dropout))
+        self.blocks = nn.Sequential(*(Block(width, heads, dropout) for _ in range(depth)))
         self.norm = nn.LayerNorm(width)
         self.classifier = nn.Linear(width, 1)
         # Construct last so adding the auxiliary task never changes shared initialization.
@@ -53,11 +53,12 @@ class TokenHead(nn.Module):
 
 
 class PooledHead(nn.Module):
-    def __init__(self, width=1024, hidden=4528, dropout=.1):
+    def __init__(self, width=1024, hidden=4528, dropout=.1, depth=2):
         super().__init__()
-        self.layers = nn.Sequential(nn.Linear(width, hidden), nn.GELU(), nn.Dropout(dropout),
-                                    nn.Linear(hidden, hidden), nn.GELU(), nn.Dropout(dropout),
-                                    nn.Linear(hidden, 1))
+        layers = []
+        for i in range(depth):
+            layers.extend((nn.Linear(width if i == 0 else hidden, hidden), nn.GELU(), nn.Dropout(dropout)))
+        self.layers = nn.Sequential(*layers, nn.Linear(hidden, 1))
 
     def forward(self, x):
         return self.layers(x).squeeze(-1), None

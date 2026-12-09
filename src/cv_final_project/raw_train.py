@@ -76,7 +76,7 @@ def move(batch, device):
 
 
 @torch.no_grad()
-def evaluate(model, loader, device, context, onsets, threshold=None):
+def evaluate(model, loader, device, context, onsets, threshold=None, deployment=None):
     model.eval()
     records = loader.dataset.records
     rows, errors, persistence = [], [], []
@@ -104,6 +104,13 @@ def evaluate(model, loader, device, context, onsets, threshold=None):
                     "too_early", "timely", "late", "missed", "matched_time_ap", "threshold"):
             if key in metrics:
                 result[prefix + key] = metrics[key]
+    if deployment is not None:
+        w = [(r["episode_id"], r["cutoff_frame"], r["label"], r["score"]) for r in rows]
+        metrics, events, _ = forecast_metrics(w, [v[-1] for v in w], onsets, deployment, 64)
+        result.update({"deployment_" + k: v for k, v in metrics.items()})
+        for frames in (16, 32, 48, 64):
+            result[f"deployment_timely_ge_{frames}"] = sum(
+                e["lead"] is not None and frames / 20 <= e["lead"] <= 3.2 for e in events.values())
     before = [r for r in observed if r["before"]]
     result.update(bce=float(np.mean([r["bce"] for r in observed])),
                   preonset_bce=float(np.mean([r["bce"] for r in before])),
@@ -124,12 +131,42 @@ def tiny_records(records, successes):
 
 def make_loader(dataset, args, shuffle=False):
     return DataLoader(dataset, batch_size=args.batch_size, shuffle=shuffle,
-                      generator=torch.Generator().manual_seed(SEED), num_workers=args.workers,
+                      generator=torch.Generator().manual_seed(args.seed), num_workers=args.workers,
                       persistent_workers=args.workers > 0, pin_memory=args.device == "gpu")
 
 
-def make_model(arm):
-    return PooledHead() if arm == "pooled" else TokenHead(auxiliary=arm == "aux")
+def make_model(arm, *, depth=2, dropout=.1, hidden=4528):
+    if arm == "pooled":
+        return PooledHead(depth=depth, dropout=dropout, hidden=hidden)
+    return TokenHead(auxiliary=arm == "aux", depth=depth, dropout=dropout)
+
+
+def check_extension(rows, labels, base_manifest, base_labels):
+    """Keep the complete original cohort in order and append training scenes only."""
+    base = inventory(base_manifest)
+    metadata = lambda r: {k: v for k, v in r.items() if k != "path"}
+    if list(map(metadata, rows[:len(base)])) != list(map(metadata, base)):
+        raise ValueError("extension must preserve base metadata and order")
+    before = {r["episode_id"]: r for r in map(json.loads, Path(base_labels).read_text().splitlines())}
+    after = {r["episode_id"]: r for r in map(json.loads, Path(labels).read_text().splitlines())}
+    if any(after.get(k) != v for k, v in before.items()):
+        raise ValueError("changed original annotation")
+    extra = rows[len(base):]
+    if not extra:
+        raise ValueError("empty extension")
+    original_scenes = {r["scene_sha256"] for r in base}
+    original_images = {r["initial_frame_sha256"] for r in base}
+    scenes = {}
+    for row in extra:
+        scene = row["scene_id"]
+        if (row["split"] != "train" or not 200 <= scene < 340
+                or not row["episode_id"].startswith(f"task3-moderate-extra/scene-{scene:04d}/")
+                or row["scene_sha256"] in original_scenes or row["initial_frame_sha256"] in original_images
+                or row["revision"] != base[0]["revision"]
+                or scenes.setdefault(scene, row["scene_sha256"]) != row["scene_sha256"]):
+            raise ValueError("invalid or overlapping added training scene")
+    if len(set(scenes.values())) != len(scenes):
+        raise ValueError("duplicated added scenes")
 
 
 class Experiment(pl.LightningModule):
@@ -141,7 +178,7 @@ class Experiment(pl.LightningModule):
         self.batch_ids = []
 
     def configure_optimizers(self):
-        opt = torch.optim.AdamW(self.model.parameters(), lr=self.args.lr, weight_decay=.01)
+        opt = torch.optim.AdamW(self.model.parameters(), lr=self.args.lr, weight_decay=self.args.weight_decay)
         warmup = max(1, math.ceil(self.trainer.estimated_stepping_batches * .05))
         schedule = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: min(1., (i + 1) / warmup))
         return dict(optimizer=opt, lr_scheduler=dict(scheduler=schedule, interval="step"))
@@ -155,7 +192,7 @@ class Experiment(pl.LightningModule):
             logger.log_metrics({"initial_" + k: v for k, v in initial.items()}, step=0)
         self.model.train()
         # Rewind after construction of the optional extra head. Loader RNG is separate.
-        torch.manual_seed(SEED)
+        torch.manual_seed(self.args.seed)
 
     def on_train_epoch_start(self):
         self.started = time.perf_counter()
@@ -282,11 +319,24 @@ def run(args):
     if not math.isfinite(args.coefficient) or args.coefficient < 0:
         raise ValueError("invalid auxiliary weight")
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
-    pl.seed_everything(SEED, workers=True)
-    model = make_model(args.arm)
-    rows = monitor_rows(inventory(args.manifest, train_only=args.tiny), args.labels, subset=args.tiny)
+    if args.depth < 1 or args.hidden < 1 or not 0 <= args.dropout < 1:
+        raise ValueError("invalid depth, hidden width or dropout")
+    if not training:
+        previous = read(args.output / args.arm / "config.json")
+        for key in ("seed", "depth", "hidden", "dropout", "tag", "coefficient", "base_manifest", "base_labels"):
+            if key in previous:
+                setattr(args, key, previous[key])
+    pl.seed_everything(args.seed, workers=True)
+    model = make_model(args.arm, depth=args.depth, dropout=args.dropout, hidden=args.hidden)
+    source = inventory(args.manifest, train_only=args.tiny)
+    if bool(args.base_manifest) != bool(args.base_labels) or (args.base_manifest and args.tiny):
+        raise ValueError("supply both base inputs for production extensions only")
+    if args.base_manifest:
+        check_extension(source, args.labels, args.base_manifest, args.base_labels)
+    rows = monitor_rows(source, args.labels, subset=args.tiny)
     if not args.tiny:
-        if any(len(split_rows(rows, k)) != n for k, n in COHORT.items()):
+        base_rows = [r for r in rows if not args.base_manifest or r["scene_id"] < 200]
+        if any(len(split_rows(base_rows, k)) != n for k, n in COHORT.items()):
             raise ValueError("unexpected moderate cohort counts")
     if args.pooled_cache and args.arm != "pooled":
         raise ValueError("staged means apply only to pooled")
@@ -295,12 +345,12 @@ def run(args):
     shape = (args.tokens, 1024)
     config = dict(vars(args), manifest=str(args.manifest), labels=str(args.labels), output=str(args.output),
                   pooled_sha256=digest(pooled_path) if pooled_path else None,
-                  seed=SEED, shape=shape, effective_batch=64, horizon_frames=64,
+                  shape=shape, effective_batch=64, horizon_frames=64,
                   manifest_sha256=digest(args.manifest), labels_sha256=digest(args.labels),
                   parameters=sum(p.numel() for p in model.parameters()), shared_sha256=shared_digest(model),
                   lock_sha256=digest(Path(__file__).resolve().parents[2] / "training/uv.lock"),
-                  augmentation="none", optimizer="AdamW", weight_decay=.01, warmup_fraction=.05,
-                  dropout=.1, clip_norm=1., selection="first maximum observed validation pre-onset AP"
+                  augmentation="none", optimizer="AdamW", warmup_fraction=.05,
+                  clip_norm=1., selection="first maximum observed validation pre-onset AP"
                   if not args.tiny else "first maximum tiny training AP",
                   git=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                   torch=str(torch.__version__), lightning=pl.__version__,
@@ -308,7 +358,14 @@ def run(args):
                   precision="bf16-mixed" if args.device == "gpu" else "32-true")
     if not training:
         fit = args.output / args.arm
-        frozen = read(args.output / "frozen.json")
+        deployment = None
+        if args.catalog:
+            entry = read(Path(args.catalog))[str(fit.resolve())]
+            frozen = {args.arm: entry["selection"]}
+            deployment = entry["deployment_threshold"]
+            config.update(catalog_sha256=digest(Path(args.catalog)), deployment_threshold=deployment)
+        else:
+            frozen = read(args.output / "frozen.json")
         selected = read(fit / "selection.json")
         previous = read(fit / "config.json")
         if (frozen[args.arm] != digest(fit / "selection.json") or selected["checkpoint"] != digest(fit / "best.pt")
@@ -324,7 +381,9 @@ def run(args):
     loggers = [CSVLogger(str(args.output), name="history")]
     if args.wandb == "online":
         variant = "tiny" if args.tiny else "h64"
-        name = f"{args.command}-{args.arm}-moderate-{variant}-seed{SEED}-{uuid4().hex[:8]}"
+        if args.tag:
+            variant += "-" + args.tag
+        name = f"{args.command}-{args.arm}-moderate-{variant}-seed{args.seed}-{uuid4().hex[:8]}"
         logger = WandbLogger(entity="cv-final-project", project="libero-forecasting", name=name,
                             save_dir=str(args.output), config=config)
         save(args.output / "wandb.json", dict(url=logger.experiment.url, id=logger.experiment.id))
@@ -367,7 +426,7 @@ def run(args):
         device = torch.device("cuda" if args.device == "gpu" else "cpu")
         context = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if args.device == "gpu" else nullcontext
         metrics, predictions = evaluate(model.to(device), loader, device, context, onsets(test, records),
-                                        selected["threshold"])
+                                        selected["threshold"], deployment)
         save(args.output / "metrics.json", metrics)
         write_csv(args.output / "predictions.csv", predictions)
         for logger in loggers:
@@ -383,6 +442,15 @@ def main(argv=None):
     parser.add_argument("--arm", choices=("raw", "aux", "pooled"))
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--labels", type=Path)
+    parser.add_argument("--catalog")
+    parser.add_argument("--base-manifest")
+    parser.add_argument("--base-labels")
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--depth", type=int, default=2)
+    parser.add_argument("--hidden", type=int, default=4528)
+    parser.add_argument("--dropout", type=float, default=.1)
+    parser.add_argument("--weight-decay", type=float, default=.01)
+    parser.add_argument("--tag")
     parser.add_argument("--pooled-cache")
     parser.add_argument("--device", choices=("gpu", "cpu"), default="cpu")
     parser.add_argument("--wandb", choices=("disabled", "online"), default="disabled")
