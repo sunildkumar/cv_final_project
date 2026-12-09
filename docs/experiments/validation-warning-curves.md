@@ -144,3 +144,7 @@ uv run --no-project python scripts/audit_scaling_holdout.py "$root" "$manifest" 
 uv run --locked python scripts/audit_scaling_intervals.py "$root" "$manifest" "$labels" "$five" /tmp/test-pooled-intervals.csv
 uv run --locked --with matplotlib==3.11.2 python scripts/plot_pooled_alarm_tradeoff.py /tmp/test-horizons.csv outputs/warnings/test --scaling /tmp/test-scaled-pooled.csv
 ```
+
+The eighth catalog entry used the +50 manifest and labels with arm raw,
+two workers, an RTX 4090 and no pooled cache. To include it in the audit,
+replace the first CSV path above with `/tmp/test-scaling.csv --include-raw`.

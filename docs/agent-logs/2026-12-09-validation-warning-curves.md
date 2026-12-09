@@ -30,3 +30,6 @@ and one raw score. Codex reconstructed the seven pooled exports and
 independently reproduced all 72 paired scene intervals, including the
 narrow control. The scaling chart and AP companion were visually checked.
 The raw job was queued separately.
+
+The eighth authorized fit, the +50 raw head, subsequently completed
+on the RTX 4090. The independent audit matched all eight exported rows.
