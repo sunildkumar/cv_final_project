@@ -55,7 +55,14 @@ def main():
                     dest.symlink_to(src)
                 assert dest.resolve() == src
                 work.append((e, request))
-        a.annotate(root, [r for e, r in work], Decimal("25"), live_credit=True, floor=Decimal("2.5"), workers=10)
+        a.annotate(
+            root,
+            [r for e, r in work],
+            Decimal("25"),
+            live_credit=True,
+            floor=Decimal("2.5"),
+            workers=10,
+        )
         for e, r in work:
             draws[e].append(a.proposal(root, r)["onset"])
         for r in rows:

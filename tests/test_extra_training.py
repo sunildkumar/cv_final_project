@@ -111,3 +111,30 @@ def test_matched_smoothing():
     )
     y = targets(data, {"f": 95}, 0.8)
     np.testing.assert_allclose(y, [0.158655, 0.5, 0.841345, 0], atol=1e-6)
+
+
+def test_distributional_warning():
+    torch = pytest.importorskip("torch")
+    import numpy as np
+    from cv_final_project.scene_uncertainty import cdf, evaluate
+
+    assert cdf([2, None], 2) == 1
+    assert cdf([1, 3], 2) == 0.5
+    assert cdf([1, 3], 1, True) == 0.5
+    assert cdf(None, 99) == 0
+    data = (
+        np.array(["a", "a", "b", "c"]),
+        np.array([15, 31, 15, 15]),
+        None,
+        None,
+        np.ones(4, bool),
+        None,
+        np.array([False, False, False, True]),
+    )
+    rows = list(
+        evaluate(
+            data, {"a": [0.75, 3.95], "b": [1]}, torch.tensor([1.0, 1.0, -1.0, 1.0]), 0
+        )
+    )
+    assert rows[-1]["warning"] == 0.25
+    assert rows[-1]["false_alarms"] == 1
