@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -95,7 +96,11 @@ def test_fit_seal_and_matched_projection_pipeline(tmp_path):
     rng = np.random.default_rng(42)
     episodes = [FixtureEpisode(i, "train" if i < 2 else "validation", rng) for i in range(4)]
     windows = [(episode, j) for episode in episodes for j in range(len(LEADS))]
+    current = np.stack([ep.current for ep in episodes])
+    future = np.stack([ep.future for ep in episodes])
+    anchors = Anchors([ep.row for ep in episodes], windows, current, future)
     cache = SimpleNamespace(
+        anchors=lambda: anchors,
         dense=lambda split, tokens: Windows([w for w in windows if w[0].row["split"] == split], tokens),
         scene_ids={"train": range(140), "validation": range(30)},
         identity={"index_sha256": "dev", "encoder": "fixture", "encoder_revision": "test"},
@@ -103,14 +108,21 @@ def test_fit_seal_and_matched_projection_pipeline(tmp_path):
     output = tmp_path / "fit"
     args = SimpleNamespace(device="cpu", workers=0, wandb="disabled")
     protocol = FitBudget(betas=(.01,), warmup_epochs=1, min_epochs=1, max_epochs=2)
-    path = fit(cache, output, args, protocol)
+    state = {"mean": np.zeros(8), "scale": np.ones(8), "weights": np.arange(9)}
+    oracle_checkpoint = tmp_path / "oracle.npz"
+    np.savez(oracle_checkpoint, **state)
+    oracle_selection = tmp_path / "selection.json"
+    write_json(oracle_selection, {"arms": [
+        {"arm": "oracle", "lead_frames": lead, "checkpoint": oracle_checkpoint.name,
+         "checkpoint_sha256": _sha256(oracle_checkpoint)} for lead in LEADS
+    ]})
+    path = fit(cache, output, args, tmp_path, _sha256(oracle_selection), protocol)
     model, selection = load_selection(path, _sha256(path), "dev", 140, torch.device("cpu"))
     assert selection["train_pairs"] == selection["validation_pairs"] == 10
     assert selection["selected_epoch"] > 0
-    current = np.stack([ep.current for ep in episodes])
-    future = np.stack([ep.future for ep in episodes])
-    anchors = Anchors([ep.row for ep in episodes], windows, current, future)
-    state = {"mean": np.zeros(8), "scale": np.ones(8), "weights": np.arange(9)}
+    validation = json.loads((output / "validation-projection.json").read_text())
+    assert validation["episode_ids"] == ["episode-2", "episode-3"]
+    assert len(validation["leads"]) == len(LEADS)
     metrics, projections = _sample_forecasts(model, anchors, {"original": [state] * len(LEADS)},
                                              current, torch.device("cpu"), 0)
     assert metrics["energy"].shape == current.shape[:2]

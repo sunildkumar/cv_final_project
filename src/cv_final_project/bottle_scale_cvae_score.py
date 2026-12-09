@@ -10,7 +10,7 @@ from .bottle_diagnostics import scene_class_means
 from .bottle_dynamics import Windows, _batches
 from .bottle_oracle import _tracked_run, ci
 from .bottle_scale_cvae import common_noise, distribution_metrics, load_selection, prior_batch
-from .bottle_scale_data import check_matched, load_index, verified_json
+from .bottle_scale_data import Anchors, check_matched, load_index, verified_json
 from .bottle_scale_score import METRICS, _load_linear_artifact, check_release, summarize
 from .video.bottle_oracle_cache import LEADS, _sha256, git_revision, write_json
 
@@ -63,7 +63,7 @@ def _sample_forecasts(model, anchors, states, deterministic, device, workers):
     shape = anchors.current.shape
     current = anchors.current.reshape(-1, shape[-1])
     actual = anchors.future.reshape(current.shape)
-    comparison = deterministic.reshape(current.shape)
+    comparison = deterministic.reshape(current.shape) if deterministic is not None else None
     offsets, directions = {}, {}
     for scope, heads in states.items():
         slots = [oracle_slots(anchors.current[:, j], state)
@@ -82,10 +82,11 @@ def _sample_forecasts(model, anchors, states, deterministic, device, workers):
                 raise ValueError("anchor batch order or feature arrays differ")
             draws, center, prior_std = prior_batch(model, tokens, native_current, device, generator)
             values = distribution_metrics(draws, native_future.to(device), center)
-            error = torch.from_numpy(comparison[start:stop]).to(device) - native_future.to(device)
-            values.update(transformer_mse=error.square().mean(dim=-1),
-                          transformer_energy=error.norm(dim=-1) / shape[-1]**.5,
-                          prior_std=prior_std.mean(dim=-1))
+            if comparison is not None:
+                error = torch.from_numpy(comparison[start:stop]).to(device) - native_future.to(device)
+                values.update(transformer_mse=error.square().mean(dim=-1),
+                              transformer_energy=error.norm(dim=-1) / shape[-1]**.5)
+            values["prior_std"] = prior_std.mean(dim=-1)
             for key, value in values.items():
                 chunked.setdefault(key, []).append(value.cpu().numpy())
             draws = draws.cpu().numpy()
@@ -95,18 +96,20 @@ def _sample_forecasts(model, anchors, states, deterministic, device, workers):
                 offset = offsets[scope][start:stop]
                 draw_projection = np.einsum("bnd,bd->bn", draws, direction, dtype=np.float64)
                 actual_projection = np.einsum("bd,bd->b", actual[start:stop], direction)
-                deterministic_projection = np.einsum("bd,bd->b", comparison[start:stop], direction)
                 center_projection = np.einsum("bd,bd->b", center.cpu().numpy(), direction)
                 draw_logits = draw_projection + offset[:, None]
                 metrics = projection_metrics(draw_projection, actual_projection)
                 metrics.update(
                     logits_prob=logit_of_mean_probability(draw_logits),
-                    logits_mean=draw_logits.mean(axis=-1), logits_det=offset + deterministic_projection,
+                    logits_mean=draw_logits.mean(axis=-1),
                     actual=actual_projection, draw_projection=draw_projection,
-                    center=center_projection, deterministic=deterministic_projection,
-                    sample_mean=draw_projection.mean(axis=-1),
-                    transformer_crps=np.abs(deterministic_projection - actual_projection),
+                    center=center_projection, sample_mean=draw_projection.mean(axis=-1),
                 )
+                if comparison is not None:
+                    deterministic_projection = np.einsum("bd,bd->b", comparison[start:stop], direction)
+                    metrics.update(logits_det=offset + deterministic_projection,
+                                   deterministic=deterministic_projection,
+                                   transformer_crps=np.abs(deterministic_projection - actual_projection))
                 for key, array in metrics.items():
                     projected[scope].setdefault(key, []).append(array)
             start = stop
@@ -122,6 +125,28 @@ def _sample_forecasts(model, anchors, states, deterministic, device, workers):
     ))):
         raise ValueError("nonfinite CVAE metrics or projections")
     return metrics, projections
+
+
+def selected_validation_projection(model, anchors, oracle_directory, oracle_sha, device, workers):
+    """Score the selected prior on original validation anchors with the fixed oracle."""
+    mask = anchors.mask("validation")
+    if any(row["split"] not in ("train", "validation") for row in anchors.rows):
+        raise ValueError("validation projection requires development anchors")
+    rows = [row for row, keep in zip(anchors.rows, mask, strict=True) if keep]
+    windows = [window for window, keep in zip(anchors.windows, np.repeat(mask, len(LEADS)), strict=True) if keep]
+    validation = Anchors(rows, windows, anchors.current[mask], anchors.future[mask])
+    readouts = _load_linear_artifact({"path": str(oracle_directory), "sha256": oracle_sha})
+    states = {"original": [readouts["oracle", lead][1] for lead in LEADS]}
+    features, projected = _sample_forecasts(model, validation, states, None, device, workers)
+    return {
+        "episode_ids": validation.episode_ids.tolist(), "groups": validation.groups.tolist(),
+        "validation": validation.summary()["validation"], "oracle_sha256": oracle_sha,
+        "leads": [{"lead_frames": lead,
+                   **{key: float(value[:, j].mean()) for key, value in features.items()},
+                   **{key: float(value[:, j].mean()) for key, value in projected["original"].items()
+                      if key.startswith(("coverage_", "width_", "projection_")) or key == "crps"}}
+                  for j, lead in enumerate(LEADS)],
+    }
 
 
 def _assessment_inputs(args):
@@ -140,7 +165,9 @@ def _assessment_inputs(args):
         bundle = verified_json(fit, fit_shas[scale])
         if bundle["train_scenes"] != scenes or bundle["development_index_sha256"] != index_shas[scale]:
             raise ValueError("deterministic fit does not match the development cache")
-        models[scale], _ = load_selection(cvae, cvae_shas[scale], index_shas[scale], scenes, device)
+        models[scale], selection = load_selection(cvae, cvae_shas[scale], index_shas[scale], scenes, device)
+        if selection["diagnostic_oracle_sha256"] != bundle["oracle"]["sha256"]:
+            raise ValueError("CVAE validation used a different original oracle")
         bundles[scale] = bundle
     if bundles["1x"]["oracle"] != bundles["5x"]["oracle"]:
         raise ValueError("deterministic seals use different original oracle states")

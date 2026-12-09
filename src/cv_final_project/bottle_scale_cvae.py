@@ -14,7 +14,7 @@ from torch.nn import functional as F
 from .bottle_dynamics import BATCH, TokenTransformer, _batches, _membership
 from .bottle_oracle import _tracked_run
 from .bottle_scale_data import load_index, verified_json
-from .bottle_scale_fit import common_config
+from .bottle_scale_fit import ORIGINAL_DIGESTS, common_config
 from .video.bottle_oracle_cache import SPLIT_SEED, _sha256, write_json
 
 LATENTS = 16
@@ -22,7 +22,10 @@ DRAW_COUNT = 100
 EVAL_SEED = 20261209
 # Original #74 training persistence MSE, shared by both scales.
 RECONSTRUCTION_SCALE = .025887
-FILE_NAMES = ("cvae.pt", "curves.json", "train-membership.json", "validation-membership.json")
+FILE_NAMES = (
+    "cvae.pt", "curves.json", "train-membership.json", "validation-membership.json",
+    "validation-projection.json",
+)
 
 
 @dataclass(frozen=True)
@@ -181,7 +184,7 @@ def train_epoch(model, batches, device, optimizer, beta, generator, reconstructi
     return _averages(sums, count)
 
 
-def fit(cache, output, args, budget=FitBudget()):
+def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
     train, val = (cache.dense(split, tokens=True) for split in ("train", "validation"))
     n_scenes = len(cache.scene_ids["train"])
     dimension = train[0][1].shape[-1]
@@ -229,7 +232,7 @@ def fit(cache, output, args, budget=FitBudget()):
                 energy = validation["energy"]
                 if epoch == 0 and validation["pairwise_distance"] != 0:
                     raise ValueError("initialized CVAE differs from persistence")
-                if energy < reference - abs(reference) * budget.relative_improvement or epoch == 0:
+                if epoch == 0 or energy < reference - abs(reference) * budget.relative_improvement:
                     reference, reference_epoch = energy, epoch
                 if (energy, epoch, beta) < best:
                     best = (energy, epoch, beta)
@@ -258,11 +261,18 @@ def fit(cache, output, args, budget=FitBudget()):
     for metric, value in replay.items():
         if not np.isclose(value, selected[metric], rtol=1e-6, atol=1e-10):
             raise ValueError(f"selected checkpoint failed validation replay for {metric}")
+    # Local import keeps the assessment entry point independent of the fitting CLI.
+    from .bottle_scale_cvae_score import selected_validation_projection
+
+    write_json(output / "validation-projection.json", selected_validation_projection(
+        model, cache.anchors(), oracle_directory, oracle_sha, device, args.workers,
+    ))
     write_json(output / "curves.json", histories)
     selection = output / "selection.json"
     write_json(selection, {
         **config, "selected_epoch": best[1], "selected_beta": best[2], "validation": replay,
         "parameters": parameters, "wandb_urls": links, "wall_seconds": time.monotonic() - started,
+        "diagnostic_oracle_sha256": oracle_sha, "checkpoint_replay": True,
         "files_sha256": {name: _sha256(output / name) for name in FILE_NAMES},
     })
     print(_sha256(selection), flush=True)
@@ -289,11 +299,13 @@ def main():
     parser.add_argument("index", type=Path)
     parser.add_argument("index_sha")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--oracle", type=Path, required=True, help="original #73 run root")
     parser.add_argument("--device", choices=("cuda:0", "cpu"), default="cuda:0")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
     args = parser.parse_args()
-    fit(load_index(args.index, "development", args.index_sha), args.output, args)
+    fit(load_index(args.index, "development", args.index_sha), args.output, args,
+        args.oracle / "fitted-retry1", ORIGINAL_DIGESTS["oracle"])
 
 
 if __name__ == "__main__":

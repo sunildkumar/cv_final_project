@@ -27,8 +27,8 @@ release-aligned cutoff is 16 frames or 0.8 seconds before release. The
   and one latent sample with a nonlinear GELU branch and a shared
   zero-initialized linear output. Add that residual to the native
   current pool. The deterministic model's parameter count is 2,372,864
-  at feature width 1024. Count CVAE parameters directly from the
-  instantiated model.
+  at feature width 1024. The CVAE has 2,526,848 trainable parameters
+  at the same width, 6.49% more.
 - Train with one reparameterized posterior sample per dense pair,
   reconstructing the future with per-coordinate MSE divided by 0.025887
   (the archived 1x training persistence MSE). Use that same fixed scale
@@ -67,7 +67,10 @@ release-aligned cutoff is 16 frames or 0.8 seconds before release. The
 - Save selected weights, all epoch histories, train/validation ordered
   pair membership, runtime, W&B URLs and the selection file SHA-256.
   Record run names, optimizer updates and wall time. No checkpoint
-  selection is based on endpoint outcomes or fresh assessment.
+  selection is based on endpoint outcomes or fresh assessment. After
+  choosing the checkpoint, record validation anchor CRPS, coverage,
+  and interval widths along the fixed original oracle direction. Seal
+  this diagnostic with the fit artifacts.
 - After release, compare the deterministic Transformer forecast, the
   CVAE sample mean feature, and the mean of 100 CVAE sample-specific
   probabilities with the same frozen combined readout. For the mean
@@ -103,9 +106,9 @@ attempt.
 ```bash
 launch=(bash scripts/bottle-dynamics-stage.sh "$gpu" "$head")
 "${launch[@]}" "$run/admission-140" bottle_scale_cvae \
-  "$cache/development-index-140.json" "$sha140" "$run/140"
+  "$cache/development-index-140.json" "$sha140" "$run/140" --oracle "$oracle"
 "${launch[@]}" "$run/admission-700" bottle_scale_cvae \
-  "$cache/development-index-700.json" "$sha700" "$run/700"
+  "$cache/development-index-700.json" "$sha700" "$run/700" --oracle "$oracle"
 ```
 
 After the combined deterministic and CVAE release, use the verified
