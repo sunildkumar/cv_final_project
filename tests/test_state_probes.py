@@ -102,3 +102,95 @@ def test_matched_hidden_contrasts_use_same_feature_and_concat():
     out = contrasts(y, np.array([0, 1]), values)
     assert out["one/grid/current_hidden vs zero/grid/current_hidden"][0] > 0
     np.testing.assert_array_equal(out["one/grid/current_hidden vs one/grid/concat"], 0)
+
+
+def test_locked_scoring_with_fabricated_states(tmp_path, monkeypatch):
+    import contextlib, json
+    from cv_final_project import state_release as s
+
+    root = tmp_path
+    manifest = root / "manifest.jsonl"
+    files = {}
+    for arm in ("zero", "one", "hundred"):
+        sub = root / arm
+        sub.mkdir()
+        (sub / "hidden-cache.json").write_text(json.dumps(dict(fit=str(sub))))
+        torch.save({}, sub / "best.pt")
+        for folder, names in [
+            ("hidden-models", ["hidden", "current_hidden"]),
+            ("decoders", ["current", "direct"]),
+            ("refit-models", ["refit", "concat"]),
+        ]:
+            (sub / folder).mkdir()
+            for k in names:
+                p = sub / folder / f"pooled-{k}.npz"
+                np.savez(
+                    p,
+                    w=np.ones((2 if k in ("current_hidden", "concat") else 1, 7)),
+                    b=np.zeros(7),
+                )
+                files[str(p)] = s.digest(p)
+    plan = dict(
+        root=str(root),
+        manifest=str(manifest),
+        arms=["zero", "one", "hundred"],
+        features=["pooled"],
+        hidden_methods=["hidden", "current_hidden"],
+        methods=["current", "copy", "direct", "oracle", "forecast", "refit", "concat"],
+        files=files,
+        controls=dict(bias=[0] * 7, time={}),
+    )
+    monkeypatch.setattr(s, "verify", lambda *_: plan)
+    monkeypatch.setattr(s, "TokenHead", lambda **kw: torch.nn.Identity())
+    monkeypatch.setattr(torch.nn.Module, "cuda", lambda self: self)
+    monkeypatch.setattr(torch.Tensor, "cuda", lambda self: self)
+    monkeypatch.setattr(torch, "autocast", lambda *a, **kw: contextlib.nullcontext())
+    monkeypatch.setattr(s, "features", lambda model, x: (x, x))
+    monkeypatch.setattr(s, "compact", lambda x: dict(pooled=x.numpy()))
+    np.save(root / "tokens.npy", np.arange(5).reshape(5, 1))
+    rows = []
+    for scene in range(170, 200):
+        for attempt in range(5):
+            rel = f"scene-{scene:04d}/attempt-{attempt}"
+            d = root / rel
+            d.mkdir(parents=True)
+            v = np.arange(80) * attempt / 100
+            np.savez(
+                d / "observables.npz",
+                bowl_pos=np.stack([v] * 3, 1),
+                gripper_pos=np.stack([v] * 3, 1),
+                drawer_qpos=v,
+            )
+            e = "fixture/" + rel
+            (d / "receipt.json").write_text(
+                json.dumps(
+                    dict(
+                        episode_id=e,
+                        frames=80,
+                        observables_sha256=s.digest(d / "observables.npz"),
+                    )
+                )
+            )
+            rows.append(
+                dict(
+                    episode_id=e,
+                    scene_id=scene,
+                    split="test",
+                    frames=80,
+                    grid=[8, 16, 16],
+                    fps=20,
+                    path="tokens.npy",
+                    sha256=s.digest(root / "tokens.npy"),
+                    receipt_sha256=s.digest(d / "receipt.json"),
+                )
+            )
+    manifest.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    s.evaluate(None, "fixture", root, root / "out")
+    result = s.read(root / "out/report.json")
+    assert result["pairs"] == 150
+    assert result["metrics"]["one/pooled/direct"]["bowl_moving_n"] == 120
+    assert result["contrasts"]["hundred/pooled/hidden vs zero/pooled/hidden"] == [
+        0.0,
+        0.0,
+        0.0,
+    ]
