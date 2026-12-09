@@ -421,3 +421,6 @@ the validation rate. Repeat the shared 2,000-draw paired scene bootstrap
 on the 30 test scenes, fixed thresholds and seed 2026. Do not optimize on
 annotations, alarm rates, differences or intervals. Interpret as an
 exploratory held-out check because this benchmark informed prior work.
+
+[Held-out pooled horizon results and commands](raw-held-out-horizons.md)
+cover the 12 released fits. No other release is implied.

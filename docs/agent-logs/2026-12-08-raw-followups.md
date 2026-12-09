@@ -64,3 +64,5 @@ draws per timed failure. The training agent added catalog-bound scoring
 and expanded the same paired bootstrap to empirical and minimum-lead
 credit. The CPU fixture rejects an altered first timestamp. All 31 focused
 tests passed before held-out reporting.
+
+All 12 released GPU tests completed. The execution agent independently reconstructed 21 native/common rows and four mean contrasts. The report records higher realized false alarms on test and uncertainty in the hard minimum-lead effect. Repeated timestamps remain provisional. No pending fit changed.
