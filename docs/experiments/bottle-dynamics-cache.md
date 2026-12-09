@@ -38,6 +38,8 @@ Encoding ran from source `a4a47efb7930537d595e702121625568ba193fb5` on
 preprocessing, dynamic 16-frame input, SDPA, CUDA BF16 autocast and batches of
 at most four clips. The CUDA environment uses uv 0.11.17 and encoder lock
 SHA-256 `f6e60c32fcc744dc69b499b242f151e9c9090842bb99a846ce1f8d1944433fc7`.
+The smoke worker recorded PyAV 15.1.0, NumPy 2.5.5, PyTorch 2.11.0+cu128
+and Transformers 5.22.2.
 The encoder decodes each original video once, verifies its SHA-256, intra-only
 encoding, geometry, cadence and exact frame count, and encodes each unique clip
 once per episode. Current and future means are computed in FP32 before casting
@@ -65,11 +67,23 @@ The frozen development plan has SHA-256
 | Train | 140 | 700 | 7,309 | 4,914 | 1,605 | 8,836 |
 | Validation | 30 | 150 | 1,485 | 897 | 405 | 1,869 |
 
-Counts in the table are from the frozen development plan. The plan contains
+The production audit confirmed the counts in the frozen development plan. The cache contains
 14,316 unique clips across the current and future windows and approximately 44.9 GB
 (decimal) of current token payload before NPY headers.
 
+For attempts with a detected grasp, dense training cutoffs include 762 before
+grasp, 798 at or after grasp and before any observed release, and 835 at or
+after release. The corresponding validation counts are 186, 191 and 211.
+The median numbers of dense pairs per attempt are 13 in train and 11 in
+validation. Each episode's final dense future ends within 19 frames of the
+last recorded frame.
+
 ## Qualification
+
+The focused CPU tests passed with
+`make test PYTEST_ARGS='-q tests/test_bottle_dynamics_cache.py tests/test_bottle_oracle.py'`
+(six tests). They check scene-role disjointness, dense windows for unlabelled
+attempts, lead ordering, footage bounds and rejection of altered oracle rows.
 
 The development-only smoke plan
 `1d5e76121498a89639b090c88ecfcb679eaec0af9a28b9bee1ccf88905d0e7cb`
@@ -91,6 +105,24 @@ The acceptance bounds are absolute component error ≤0.02 and cosine similarity
 ≥0.9999 across exact oracle pools, and absolute component error ≤0.001 for
 representative stored-token means. This verifies the cache and causal frame
 construction. Forecast quality is evaluated separately.
+
+## Production development
+
+Four workers started at 19:28:02 UTC on December 9, 2026 and exited with
+code zero between 19:44:32 and 19:44:41 UTC, approximately 66 GPU-minutes
+in total. The finished shards contain 212, 212, 213 and 213 attempts.
+Both lock files for each RTX 3090 were verified released after exit.
+Per-shard admission receipts, logs and output are under `development/`.
+
+The production audit recomputed all hashes for tokens and pooled features and
+verified all 4,020 exact oracle RGB clips from 402 development attempts.
+The largest absolute pooled difference from the oracle was `3.814697e-6`
+and the minimum cosine was `0.99999982`. Development train and validation
+required 11,763 and 2,553 unique encodes, respectively. The development audit
+SHA-256 is `ac5784a99e1d3239424cdea33951ff2b5b99d486991c3da7bef171b417577a2a`.
+The five-file `development/cache-freeze.sha256` manifest has SHA-256
+`a5ebf8d3dfe5440963ebc4a23a746ae55642c5f000651eb21eecc85adae174cf`.
+The test plan and cache were absent when the development gate was released.
 
 ## Reproduction
 
