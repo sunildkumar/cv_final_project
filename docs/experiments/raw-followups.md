@@ -85,3 +85,13 @@ is a descriptive perturbation. It cannot reproduce disagreement about
 which breakdown mattered, inconsistent shifts or missing annotations.
 In the separate repeatability check, seven of 40 training timestamps moved
 by more than 3.2 s. Uniform shifts do not capture that uncertainty.
+
+### Capacity and replication decisions
+
+At epoch 22, the 4,528-wide pooled head reached train/validation pre-onset
+AP .726/.655. By epoch 23 its train/validation balanced BCE was .171/.228.
+This gap motivates a narrower two-layer pooled MLP (width 512) with otherwise
+identical settings. Queue seeds 2027 and 2028 for the three original arms
+regardless of the eventual direction of their paired validation differences.
+Use the same probe sampling seed across model seeds to avoid changing the
+examples used to compare gradient scales.
