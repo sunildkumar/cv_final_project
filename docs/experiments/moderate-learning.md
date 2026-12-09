@@ -216,3 +216,17 @@ python scripts/audit-moderate-soft.py "$m" "$ann/five-v1.jsonl" "$curves" \
   docs/experiments/moderate-uncertainty.csv ~/cv-task3-token-training/outputs \
   ~/cv-moderate-extra/outputs/raw-validation-soft.csv
 ```
+
+### Separate post-freeze annotation handoff
+
+The compact studies above use validation only. Later the supervising agent explicitly released an independent held-out annotation job for the [sealed horizon comparison](https://github.com/sunildkumar/cv_final_project/blob/6ad172a/docs/experiments/raw-pooled-horizons-seal.json). Before reading held-out inputs, the agent verified SHA-256 b004325ddb2aed7529dc2333032e096b11ac3fd6821630466f23a9e1cf156329. No compact fit, threshold or model choice changed. The companion experiment owns held-out scoring.
+
+At f512ec9, keep each originally timed held-out failure's first answer and acquire four more blinded answers under the same model, prompt and numeric filters. Cap the separate ledger at $5. Reproduction requires the sealed plan and authorized held-out access.
+
+```sh
+uv run --locked --env-file .env python -m cv_final_project.five_labels \
+  outputs/moderate-annotations outputs/extra-annotations \
+  --frozen-test-plan /path/to/raw-pooled-horizons-seal.json
+```
+
+All 392 additional calls returned, costing $1.58375550. Of 98 eligible failures, 94 had five numeric draws, two had four and two had three. Median within-video sample SD was 0.715 s, with eight zero SD. Shared annotations/five-test-v1.jsonl has SHA-256 4178c514f91a1d84ebbfc55d7bc1c41333f98d62c6570902436b1f6e3d0fbd8d. The sibling five-test-plan.jsonl binds the plan digest. Across all incremental phases tracked cost reached $12.78809775 plus the earlier unknown training request.
