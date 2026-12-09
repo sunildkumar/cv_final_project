@@ -123,3 +123,28 @@ def test_tip_reconstruction_requires_explicit_legacy_mode():
     with pytest.raises(ValueError, match="contact mismatch"):
         finger_contacts(a)
     assert finger_contacts(a, True)["left_contact"].tolist() == [True, False]
+
+
+def test_bottle_boundary_and_censored_negative():
+    from cv_final_project.video.bottle_timing import timing
+
+    a = inputs(40)
+    a["left"][5:20] = a["right"][5:20] = True
+    obs = dict(
+        object_rot=a["rot"],
+        object_pos=a["pos"],
+        left_contact=a["left"],
+        right_contact=a["right"],
+        target_contact=~a["target"],
+        success=~a["native"],
+    )
+    r = timing(obs, 19)
+    assert r["within_16_frames_of_separation"] == "negative"
+    assert r["within_32_frames_of_separation"] == "censored"
+    a["rot"][22:] = np.diag([1, -1, -1])
+    r = timing(obs, 19)
+    assert (
+        r["phase"] == "new_after_separation"
+        and r["tip_from_release_confirmation_s"] == 0
+    )
+    assert not r["stable_upright_end"]
