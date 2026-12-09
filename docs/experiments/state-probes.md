@@ -1,5 +1,7 @@
 # Does a predicted embedding encode the future physical state?
 
+**[Held-out results](#sealed-physical-results).** A frozen decoder reads future positions more accurately from predicted tokens than from copied current tokens. Direct regression still beats that transfer. Training the decoder on forecasts closes the gap. The clearest matched comparison uses current and hidden features together. On held-out scenes, mean error drops from 3.014 cm with no auxiliary objective to 2.764 cm with λ=100. These are single-seed task-specific results.
+
 ## Protocol declared before fitting
 
 Use original moderate V-JEPA 2 tokens (manifest SHA-256 6bf2ad09790f1d85409c7b5e8eb62c1fffd976e1ba46c2633ea6ecb074bac991). Original scenes 0–139 train and 140–169 validate. Include all five attempts per scene, regardless of outcome, including all unresolved annotations. Do not load held-out payloads or evaluate held-out predictions. Keep the earlier classification-selected λ=1 and λ=100 weights frozen, seed 2026. The study is conditional on that validation selection. One deterministic regression fit per specified setting, no seed search. Record the workflow, source hashes, split, scores and configuration in the cv-final-project W&B entity.
@@ -16,7 +18,7 @@ Controls are mean future training state, mean future state at the same cutoff (f
 
 Use the parent project's locked training environment on shared storage. Source videos and state are under ~/cv-task3-moderate/outputs/production, aligned token files under ~/cv-task3-tokens/outputs/production. The collection receipt binds the simulator trajectory and state digest to each token manifest entry. The cache verifies manifests, token bytes, receipt and observable hashes. Only training and validation payloads are loaded. State is sampled from the settled reset at index zero and then once per environment step. A separate read-only comparison matched every one of the 19,561 current/future pairs in the end-to-end team's staging file exactly against the stored simulator arrays. The original 850 non-test episodes have finite state, matching video and timestamp counts, 20 FPS, and reset-shifted transition success equal to the conjunction of drawer predicates. No reconstruction from RGB was necessary for the labels.
 
-Use collection-independent probe cache revision 73585f0 and fit revision 52605aa or the combined PR. The first cache run used Bumbershoot2 GPU 1 under the shared lease. The deterministic closed-form solves use four CPU threads. Run each stage once with a fresh destination. Keep the first release in place for the second. The second arm reuses the exact saved decoders, verifies the base hashes, and only evaluates the changed forecast. Each comparison uses a frozen classifier checkpoint, BF16 autocast for the predictor, real cached FP16 tokens cast to FP32, and no dropout. Stored summaries are float32. The validation input to the oracle is the real clip ending at the target. It does not receive simulator state.
+Use collection-independent probe cache revision 73585f0 and corrected fit revision 54531cd or the combined PR. The first cache run used Bumbershoot2 GPU 1 under the shared lease. The deterministic closed-form solves use four CPU threads. Run each stage once with a fresh destination. Keep the first release in place for the second. The second arm reuses the exact saved decoders, verifies the base hashes, and only evaluates the changed forecast. Each comparison uses a frozen classifier checkpoint, BF16 autocast for the predictor, real cached FP16 tokens cast to FP32, and no dropout. Stored summaries are float32. The validation input to the oracle is the real clip ending at the target. It does not receive simulator state.
 
 ```sh
 out=$HOME/cv-state-probes/outputs
@@ -97,7 +99,7 @@ uv run --locked --with matplotlib==3.11.2 python scripts/state_probe_figures.py 
 Run cache extraction after the corresponding base arm. Training features use only the frozen auxiliary model and already verified real tokens. CPU refits use the same locked environment, per-object units, training split, standardized ridge and unpenalized intercept. The direct and transfer predictions use the original stored weights. There is no classifier fine-tuning.
 
 ```sh
-# Repeat with arm=hundred after its selection and initial probe evaluation.
+# For hundred, use the joint hidden extraction below instead of the next cache command. Then run the same fit and check with arm=hundred.
 arm=one
 bash scripts/state-refit-cache.sh 1 "$arm" "$out"
 CUDA_VISIBLE_DEVICES= uv run --locked --no-sync --project training \
@@ -177,3 +179,61 @@ uv run --locked --no-sync --project training --env-file "$HOME/cv_final_project/
 ```
 
 The held-out checker separately reads the simulator arrays, reconstructs complete pairs and endpoint displacement masks, checks the truth rows and recomputes distances and intervals from flat exports. Its agreement verifies scoring consistency. These overlapping windows are not independent examples, and the intervals omit training seed and checkpoint uncertainty.
+
+### Complete validation comparison and seal
+
+[All component errors, penalties, revisions and W&B runs](state-validation.csv) · [Hidden contrasts](state-validation-contrasts.json) · [Frozen plan](physical-seal.json)
+
+Mean validation cm, pooled primary features, lower is better. Direct current-only ridge scores 2.933. These rows use the same 3,471 pairs. λ=0 has no future-token branch.
+
+| Classifier | Hidden | Current + hidden | Predicted, transferred decoder | Predicted, refit | Current + predicted |
+|---|---:|---:|---:|---:|---:|
+| No auxiliary | 2.942 | 2.831 | — | — | — |
+| λ=1 | 2.791 | 2.717 | 3.934 | 2.778 | 2.748 |
+| λ=100 | 2.713 | 2.620 | 3.396 | 2.699 | 2.645 |
+
+With λ=100, current plus hidden improves by .211 cm [.174,.252] over the matched no-auxiliary transform. Hidden alone improves by .229 [.191,.272]. The λ=100 predicted-token refit differs from hidden alone by −.014 [−.040,.013]. The most consistent observation across representations is improved linear accessibility after auxiliary training. The explicit residual output offers little additional benefit in these comparisons.
+
+The plan was committed before opening held-out physical payloads at 6f7c64b. SHA-256 7969d53d3910bfdd0359a6c75e5f27ccc2a7ba8b63cc4b2850deb2ab703b1457. No additional probe fitting is part of this release.
+
+## Sealed physical results
+
+[Complete aggregate results and paired intervals](state-heldout.json) · [W&B](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/a4ihyib0) · [Frozen plan](physical-seal.json)
+
+After independent seal review and explicit release, the fixed comparison ran once on Bumbershoot1 GPU 0. There were 3,481 complete pairs from all 150 held-out attempts across 30 original moderate scenes. This was the first held-out physical evaluation for these probes. The broader project has used this split for other questions. No outcome-based labels, additional training or test-based selection entered the physical comparison. A second agent independently reconstructed all targets, 44 reported method entries (including shared controls repeated by arm), and all 52 intervals. Full predictions and logs are under ~/cv-state-probes/outputs/heldout. The report SHA-256 is d38c9de0c0e52e2478a14b120218ab10c78914dff6d0c2c07c6b0379e77b6628.
+
+### What does the frozen decoder recover?
+
+Each row gives future endpoint errors in cm using pooled features where applicable. The final column equally averages bowl Euclidean distance, gripper Euclidean distance and drawer absolute error. For comparison, decoding the **current** state from the real current clip yields 1.662 cm mean error.
+
+| Input or control | Bowl | Gripper | Drawer | Mean |
+|---|---:|---:|---:|---:|
+| Constant training mean | 13.440 | 10.268 | 6.188 | 9.965 |
+| Elapsed time | 12.857 | 5.568 | 2.573 | 6.999 |
+| Exact state copied | 3.844 | 9.282 | 1.888 | 5.005 |
+| Exact constant velocity | 7.083 | 23.482 | 2.984 | 11.183 |
+| Decoded current copied | 5.463 | 9.660 | 2.357 | 5.826 |
+| Predicted tokens, λ=1 | 5.365 | 5.214 | 1.736 | 4.105 |
+| Predicted tokens, λ=100 | 4.792 | 4.461 | 1.551 | 3.601 |
+| Direct supervised ridge | 4.092 | 3.888 | 1.451 | 3.144 |
+| Actual future tokens, privileged | 2.631 | 1.869 | 0.771 | 1.757 |
+
+The λ=100 forecast reduces error versus copying by 2.225 cm [1.920, 2.597], yet trails direct ridge by 0.458 cm [0.377, 0.530]. On the 1,061 bowl pairs with at least 2 cm displacement it reduces error from 12.59 to 6.63 cm. On the other 2,420 it increases error from 2.34 to 3.99 cm. The corresponding gripper and drawer moving counts are 2,421 and 670. Both show the same qualitative tradeoff. Exact velocity extrapolation is particularly weak over this interval, where contact and direction changes are common.
+
+### Does auxiliary training make state easier to predict?
+
+Use future-supervised ridge for each row below. Values are mean cm, **pooled / grid**. The direct current-only baseline is 3.144 / 3.060. The hidden comparison holds the transform architecture fixed. Concatenating the current input changes the decoder dimension.
+
+| Upstream training | Hidden | Current + hidden | Predicted tokens | Current + predicted |
+|---|---:|---:|---:|---:|
+| No auxiliary | 3.142 / 3.033 | 3.014 / 2.999 | — | — |
+| λ=1 | 2.995 / 2.998 | 2.878 / 2.948 | 2.963 / 2.950 | 2.920 / 3.017 |
+| λ=100 | 2.887 / 2.903 | 2.764 / 2.849 | 2.857 / 2.847 | 2.790 / 2.904 |
+
+Three observations survive the fixed comparison.
+
+1. **The decoder matters.** Fitting on λ=100 forecasts reduces pooled error from 3.601 to 2.857 cm, a gain of 0.744 [0.669, 0.812]. It also beats direct current-only ridge by 0.287 [0.246, 0.330].
+2. **The matched hidden comparison favors auxiliary training.** For pooled current plus hidden, λ=1 improves over no auxiliary by 0.136 cm [0.107, 0.167], and λ=100 by 0.250 [0.213, 0.289]. The latter errors by object are 3.527, 3.576 and 1.190 cm. Hidden alone also improves with λ=100 by 0.256 [0.209, 0.306].
+3. **The explicit forecast is close to hidden-only decoding.** At λ=100 it improves pooled error by 0.030 cm [0.002, 0.057] compared with hidden alone. With the current summary included, current plus hidden instead improves over current plus forecast by 0.025 [0.013, 0.037]. This small reversal is consistent with the affine relationship and ridge regularization discussed above.
+
+The results support improved physical forecasting with these auxiliary-trained features on this task. They do not establish that a larger auxiliary weight generally helps, that the model has learned a simulator, or that better state forecasts necessarily improve failure warnings. The paired intervals describe scene variation at fixed checkpoints and have no multiplicity adjustment. Independently trained seeds, other tasks and different cameras remain untested here.
