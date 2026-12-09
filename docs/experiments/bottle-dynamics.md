@@ -152,3 +152,38 @@ uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
   "$run/plot-bottle-dynamics.py" "$run/mlp" "$run/transformer" "$run/figures" \
   --results "$run/scored/results.json"
 ```
+
+## Development measurements
+
+The run directory is
+`/millcreek/home/sunil/cv-bottle-dynamics-fit/outputs/production-003e81e.WDqWCz`
+on `bumbershoot2`. Both fits started after the full development cache audit.
+The audit rehashed all token payloads and matched all 4,020 decoded current
+and target clips to the earlier oracle for its 402 development episodes.
+Oracle re-encodes differed by at most `3.815e-6` per pooled coordinate.
+The matched classification arm uses the original oracle vector in its
+current slot and the new frozen predictor's output in its forecast slot.
+[Cache audit](bottle-dynamics-cache.md)
+
+The MLP's initial winner at learning rate 0.0003 improved validation MSE
+from 0.014036 at epoch 8 to 0.013931 at epoch 12, satisfying the continuation
+rule. Its selected epoch was 27 out of 36. The 0.001 candidate reached its
+minimum validation MSE of 0.014729 at epoch 7 out of 12. At the selected low-rate
+epoch, online training MSE was 0.010624, compared with 0.025887 at initialization.
+The selected checkpoint replayed dense validation MSE 0.013646 and cosine
+0.997557, versus 0.027538 and 0.995052 for persistence on the same 1,485 windows.
+This is a 50.4% reduction in mean squared feature error. Independent CPU
+FP32 replay gave MSE 0.013646. The MLP used 1,312,768 trainable parameters
+and took 143.2 s from the start of its tracked fit through checkpoint replay,
+including checkpoint validation. [MLP training curves](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/fgydvp11)
+
+An early CPU FP32 check used the frozen MLP on all 81 eligible validation
+episodes at the five exact pre-release anchors. It measured lower MSE than
+persistence at every lead. At 0.8 s, MSE was 0.013507 versus 0.023298 and
+cosine was 0.997580 versus 0.995826. Among 57 stable outcomes, MSE was
+0.008788 versus 0.020156. Among 24 unstable outcomes, it was 0.024716 versus
+0.030761. These numbers measure prediction of actual pooled future features
+within labeled episodes. The frozen linear classification probes evaluate
+endpoint discrimination separately. The raw diagnostic is
+`mlp-anchor-validation.json` in the run directory, SHA-256
+`573254dadd94d500900c13f7f1f4f2664bff6473acbe1106c1c5a6acfe8af308`.
