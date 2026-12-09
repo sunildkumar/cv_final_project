@@ -254,3 +254,16 @@ exports matched independent reconstruction.
 | /tmp/test-weights.csv | weights | 47ab76bfae0c9ca32fb068394689741b98aa01b45f589e22aea92534b29dde77 |
 | /tmp/test-raw_280.csv | raw_280 | bbf415a492481defa39f458ffc9f7903f40caf41c2fd3b55fdff7c356ea29a4d |
 | /tmp/test-primary.csv | primary | b2d0b4c43eb35e49a0f4a024c1617947e8d0cc77d45c92b550a0489a42bce3ed |
+
+All six primary exports also matched. Across all 33 test runs, the W&B
+API reported finished status and each numeric field in `metrics.json`
+matched the corresponding `test_` summary field (relative tolerance
+1e-6, absolute 1e-7). Run links are in the campaign directory's
+`test-wandb.csv`. On BS1, after regenerating the combined table from
+the training report at `/tmp/test-all-intervals.csv`, run
+`OPENBLAS_NUM_THREADS=1 uv run --locked python scripts/audit_campaign_intervals.py`.
+All 200 paired contrasts and intervals matched using 2,000 shared
+multinomial scene resamples with seed 2026 and the common 3.2 s window.
+Weight and raw 280 comparisons use the matched BS1 control. These
+intervals describe scene sampling uncertainty conditional on fitted
+models. They do not account for model selection or multiple comparisons.

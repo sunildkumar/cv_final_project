@@ -60,3 +60,9 @@ numeric comparisons. All 907 epochs then matched across 33 completed
 fits. The training agent supplied the final frozen catalogs after parent
 approval. I scored and independently reconstructed both weights and both
 raw scaling exports, then verified release of all four assigned BS1 GPUs.
+
+The remaining six primary scores completed on BS2 after physical direct
+released GPU1. All matched independent reconstruction. I verified 200
+paired interval rows and every numeric test summary for all 33 W&B runs.
+All failure campaign leases were released. Physical auxiliary training
+continued independently. Three focused warning tests passed locally.
