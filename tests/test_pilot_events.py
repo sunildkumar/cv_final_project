@@ -1,0 +1,76 @@
+import numpy as np
+import pytest
+from cv_final_project.video.pilot_events import analyze, settlement, support, sustained
+from cv_final_project.video.pilot_event_report import summarize
+
+
+def inputs(n=80):
+    return dict(
+        pos=np.zeros((n, 3)),
+        rot=np.tile(np.eye(3), (n, 1, 1)),
+        **{
+            k: np.zeros(n, bool)
+            for k in ["left", "right", "placed", "target", "native", "other"]
+        },
+    )
+
+
+def test_causal_first_event_and_censoring():
+    x = np.zeros(65, bool)
+    x[31:35] = True
+    e = sustained(x)
+    assert (e.onset, e.confirmed) == (31, 33)
+    assert support(e, len(x), 16)["lead_frames"] == [16]
+    assert not support(e, len(x), 16)["negative"]
+    x[:] = False
+    x[63:] = True
+    c = sustained(x)
+    assert c.status == "censored"
+    assert support(c, len(x), 16)["negative_cutoffs"] == [15, 31]
+
+
+def test_release_then_regrasp_and_held_native():
+    a = inputs()
+    for k in ["left", "right"]:
+        a[k][12:21] = True
+        a[k][50:] = True
+    a["pos"][18:, 2] = 0.03
+    a["target"][21:] = True
+    a["placed"][-1] = a["native"][-1] = True
+    r = analyze(**a)
+    e = r["events"]
+    assert r["regrasps"] == 1 and r["lift_with_prior_grasp"]
+    assert e["release"]["onset"] == 21 and e["release"]["eligible_from"] == 14
+    assert e["target_rest"]["confirmed"] == 30
+    assert e["settle"]["status"] == "absent"
+    assert e["native"]["onset"] == 79
+    assert "tip" not in e
+
+
+def test_stability_requires_whole_window():
+    a = inputs(10)
+    a["pos"][:, 0] = np.arange(10) * 0.002
+    e, last = settlement(np.ones(10, bool), a["pos"], a["rot"])
+    assert e.status == "censored" and e.uncertain_from == 4 and not last
+    a["pos"][:] = 0
+    e, last = settlement(np.ones(10, bool), a["pos"], a["rot"])
+    assert last and (e.onset, e.confirmed) == (0, 9)
+
+
+def test_tilt_and_support_by_scene():
+    a = inputs()
+    b = analyze(**a, axis=[0, 0, 1])
+    a["rot"][32:36] = np.diag([1, -1, -1])
+    r = analyze(**a, axis=[0, 0, 1])
+    assert r["events"]["tip"]["onset"] == 32
+    assert r["events"]["recovery"]["onset"] == 36
+    assert b["events"]["release"]["status"] == "ineligible"
+    rows = [dict(task="bottle", scene_id=0, **x) for x in (b, r)]
+    s = next(
+        z for z in summarize(rows) if z["event"] == "tip" and z["horizon_s"] == 1.6
+    )
+    assert s["mixed_scenes"] == s["matched_scenes"] == 1
+    assert s["advance_episodes"] == 1
+    a["rot"][0] = 0
+    with pytest.raises(ValueError):
+        analyze(**a)
