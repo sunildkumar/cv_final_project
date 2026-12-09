@@ -74,3 +74,75 @@ for the oracle and its results motivated this follow-up.
   assumes the retrospective release cutoff for evaluation.
 
 [Actual-future oracle protocol](libero-bottle-oracle.md)
+
+## Qualification and execution
+
+The production development cache plan has SHA-256
+`977583d61305ce9334932d73b6d1419766e3790539f8ae2dfe9cc4ade3717c13`.
+It calls for 7,309 training and 1,485 validation dynamics pairs, plus five
+exact evaluation anchors each for 321 training and 81 validation episodes.
+An anchor can also occur among the dense pairs. The production collection,
+scene split and intervention outcome are described in the oracle report.
+
+The training and scoring checkout on `bumbershoot2` is
+`/millcreek/home/sunil/cv-bottle-dynamics-fit` at
+`003e81e959851cb34973948de85feeeafe806c98`. The training lock SHA-256 is
+`e551df019d89cb3c744a7c8fd061d56020af8f01283a7b6a5fe4c251652b3664`.
+The runtime uses PyTorch 2.11.0+cu128, NumPy 2.5.5 and W&B 0.31.2.
+The two admitted devices are NVIDIA RTX 4090s. The shell launcher acquires
+both host and project locks, verifies the physical UUID and occupancy,
+and records admission and exit metadata. Runs log metrics and settings
+to the project W&B team.
+
+A separate qualification exercised a synthetic batch of 32 pooled vectors
+and full 2,048 × 1,024 current token grids. On GPU 1, epoch zero matched
+persistence exactly for both families. Three optimizer updates produced
+finite, nonzero gradients and reduced the fixture MSE. Checkpoint replay
+reproduced all fixture metrics exactly. The peak allocated memory was
+49.6 MB for the MLP and 532.8 MB for the Transformer. The three CPU tests
+covered initialization, residual updates and matched probe feature
+construction and clip order. The synthetic losses qualify mechanics and
+capacity only. The qualification log and admission evidence are at
+`outputs/qualification-003e81e.giLqaB/` in the server checkout.
+
+### Reproduction
+
+Use fresh output directories and run the production cache audit and
+physical device admission before fitting. The input paths below identify
+the original shared artifacts. The same commands can use a fresh run
+directory and the actual released GPU slot.
+
+```bash
+cd ~/cv-bottle-dynamics-fit
+head=003e81e959851cb34973948de85feeeafe806c98
+cache_root=/millcreek/home/sunil/cv-bottle-dynamics-cache/outputs/development-a4a47ef.xpIUgI
+dev="$cache_root/development"
+oracle=/millcreek/home/sunil/cv-bottle-oracle/outputs/production-f370d37.JWsvHZ
+run=$(mktemp -d "$PWD/outputs/reproduction.XXXXXX")
+test -f "$dev/audit.json"
+
+scripts/bottle-dynamics-stage.sh 0 "$head" "$run/admit-mlp" bottle_dynamics \
+  "$dev" "$dev/plan.json" mlp "$run/mlp" --wandb online
+scripts/bottle-dynamics-stage.sh 1 "$head" "$run/admit-transformer" bottle_dynamics \
+  "$dev" "$dev/plan.json" transformer "$run/transformer" --wandb online
+scripts/bottle-dynamics-stage.sh 0 "$head" "$run/admit-probes" bottle_dynamics_probe fit \
+  "$dev" "$dev/plan.json" "$oracle" "$run/mlp" "$run/transformer" "$run/probes" --wandb online
+sha256sum "$run/probes/selection.json"
+```
+
+The two dynamics jobs may run concurrently with separate leases. The
+probe stage keeps both dynamics checkpoints frozen. Before any new test
+feature access, the independent audit must approve the complete probe
+selection and its recursively hashed checkpoint files.
+
+```bash
+# Set seal to the exact reviewed probe selection SHA-256.
+test_cache="$cache_root/test"
+scripts/bottle-dynamics-stage.sh 0 "$head" "$run/admit-test" bottle_dynamics_probe test \
+  "$test_cache" "$test_cache/plan.json" "$oracle" "$run/mlp" "$run/transformer" \
+  "$run/probes" "$seal" "$run/scored" --wandb online
+
+uv run --no-project --python 3.12 --with matplotlib==3.10.7 python \
+  scripts/plot-bottle-dynamics.py "$run/mlp" "$run/transformer" "$run/figures" \
+  --results "$run/scored/results.json"
+```
