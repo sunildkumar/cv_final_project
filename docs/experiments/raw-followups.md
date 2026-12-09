@@ -191,3 +191,28 @@ py=~/cv-task3-token-training/training/.venv/bin/python
 "$py" -m cv_final_project.raw_repeat ~/cv-moderate-extra/outputs/annotations/validation-repeat-v1.jsonl /tmp/validation-repeat.csv "${fits[@]}"
 "$py" -m cv_final_project.raw_table /tmp/validation-table.csv "${fits[@]}"
 ```
+
+### Five-annotation sensitivity specified before rescoring
+
+Reuse selected validation scores and active thresholds unchanged. For each
+initially timed failure, drop nulls from five same-model, same-prompt onset
+labels. Exclude and count any episode with no numeric label. Define F as
+an untruncated Gaussian CDF with the sample mean and sample standard
+deviation. One distinct time gives a point mass. Repeat with the empirical
+CDF, preserving ties and multimodality. Successes always have target zero.
+
+For each active cutoff t, the persistent soft target is q = F(t + 3.2).
+Average squared score error against q over windows. Adding mean q(1−q)
+gives expected binary Brier error under the reference distribution. The
+class-balanced training objective can distort absolute probabilities.
+At the first threshold crossing credit F(t + 3.2) − F(t) for timely
+warning. Also require at least 0.8 s lead, including equality, in a second
+column. Average over failures with zero for misses. Count successful
+episodes with any alarm separately. Observed-only sensitivity filters
+cutoffs before finding the first crossing, keeping the active threshold.
+The distribution describes repeated model judgments and may share
+systematic bias. Gaussian tails extend outside physical episode time.
+
+```bash
+"$py" -m cv_final_project.raw_uncertainty ~/cv-moderate-extra/outputs/annotations/five-val-v1.jsonl /tmp/validation-soft.csv "${fits[@]}"
+```

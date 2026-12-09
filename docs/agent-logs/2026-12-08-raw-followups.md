@@ -39,3 +39,5 @@ verified the counts against an independent direct calculation. All 11 tests
 in the raw-token module passed.
 
 The execution agent verified the three initial checkpoints and all pooled seed fits. The training agent reported the first eight completed fits, held active thresholds fixed across repeat annotations and tabulated paired first alerts. The tables contain validation aggregates only. Follow-up jobs remain active.
+
+Added secondary five-annotation scoring before annotation handoff. CPU fixture verifies exact boundaries, point masses, Gaussian midpoint, misses, success alarms and expected Brier decomposition. All choices stay fixed.

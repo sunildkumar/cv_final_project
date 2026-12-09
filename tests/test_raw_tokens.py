@@ -274,3 +274,21 @@ def test_repeat_first_alert_agreement_keeps_misses_and_strict_boundaries():
     result = agreement(predictions, a, b, .7)
     assert [result["first_" + k] for k in ("both", "primary_only", "repeat_only", "neither")] == [2, 1, 1, 1]
     assert [result["first_ge_08_" + k] for k in ("both", "primary_only", "repeat_only", "neither")] == [1, 1, 1, 2]
+
+
+def test_soft_timing_keeps_boundary_mass_and_misses():
+    from cv_final_project.raw_uncertainty import cdf, evaluate
+
+    assert cdf([None, 2], 2) == 1 and cdf([2, 2], 1) == 0
+    assert cdf([1, 3], 2) == pytest.approx(.5)
+    with pytest.raises(ValueError):
+        cdf([None], 0)
+    annotations = dict(success=None, fail=[.75, 1., 1.55, 3.95, 4.], miss=[1.])
+    rows = [dict(episode_id=e, cutoff_frame=f, score=p)
+            for e, f, p in (("fail", 31, .9), ("fail", 15, .8), ("success", 15, .8), ("miss", 15, .2))]
+    out = evaluate(rows, annotations, .8, True)
+    assert out["false_alarms"] == out["missed"] == 1
+    assert out["timely_credit"] == pytest.approx(.3)
+    assert out["timely_ge_08_credit"] == pytest.approx(.2)
+    assert out["soft_mse"] == pytest.approx((.01 + 0 + .64 + .64) / 4)
+    assert out["expected_binary_brier"] == pytest.approx(out["soft_mse"] + .16 / 4)
