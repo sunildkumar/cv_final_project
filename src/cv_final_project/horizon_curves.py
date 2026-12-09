@@ -101,6 +101,11 @@ def analyze(root, labels, horizons=HORIZONS, draws=2000):
         validation = {k: json.loads((root / f"h{h}" / k / "metrics.json").read_text())["ap"]
                       for k in scores if k != "clock"}
         winner = max(validation, key=validation.get)
+        # Float32 sigmoid can round one repeated logit differently at SIMD tails.
+        # Keep published scores primary and measure the effect of exact scene ties.
+        reset = scores["reset-mlp-0"]
+        first = {}
+        tied = np.array([first.setdefault(k, s) for k, s in zip(indices, reset)])
         result[h] = {}
         for i, (scope, mask) in enumerate((("overall", np.ones(len(y), bool)), ("pre", before))):
             if scope == "pre" and not h:
@@ -110,9 +115,12 @@ def analyze(root, labels, horizons=HORIZONS, draws=2000):
             estimates = {k: bootstrap_ap(y[mask], p[mask], indices[mask], weights) for k, p in scores.items()}
             for k, values in estimates.items():
                 np.testing.assert_allclose(values[0], published[k][i], atol=1e-8)
-            result[h][scope] = dict(winner=winner, validation_ap=validation[winner], windows=int(mask.sum()), positives=int(y[mask].sum()),
+            tied_ap = bootstrap_ap(y[mask], tied[mask], indices[mask], weights[:1])[0]
+            result[h][scope] = dict(reset_exact_scene_ties_ap=float(tied_ap),
+                reset_max_difference=float(np.abs(tied-reset).max()), winner=winner, validation_ap=validation[winner], windows=int(mask.sum()), positives=int(y[mask].sum()),
                 prevalence=float(y[mask].mean()), scenes=n,
                 ap={k: interval(v) for k, v in estimates.items()},
+                selected_minus={k: interval(estimates[winner]-estimates[k]) for k in CONTROLS},
                 differences={f"{a} vs {b}": interval(estimates[a]-estimates[b]) for a,b in contrasts(h)})
     return result
 
@@ -150,8 +158,8 @@ def plot(result, output, auxiliary):
 def plot_effects(result, output):
     import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8), sharex=True, sharey=True)
-    fig.subplots_adjust(left=.11, right=.97, top=.93, bottom=.17, wspace=.1, hspace=.17)
+    fig, axes = plt.subplots(2, 2, figsize=(12, 8), sharex=True, sharey="col")
+    fig.subplots_adjust(left=.11, right=.97, top=.93, bottom=.17, wspace=.2, hspace=.17)
     handles = {}
     for column, scope in enumerate(("overall", "pre")):
         axes[0, column].set_title(("All eligible observations", "Before onset, plus successes")[column])
