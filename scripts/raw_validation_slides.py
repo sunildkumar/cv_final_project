@@ -154,7 +154,20 @@ def timeline(folder, labels, video, out):
     if hashlib.sha256(video.read_bytes()).hexdigest() != row["video_sha256"]:
         raise ValueError("unexpected example video")
     onset = row["onset"]
-    threshold = json.loads((folder / "selection.json").read_text())["threshold"]
+    failures = {
+        r["episode_id"] for r in map(json.loads, labels.read_text().splitlines())
+    }
+    peaks = {}
+    with (folder / "predictions.csv").open() as stream:
+        for r in csv.DictReader(stream):
+            e = r["episode_id"]
+            if e not in failures:
+                peaks[e] = max(peaks.get(e, 0), float(r["score"]))
+    if len(peaks) != 44:
+        raise ValueError("unexpected successful validation cohort")
+    threshold = np.nextafter(
+        sorted(peaks.values(), reverse=True)[len(peaks) // 20], np.inf
+    )
     with (folder / "predictions.csv").open() as stream:
         samples = [r for r in csv.DictReader(stream) if r["episode_id"] == episode]
     t = np.array([int(r["cutoff_frame"]) / 20 for r in samples])
@@ -205,7 +218,7 @@ def timeline(folder, labels, video, out):
     ax.text(
         0.3,
         0.89,
-        f"Alert threshold {threshold:.3f}",
+        f"5% budget threshold {threshold:.4f}",
         color=MUTED,
         fontsize=13,
         va="top",

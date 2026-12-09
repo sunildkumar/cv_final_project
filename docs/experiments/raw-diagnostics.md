@@ -188,7 +188,7 @@ separate follow-ups.
 ### Presentation figures
 
 The warning timeline deliberately illustrates a timely warning from the
-selected auxiliary checkpoint. Scene 147 attempt 0 crossed the validation
+selected auxiliary checkpoint. Scene 147 attempt 0 crossed the full active-rollout 5% validation
 threshold at 7.95 s, 2.05 s before the Gemini annotation. This selected
 case does not estimate typical performance. The threshold and annotation
 are both uncertain. With ffmpeg available, reproduce both figures using

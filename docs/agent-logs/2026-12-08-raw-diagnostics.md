@@ -52,3 +52,5 @@ selection seal or test scoring was requested for this stage.
 Codex rendered and inspected both presentation figures. The timeline
 uses a deliberately selected timely validation example. The renderer
 verified the video hash against the annotation before extracting frames.
+
+The first timeline used the observed-window calibration. Recalibration on all active successful rollouts changed the threshold from .9841 to .9965, preserving the same first alarm and lead for this episode.
