@@ -68,3 +68,5 @@ tests passed before held-out reporting.
 All 12 released GPU tests completed. The execution agent independently reconstructed 21 native/common rows and four mean contrasts. The report records higher realized false alarms on test and uncertainty in the hard minimum-lead effect. Repeated timestamps remain provisional. No pending fit changed.
 
 Reported all nine nested pooled validation fits without changing the pending queue. Refreshed aggregate tables and documented prefix verification and realized local versus shared staging.
+
+Verified and copied the next eight-fit catalog, including six expanded pooled runs, the narrow pooled head and the expanded 190-scene raw head. Test scoring still requires parent release for this catalog.

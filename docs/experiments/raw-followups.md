@@ -462,3 +462,16 @@ local storage (51,535,471,104 bytes) and 227 used shared arrays. The pooled
 archive SHA256 is
 `031c08c4ed8f1b75ce77980442ae5dfb11598a8688a2ab8dbb3fea13abdbf66a`.
 It contains 1,491 eligible training and validation episodes.
+
+### Next sealed families
+
+The [eight-fit second catalog](raw-scaling-narrow-seal.json) covers six
+expanded pooled fits, the narrow control and the 190-scene raw fit.
+Retain the identical active threshold and five-annotation test diagnostic
+per fit. Compare paired differences in ranking, primary, empirical and
+Gaussian timely credit, credit at least 0.8 s ahead, and actual success
+alarms relative to each matching original 3.2 s arm. Apply the same 2,000
+shared scene draws, seed 2026. Report the raw contrast only when its
+original comparator is also released. No new annotation or selection.
+The remaining fixed families will use this same secondary diagnostic
+where applicable, with their documented hardware and horizon comparators.
