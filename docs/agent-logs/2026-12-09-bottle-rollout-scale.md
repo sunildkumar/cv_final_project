@@ -1,6 +1,6 @@
 # 2026-12-09 — Bottle rollout scale
 
-PR pending.
+PR: [#79](https://github.com/sunildkumar/cv_final_project/pull/79).
 
 ## Work and tooling
 
@@ -11,7 +11,11 @@ overall experiment and the separate feature-cache and fitting work.
 
 ## Agent failures and corrections
 
-No collection or audit result is recorded yet.
+Both initial smoke launches failed before runtime admission because the agent
+forced Hugging Face offline mode. The pinned LeRobot asset lookup needs the
+Hub revision API despite the cached model and assets. The retry removes the
+extra offline override and retains the same immutable data and model pins.
+Failure receipts and logs are retained under `failed-smoke-offline/`.
 
 ## Human diagnosis and implementation
 

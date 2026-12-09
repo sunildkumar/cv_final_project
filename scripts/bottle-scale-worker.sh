@@ -10,7 +10,6 @@ original="$HOME/cv-bottle-data/outputs"
 cd "$(dirname "$0")/.."
 export PYTHONPATH="$PWD/src"
 export TORCH_COMPILE_DISABLE=1
-export HF_HUB_OFFLINE=1
 export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/checkouts/libero-two-gpu.2MWM1b/server/.venv"
 runner=("$HOME/.local/bin/uv" run --project server --locked --no-sync python -u scripts/bottle-scale.py)
 args=("$split" "$worker" --root "$root" --original "$original" --source "$source_revision")

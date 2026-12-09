@@ -45,8 +45,9 @@ scale dispatch SHA-256 is
 `a8821a9f6e25a00b1722a7a354690290c218c443b4d1000dd8887ad0391ac7e8`
 (raw file bytes). The Linux environment and `server/uv.lock` match the
 original collection, using Python 3.12, the pinned CUDA/LeRobot environment,
-and `uv run --locked --no-sync` in offline Hugging Face mode. No fitting,
-W&B runs, service calls, or package installation are part of rollout collection.
+and `uv run --locked --no-sync`. The runtime looks up the pinned model and
+asset revisions using Hugging Face Hub. There is no fitting, W&B run, paid
+service call, or package installation in rollout collection.
 The dedicated shared Linux checkout and output root are
 `/millcreek/home/sunil/cv-bottle-scale-data` and its `outputs/scale-v1`.
 
