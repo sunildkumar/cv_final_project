@@ -236,7 +236,7 @@ def main(root, arm):
         for k in cfg["features"]
         for name in ("copy", "direct")
     }
-    run.summary["tuning"] = tuning
+    run.summary["tuning"] = json.loads(json.dumps(tuning))
     run.summary["paired_cm"] = contrasts
     result = dict(
         config=cfg,
