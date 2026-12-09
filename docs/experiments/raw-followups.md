@@ -495,3 +495,5 @@ with .679 / .592 for the original two-block raw classifier. The smaller
 model still reached training pre AP .956 at its final epoch while validation
 fell to .646. Use bcca281, original raw settings and `--depth 1 --tag shallow
 --workers 2`, output `followups/shallow/raw`. Both controls are single seed.
+
+[Held-out attention controls](raw-held-out-attention.md) cover the released short pair and one-block baseline.

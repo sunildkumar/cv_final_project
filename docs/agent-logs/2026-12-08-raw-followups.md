@@ -78,3 +78,5 @@ The execution agent independently reconstructed all seven second-release pooled 
 The eighth second-release test ran on its matching 4090. Independent verification covered all eight rows and 72 pooled paired intervals. Reported the standalone 190-scene raw result while retaining the original raw comparison gate.
 
 The short pair and shallow control completed. Copied and rehashed their separate whole-family catalogs. Awaiting review before any further held-out scoring.
+
+Parent verified both catalogs and released these three fits. The execution agent independently reconstructed all native/common scores and eight short-pair intervals. Recorded the reversal in native ranking and conditional warning improvement. The primary family remains held.
