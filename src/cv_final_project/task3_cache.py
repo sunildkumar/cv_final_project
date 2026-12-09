@@ -239,7 +239,8 @@ def run(args):
         if not args.merge and encode is None and not (output / row["path"]).exists():
             encode = load_encoder(args.encoder, args.device, args.batch_size)
         records.append(cache_episode(video, row, output, encode, args.batch_size))
-        print(row["episode_id"], row["frames"] // CLIP, flush=True)
+        count = 1 if args.encoder == "reset" else row["frames"] // CLIP
+        print(row["episode_id"], count, flush=True)
     if args.encoder == "reset":
         identities = {}
         for row in records:

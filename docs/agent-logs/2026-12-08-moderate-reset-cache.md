@@ -22,3 +22,10 @@ No human verification of the embeddings is recorded.
 Three CPU cache tests passed, including raw reset hash rejection and legacy
 frame selection. The merge checks within-scene equality of pixel and feature
 hashes. Live results will be recorded after extraction.
+
+[PR #54](https://github.com/sunildkumar/cv_final_project/pull/54) now
+includes a fourth CPU test rejecting attempt-specific reset features.
+All four passed. The original cache passed the three-way identity check.
+The agent overlooked the progress counter when adding single-image inputs.
+A log-only correction now prints one for reset. Stored shapes were correct.
+See the [report](../experiments/moderate-cache.md).

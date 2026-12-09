@@ -94,3 +94,37 @@ def test_legacy_reset_uses_canonical_first_video(tmp_path):
     np.testing.assert_allclose(image, 20, atol=4)
     assert metadata["reset_source"] == "attempt-0 decoded frame 0"
     cache.validate(np.zeros((1, 1024), np.float32), dict(row, frame_source="reset"))
+
+
+def test_reset_merge_rejects_attempt_specific_features(tmp_path, monkeypatch):
+    import hashlib
+
+    scene = tmp_path / "scene-0000"
+    scene.mkdir()
+    image = np.full((16, 16, 3), 71, np.uint8)
+    np.save(scene / "reset.npy", image)
+    for attempt in range(2):
+        directory = scene / f"attempt-{attempt}"
+        directory.mkdir()
+        video = directory / "episode.mp4"
+        video.write_bytes(b"unused by raw reset")
+        receipt = dict(episode_id=f"episode-{attempt}", scene_id=0, split="test", frames=65,
+                       fps=20, first_success_frame=None, video_sha256=cache.digest(video),
+                       initial_frame_sha256=hashlib.sha256(image.tobytes()).hexdigest(),
+                       scene_sha256="scene", noise_std=0., plan_sha256="plan")
+        (directory / "receipt.json").write_text(json.dumps(receipt))
+    calls = []
+
+    def encode(clips):
+        assert clips.shape == (1, 3, 1, 16, 16)
+        assert np.all(clips == 71)
+        calls.append(1)
+        return np.full((1, 1024), len(calls), np.float32)
+
+    monkeypatch.setattr(cache, "load_encoder", lambda *args: encode)
+    args = argparse.Namespace(root=tmp_path, output=tmp_path / "cache", encoder="reset",
+                              expected=2, follow=False, qualify=False, merge=False, shards=1,
+                              shard=0, device="cpu", batch_size=1)
+    with pytest.raises(ValueError, match="differ within scene"):
+        cache.run(args)
+    assert not (args.output / "reset/manifest.jsonl").exists()
