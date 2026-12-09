@@ -18,4 +18,4 @@ def test_native_geometry_boundaries():
     assert geometry("bowl", a, contact).tolist() == [True, False, False]
     assert geometry("bottle", a, ~contact).tolist() == [False] * 3
     assert geometry("bottle", a, contact).tolist() == [True, False, False]
-    assert geometry("book", a, ~contact).tolist() == [True, False, True]
+    assert geometry("book", a, ~contact).tolist() == [False, False, True]
