@@ -141,3 +141,5 @@ python scripts/check-state-device.py "$out"
 ```
 
 The λ=1 original validation forecasts used a 4090, whereas the later hidden extraction and λ=1 forecast training summaries used a 3090. A strict equality guard interrupted the first hidden pass at the first validation example. Keep the original 4090 projections unchanged. Under a separate filename, retain the 3090 replay for a device sensitivity check. On the recorded run, extraction revision 1f7a78f completed all training features and verified the auxiliary residual outputs against the same-device cache. Revision c899a5e resumed with --resume-train, validating shapes, finiteness and hashes and processing validation separately. A fresh run can omit this recovery flag.
+
+Across 150 validation attempts, the largest relative L2 device difference in the λ=1 replay was 0.000080 pooled and 0.000306 grid. With the original transfer, refit and concatenation weights fixed, replacing forecasts with the 3090 replay shifted no mean cm metric by more than 0.000032. Mean predicted position differences stayed below 0.0043 cm.
