@@ -8,16 +8,31 @@ The project owner approved the collection protocol and free cluster scope.
 
 ## Agent failures and corrections
 
-Pending qualification.
+The first non-interactive BS1 attempt failed before launch with
+`uv: command not found`. The agent preserved that log and relaunched using
+the already installed `$HOME/.local/bin/uv` executable. The laptop then
+rebooted. Recovery verified live tmux workers and matched admitted process
+records before reading artifacts. No duplicate workers were launched.
+The cross-family repeated smoke scene exposed a different outcome on one
+attempt, and the report records the difference explicitly.
 
 ## Human diagnosis and implementation
 
-No manual diagnosis or implementation is recorded.
+The project owner accepted the cross-device outcome discrepancy as a documented
+qualification limitation and directed the agent to keep paired scenes intact
+and balance physical GPUs across forecast splits. No manual source changes are
+recorded.
 
 ## Verification and evidence
 
 The [experiment report](../experiments/goal2-bottle-collection.md) records the
-predeclared protocol, commands and eventual execution evidence.
+predeclared protocol, commands, completed qualification, and its limits.
+The recovery agent ran the full CPU suite (216 passed, 27 skipped), then verified
+15 RTX 3090 and five RTX 4090 smoke episodes with both the production manifest
+audit and the separate raw-telemetry reconstruction. The forecasting agent
+independently checked the BS1 smoke receipts, geometry and intra-frame video,
+tested prefix-only remuxes, and reproduced the balanced group assignment before
+production dispatch.
 
 ## Remaining limitations
 
