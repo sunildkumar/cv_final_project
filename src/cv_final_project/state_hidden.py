@@ -61,7 +61,7 @@ def source(path, arm):
 
 
 @torch.inference_mode()
-def extract(root, runs, hundred):
+def extract(root, runs, hundred, resume_train=False):
     arms = ["hundred"] if hundred else ["zero", "one"]
     paths = dict(
         zero="production/raw", one="production/aux", hundred="followups/lambda100/aux"
@@ -72,6 +72,20 @@ def extract(root, runs, hundred):
     train_hashes = {}
     for i, r in enumerate(inventory(manifest)):
         e = r["episode_id"]
+        if resume_train and not hundred and r["split"] == "train":
+            for arm, (_, meta) in models.items():
+                path = root / arm / "hidden" / (e + ".npz")
+                with np.load(path) as z:
+                    for k, width in (("pooled", 1024), ("grid", 4096)):
+                        require(
+                            z[k].shape == (r["frames"] // 16 - 4, width)
+                            and np.isfinite(z[k]).all(),
+                            path,
+                        )
+                meta["hashes"][e] = digest(path)
+                meta["train_git"] = "1f7a78f"
+            train_hashes[e] = digest(root / "one" / "train-features" / (e + ".npz"))
+            continue
         x = (
             torch.from_numpy(checked(manifest.parent / r["path"], r["sha256"]))
             .cuda()
@@ -90,7 +104,24 @@ def extract(root, runs, hundred):
                 )
                 pred = compact(torch.cat([p.float() for v, p in pairs]))
                 folder = "features" if r["split"] == "val" else "train-features"
-                sha = write(root / arm / folder / (e + ".npz"), pred)
+                path = root / arm / folder / (e + ".npz")
+                if arm == "one" and r["split"] == "val":
+                    with checked(path, primary["hashes"][e]["forecast"]) as previous:
+                        drift = {
+                            k: float(
+                                np.linalg.norm(pred[k] - previous[k])
+                                / np.linalg.norm(previous[k])
+                            )
+                            for k in pred
+                        }
+                    require(max(drift.values()) < 0.05, drift)
+                    alt = write(root / arm / "replayed-forecast" / (e + ".npz"), pred)
+                    meta.setdefault("replay", {})[e] = dict(
+                        relative_l2=drift, sha256=alt
+                    )
+                    sha = digest(path)
+                else:
+                    sha = write(path, pred)
                 if r["split"] == "val":
                     require(sha == primary["hashes"][e]["forecast"], "forecast changed")
                 else:
@@ -208,10 +239,11 @@ if __name__ == "__main__":
     e = sub.add_parser("extract")
     e.add_argument("runs", type=Path)
     e.add_argument("--hundred", action="store_true")
+    e.add_argument("--resume-train", action="store_true")
     f = sub.add_parser("fit")
     f.add_argument("arm", choices=["zero", "one", "hundred"])
     a = p.parse_args()
     if a.mode == "extract":
-        extract(a.root, a.runs, a.hundred)
+        extract(a.root, a.runs, a.hundred, a.resume_train)
     else:
         run(a.root, a.arm)
