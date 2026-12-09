@@ -180,3 +180,16 @@ reviewed raw file SHA-256.
   scripts/plot-bottle-scale.py "$historical_fit" "$run" "$run/figures" \
   --results "$run/assessment/results.json"
 ```
+
+## Implementation checks
+
+Twenty-one CPU tests passed for the scaling, oracle, dynamics, direct, staged
+and diagnostics modules. The locked runtime at `13844f8` on bumbershoot2 also
+completed a CPU synthetic integration fit with 12 attempts, 8 features and
+16 input tokens, reduced to three epochs and two linear updates. It exercised
+both dynamics families, all 35 probe heads, one direct lead and the matching
+staged lead. The first fixture tried one epoch with only one batch. The
+direct model's zero-initialized readout prevented a first-update gradient
+reaching the input projection, so the parameter-update assertion stopped the
+fixture. Three fixture updates exercised the intended gradient path. No
+production setting changed.
