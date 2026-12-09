@@ -146,12 +146,15 @@ class TokenTransformer(nn.Module):
         nn.init.zeros_(self.readout.weight)
         nn.init.zeros_(self.readout.bias)
 
-    def forward(self, inputs, current):
+    def encode(self, inputs):
         tokens = self.input_projection(inputs)
         queries = self.queries.expand(tokens.shape[0], -1, -1)
         attended, _ = self.cross_attention(queries, tokens, tokens, need_weights=False)
         latent = self.blocks(queries + attended)
-        return current + self.readout(self.norm(latent).mean(dim=1)).float()
+        return self.norm(latent).mean(dim=1)
+
+    def forward(self, inputs, current):
+        return current + self.readout(self.encode(inputs)).float()
 
 
 def metrics(prediction, target):

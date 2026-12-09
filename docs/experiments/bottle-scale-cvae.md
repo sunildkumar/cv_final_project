@@ -1,0 +1,133 @@
+# Conditional VAE bottle forecasts at 140 and 700 training scenes
+
+## Protocol fixed before production fitting
+
+Does nested expansion from 140 to 700 initial scenes improve probabilistic
+frozen-feature forecasts or bottle placement decisions? The [scaling study](bottle-scaling.md) and [deterministic protocol](bottle-scale-baselines.md)
+define the common data and controls. Here the target is the native frozen
+V-JEPA 2 pooled feature 40 frames after each dense current window. The
+input is the same 16-frame current clip’s cached token sequence. The
+validation register is the same original 30 scenes at both scales. Each
+original and added scene has five attempt slots. The old 30 assessment
+scenes are retired. A separate, shared register of 150 new scenes stays
+sealed through selection. Sample counts, including realized eligible
+attempts and dense pairs, are recorded from both hashed development
+indices. The reviewed 140-scene development index is
+`8ccf47a18abf7a4d19eb3a834987a933e85a9f26c5cbabefd5f3602580150cdb`.
+The 700-scene release hash is supplied at admission. The primary
+release-aligned cutoff is 16 frames or 0.8 seconds before release. The
+4, 8, 32 and 40 frame cutoffs are descriptive.
+
+- Reuse the deterministic #74 16-query token Transformer encoder,
+  width 256, two encoder blocks and eight attention heads. Predict
+  diagonal Gaussian mean and log standard deviation for 16 latent
+  coordinates from encoded context. The training posterior additionally
+  sees a 64-wide projection of the future-minus-current pooled residual.
+  Log standard deviations are clamped to [-5, 3]. Decode from context
+  and one latent sample with a nonlinear GELU branch and a shared
+  zero-initialized linear output. Add that residual to the native
+  current pool. The deterministic model's parameter count is 2,372,864
+  at feature width 1024. Count CVAE parameters directly from the
+  instantiated model.
+- Train with one reparameterized posterior sample per dense pair,
+  reconstructing the future with per-coordinate MSE divided by 0.025887
+  (the archived 1x training persistence MSE). Use that same fixed scale
+  at both data sizes. Add `beta * KL(q || p)`, summing latent KL in nats.
+  The two target weights are .001 and .01. Linearly warm up from zero
+  to the target weight by epoch 12. Each starts from identical seed-2026
+  initialization and sees the same seeded batch order and posterior
+  standard normal noise stream at each scale.
+- Batch 32, AdamW (LR 0.0003, betas .9/.999, epsilon 1e-8, decay .01)
+  and global gradient norm clipped at 1. CUDA runs with BF16 autocast
+  and float32 Gaussian algebra and scores. A candidate trains for
+  12–48 epochs. Once the minimum completes, stop after eight epochs
+  without an energy reduction of at least 0.1% of the magnitude of
+  the patience reference. Select across all observed epochs by
+  smallest exact validation energy, earlier epoch, then smaller target
+  KL weight. Epoch zero is eligible and replays persistence.
+- At every validation pass, draw 100 independent samples per dense
+  window only from the conditional prior. Reset the CPU standard-normal
+  generator to seed 20261209 at the start of each complete pass with
+  canonical order and batch size 32. Validation and assessment use
+  separate roles. Within each role all candidates receive the same
+  standard-normal draws in canonical order. The posterior is never
+  called. The primary selection score per example is the average
+  draw-to-target distance minus half the average distance across
+  distinct pairs of draws. Euclidean distance is in feature units
+  normalized by the square root of feature width. Report the pairwise
+  term, prior-mean MSE and cosine, sample variance, prior scale, latent
+  center ablation MSE and shift from sample mean, and train loss,
+  posterior reconstruction, KL and gradients. Ratios of predictive
+  spread to realized prior-mean error assess calibration. Pairwise spread
+  at fixed input and the latent-center ablation quantify sensitivity.
+  Treat small KL, negligible output spread, or low coverage as diagnostic
+  results. The model must update and replay its selected validation
+  metrics to qualify as a fit. Large output variation alone does not
+  establish calibration.
+- Save selected weights, all epoch histories, train/validation ordered
+  pair membership, runtime, W&B URLs and the selection file SHA-256.
+  Record run names, optimizer updates and wall time. No checkpoint
+  selection is based on endpoint outcomes or fresh assessment.
+- After release, compare the deterministic Transformer forecast, the
+  CVAE sample mean feature, and the mean of 100 CVAE sample-specific
+  probabilities with the same frozen combined readout. For the mean
+  feature arm, linearity makes the average of per-draw logits equal to
+  the logit at the mean feature. For the mean probability arm, take the
+  logit of the mean probability with a stable log-sum-exp calculation.
+  Use the fixed original oracle threshold for both scales and give
+  separate scale-specific readout rows with their fixed thresholds.
+  Report balanced accuracy, average precision, Brier score and binary
+  log loss. No thresholds are recalibrated for the CVAE.
+- Use the same original deterministic assessment membership, thresholds,
+  point forecasts and PCG64 scene draw matrix, verifying their hashes and
+  reconstructing baseline oracle logits from the point features. Summarize
+  paired 95% scene bootstrap intervals for balanced accuracy and average
+  precision. Report assessment RMS-normalized energy and oracle-direction
+  CRPS, mean error, variance, central 50/80/90% empirical coverage and
+  interval widths, and class separation with paired scene intervals.
+  Projection units are the future contribution to the readout logit,
+  with a common centering convention within each readout. Use the
+  same prediction order for every method. Draws are nested within an
+  attempt. Intervals describe group sampling conditional on one seed
+  and fixed selected models.
+
+## Reproduction
+
+From the pinned normal checkout
+`/millcreek/home/sunil/cv-bottle-scale-cvae` on `bumbershoot2`, use the
+existing lease launcher, the approved head and physical GPU, and the
+locked cu128 runtime. The development index SHA-256 must be the reviewed
+hash of that scale’s released index. Supply new directories for each
+attempt.
+
+```bash
+launch=(bash scripts/bottle-dynamics-stage.sh "$gpu" "$head")
+"${launch[@]}" "$run/admission-140" bottle_scale_cvae \
+  "$cache/development-index-140.json" "$sha140" "$run/140"
+"${launch[@]}" "$run/admission-700" bottle_scale_cvae \
+  "$cache/development-index-700.json" "$sha700" "$run/700"
+```
+
+After the combined deterministic and CVAE release, use the verified
+deterministic assessment outputs as the point forecast and bootstrap
+controls. The CLI verifies release, checkpoints, indices and baseline raw
+artifact hashes.
+
+```bash
+"${launch[@]}" "$run/admission-assessment" bottle_scale_cvae_score \
+  --small-index "$cache/development-index-140.json" --small-index-sha "$sha140" \
+  --large-index "$cache/development-index-700.json" --large-index-sha "$sha700" \
+  --small-fit "$small_fit" --small-fit-sha "$small_fit_sha" \
+  --large-fit "$large_fit" --large-fit-sha "$large_fit_sha" \
+  --small-cvae "$run/140/selection.json" --small-cvae-sha "$small_cvae_sha" \
+  --large-cvae "$run/700/selection.json" --large-cvae-sha "$large_cvae_sha" \
+  --test-index "$test_index" --test-index-sha "$test_index_sha" \
+  --release "$release" --release-sha "$release_sha" \
+  --baseline "$baseline" --baseline-sha "$baseline_results_sha" \
+  --baseline-predictions-sha "$baseline_predictions_sha" \
+  --baseline-forecasts-sha "$baseline_forecasts_sha" --output "$run/assessment"
+```
+
+## Evidence
+
+Production fits and fresh assessment have yet to run.

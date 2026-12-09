@@ -1,0 +1,300 @@
+"""Fit a conditional Gaussian VAE on the dense bottle-feature development pairs."""
+
+import argparse
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+import time
+
+import numpy as np
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from .bottle_dynamics import BATCH, TokenTransformer, _batches, _membership
+from .bottle_oracle import _tracked_run
+from .bottle_scale_data import load_index, verified_json
+from .bottle_scale_fit import common_config
+from .video.bottle_oracle_cache import SPLIT_SEED, _sha256, write_json
+
+LATENTS = 16
+DRAW_COUNT = 100
+EVAL_SEED = 20261209
+# Original #74 training persistence MSE, shared by both scales.
+RECONSTRUCTION_SCALE = .025887
+FILE_NAMES = ("cvae.pt", "curves.json", "train-membership.json", "validation-membership.json")
+
+
+@dataclass(frozen=True)
+class FitBudget:
+    betas: tuple = (.001, .01)
+    learning_rate: float = .0003
+    warmup_epochs: int = 12
+    min_epochs: int = 12
+    max_epochs: int = 48
+    patience: int = 8
+    relative_improvement: float = .001
+
+
+class ConditionalVAE(TokenTransformer):
+    """Share the deterministic token encoder and add a nonlinear latent residual."""
+
+    def __init__(self, dimension):
+        super().__init__(dimension)
+        width = self.norm.normalized_shape[0]
+        self.prior = nn.Linear(width, 2 * LATENTS)
+        self.target_projection = nn.Sequential(nn.Linear(dimension, 64), nn.GELU())
+        self.posterior = nn.Linear(width + 64, 2 * LATENTS)
+        self.latent_hidden = nn.Sequential(nn.Linear(width + LATENTS, width), nn.GELU())
+        for head in (self.prior, self.posterior):
+            nn.init.zeros_(head.weight)
+            nn.init.zeros_(head.bias)
+
+    def distributions(self, context, current=None, target=None):
+        prior = self.parameters_of(self.prior(context))
+        if target is None:
+            return prior
+        if not self.training:
+            raise ValueError("the future-conditioned posterior is training-only")
+        residual = self.target_projection(target - current)
+        posterior = self.parameters_of(self.posterior(torch.cat((context, residual), dim=-1)))
+        return prior, posterior
+
+    @staticmethod
+    def parameters_of(output):
+        mean, log_std = output.float().chunk(2, dim=-1)
+        return mean, log_std.clamp(-5, 3)
+
+    def decode(self, context, current, latent):
+        context = context.unsqueeze(-2).expand(*latent.shape[:-1], context.shape[-1])
+        residual = self.latent_hidden(torch.cat((context, latent), dim=-1))
+        return current.unsqueeze(-2) + self.readout(context + residual).float()
+
+    def forward(self, inputs, current, target, eps):
+        context = self.encode(inputs)
+        prior, posterior = self.distributions(context, current, target)
+        mean, log_std = posterior
+        prediction = self.decode(context, current, (mean + log_std.exp() * eps).unsqueeze(1))
+        return prediction[:, 0], gaussian_kl(posterior, prior)
+
+    def sample(self, inputs, current, eps):
+        context = self.encode(inputs)
+        mean, log_std = self.distributions(context)
+        latents = mean[:, None] + log_std.exp()[:, None] * eps
+        samples = self.decode(context, current, latents)
+        prior_center = self.decode(context, current, mean[:, None])[:, 0]
+        return samples, prior_center, log_std.exp()
+
+
+def gaussian_kl(posterior, prior):
+    """KL(q || p), summed over latent coordinates in nats."""
+    q_mean, q_log_std = posterior
+    p_mean, p_log_std = prior
+    return (p_log_std - q_log_std + .5 * (
+        (2 * (q_log_std - p_log_std)).exp()
+        + (q_mean - p_mean).square() * (-2 * p_log_std).exp() - 1
+    )).sum(dim=-1)
+
+
+def distribution_metrics(draws, target, center):
+    """Per-observation diagnostics with distances normalized by sqrt(feature count)."""
+    n, dim = draws.shape[-2:]
+    offsets = draws - draws[:, :1]
+    mean_offset = offsets.mean(dim=-2)
+    mean = draws[:, 0] + mean_offset
+    deviations = offsets - mean_offset[:, None]
+    # Center draw distances before the matrix multiplication to avoid cancelling
+    # large common feature offsets. The diagonal is excluded from the U-statistic.
+    pair_dist = torch.cdist(deviations, deviations, compute_mode="use_mm_for_euclid_dist")
+    pair_mean = pair_dist.triu(diagonal=1).sum(dim=(-2, -1)) * (2 / (n * (n - 1) * dim**.5))
+    target_dist = (draws - target[:, None]).norm(dim=-1).mean(dim=-1) / dim**.5
+    return {
+        "energy": target_dist - .5 * pair_mean,
+        "pairwise_distance": pair_mean,
+        "mean_mse": (mean - target).square().mean(dim=-1),
+        "sample_variance": deviations.square().sum(dim=-2).mean(dim=-1) / (n - 1),
+        "center_mse": (center - target).square().mean(dim=-1),
+        "center_shift_mse": (mean - center).square().mean(dim=-1),
+        "mean_cosine": F.cosine_similarity(mean, target),
+    }
+
+
+def common_noise():
+    """Matched independent draws indexed by row order, reset for each full pass."""
+    return torch.Generator(device="cpu").manual_seed(EVAL_SEED)
+
+
+def prior_batch(model, inputs, current, device, generator):
+    eps = torch.randn((len(current), DRAW_COUNT, LATENTS), generator=generator).to(device)
+    inputs = inputs.to(device, non_blocking=True)
+    current = current.to(device, non_blocking=True)
+    with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
+        return model.sample(inputs if device.type == "cuda" else inputs.float(), current, eps)
+
+
+def validate(model, batches, device):
+    model.eval()
+    generator = common_noise()
+    sums, count = {}, 0
+    with torch.inference_mode():
+        for inputs, current, target in batches:
+            draws, center, prior_std = prior_batch(model, inputs, current, device, generator)
+            target = target.to(device, non_blocking=True)
+            metrics = distribution_metrics(draws, target, center)
+            metrics.update(persistence_mse=(current.to(device) - target).square().mean(dim=-1),
+                           prior_std=prior_std.mean(dim=-1))
+            _accumulate(sums, metrics)
+            count += len(target)
+    return _averages(sums, count)
+
+
+def _accumulate(sums, metrics):
+    for key, values in metrics.items():
+        value = values.detach().sum(dtype=torch.float64)
+        sums[key] = sums.get(key, 0) + value
+
+
+def _averages(sums, count):
+    result = {key: value.item() / count for key, value in sums.items()}
+    if not result or not np.isfinite(list(result.values())).all():
+        raise ValueError("empty or nonfinite CVAE metrics")
+    return result
+
+
+def train_epoch(model, batches, device, optimizer, beta, generator, reconstruction_scale):
+    model.train()
+    sums, count = {}, 0
+    for inputs, current, target in batches:
+        inputs, current, target = (x.to(device, non_blocking=True) for x in (inputs, current, target))
+        eps = torch.randn((len(current), LATENTS), generator=generator).to(device)
+        with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
+            prediction, kl = model(inputs if device.type == "cuda" else inputs.float(), current, target, eps)
+        mse = (prediction - target).square().mean(dim=-1)
+        loss = mse / reconstruction_scale + beta * kl
+        optimizer.zero_grad(set_to_none=True)
+        loss.mean().backward()
+        grad = nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
+        optimizer.step()
+        _accumulate(sums, {"loss": loss, "posterior_mse": mse, "kl_nats": kl,
+                           "gradient_norm": grad.expand(len(target))})
+        count += len(target)
+    return _averages(sums, count)
+
+
+def fit(cache, output, args, budget=FitBudget()):
+    train, val = (cache.dense(split, tokens=True) for split in ("train", "validation"))
+    n_scenes = len(cache.scene_ids["train"])
+    dimension = train[0][1].shape[-1]
+    device = torch.device(args.device)
+    config = {
+        **common_config(cache, device, args.workers, args.wandb),
+        "family": "conditional_vae", "dimension": dimension, "train_scenes": n_scenes,
+        "development_index_sha256": cache.identity["index_sha256"], "budget": asdict(budget),
+        "encoder": cache.identity["encoder"], "encoder_revision": cache.identity["encoder_revision"],
+        "train_pairs": len(train), "validation_pairs": len(val), "batch": BATCH,
+        "latent_dimensions": LATENTS, "prior_draws": DRAW_COUNT, "evaluation_seed": EVAL_SEED,
+        "reconstruction_scale_mse": RECONSTRUCTION_SCALE,
+        "optimizer": "AdamW, betas .9/.999, eps 1e-8, decay .01, grad clip 1.0",
+        "autocast": "BF16 on CUDA", "primary_metric": "validation prior U-statistic energy",
+        "device_name": torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU",
+    }
+    output.mkdir(parents=True, exist_ok=False)
+    for split, data in (("train", train), ("validation", val)):
+        write_json(output / f"{split}-membership.json", _membership(data.windows))
+    started = time.monotonic()
+    validation_batches = _batches(val, device, args.workers)
+    histories, links = {}, {}
+    best = (float("inf"), 0, 0)
+    checkpoint = output / "cvae.pt"
+    for beta in budget.betas:
+        torch.manual_seed(SPLIT_SEED)
+        noise = torch.Generator(device="cpu").manual_seed(SPLIT_SEED)
+        model = ConditionalVAE(dimension).to(device)
+        initial_readout = model.readout.weight.detach().clone()
+        parameters = sum(p.numel() for p in model.parameters())
+        optimizer = torch.optim.AdamW(model.parameters(), lr=budget.learning_rate, weight_decay=.01)
+        rows = histories[beta] = []
+        reference, reference_epoch = float("inf"), 0
+        with _tracked_run(args.wandb, "train", f"cvae-scale{n_scenes}-beta{beta:g}",
+                          dict(config, beta=beta, parameters=parameters), output) as run:
+            for epoch in range(budget.max_epochs + 1):
+                weight = beta * min(epoch / budget.warmup_epochs, 1)
+                training, updates = {}, 0
+                if epoch:
+                    batches = _batches(train, device, args.workers, SPLIT_SEED + epoch)
+                    updates = epoch * len(batches)
+                    training = train_epoch(model, batches, device, optimizer, weight,
+                                           noise, RECONSTRUCTION_SCALE)
+                validation = validate(model, validation_batches, device)
+                energy = validation["energy"]
+                if epoch == 0 and validation["pairwise_distance"] != 0:
+                    raise ValueError("initialized CVAE differs from persistence")
+                if energy < reference - abs(reference) * budget.relative_improvement or epoch == 0:
+                    reference, reference_epoch = energy, epoch
+                if (energy, epoch, beta) < best:
+                    best = (energy, epoch, beta)
+                    torch.save(model.state_dict(), checkpoint)
+                row = {"epoch": epoch, "updates": updates, "beta": weight,
+                       "train": training, "validation": validation}
+                rows.append(row)
+                print(json.dumps({"candidate_beta": beta, **row}), flush=True)
+                if run is not None:
+                    run.log({"updates": updates, "kl_weight": weight, **{
+                        f"{split}_{key}": value for split in ("train", "validation")
+                        for key, value in row[split].items()
+                    }}, step=epoch)
+                if epoch >= budget.min_epochs and epoch - reference_epoch >= budget.patience:
+                    break
+            if not any(r["train"].get("gradient_norm", 0) > 0 for r in rows) or torch.equal(
+                model.readout.weight, initial_readout
+            ):
+                raise ValueError("CVAE optimizer did not update the readout")
+            if run is not None:
+                links[str(beta)] = run.url
+                run.summary["min_validation_energy"] = min(r["validation"]["energy"] for r in rows)
+    model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
+    replay = validate(model, validation_batches, device)
+    selected = histories[best[2]][best[1]]["validation"]
+    for metric, value in replay.items():
+        if not np.isclose(value, selected[metric], rtol=1e-6, atol=1e-10):
+            raise ValueError(f"selected checkpoint failed validation replay for {metric}")
+    write_json(output / "curves.json", histories)
+    selection = output / "selection.json"
+    write_json(selection, {
+        **config, "selected_epoch": best[1], "selected_beta": best[2], "validation": replay,
+        "parameters": parameters, "wandb_urls": links, "wall_seconds": time.monotonic() - started,
+        "files_sha256": {name: _sha256(output / name) for name in FILE_NAMES},
+    })
+    print(_sha256(selection), flush=True)
+    return selection
+
+
+def load_selection(path, digest, development_sha, scenes, device):
+    record = verified_json(path, digest)
+    if (record["development_index_sha256"] != development_sha or record["train_scenes"] != scenes
+            or record["family"] != "conditional_vae" or record["prior_draws"] != DRAW_COUNT
+            or record["evaluation_seed"] != EVAL_SEED or record["latent_dimensions"] != LATENTS
+            or set(record["files_sha256"]) != set(FILE_NAMES)):
+        raise ValueError("CVAE selection does not match the development cache or model protocol")
+    for name, sha in record["files_sha256"].items():
+        if _sha256(path.parent / name) != sha:
+            raise ValueError(f"CVAE selection file differs: {name}")
+    model = ConditionalVAE(record["dimension"]).to(device).eval().requires_grad_(False)
+    model.load_state_dict(torch.load(path.parent / "cvae.pt", map_location=device, weights_only=True))
+    return model, record
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("index", type=Path)
+    parser.add_argument("index_sha")
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--device", choices=("cuda:0", "cpu"), default="cuda:0")
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
+    args = parser.parse_args()
+    fit(load_index(args.index, "development", args.index_sha), args.output, args)
+
+
+if __name__ == "__main__":
+    main()
