@@ -128,7 +128,7 @@ def intervention(plan, attempt, records):
     return "action_noise" if (attempt - plan.natural_attempts_per_task) % 2 == 0 else "hold_open"
 
 
-def perturb_action(action, *, mode, step, start_step, noise_std, rng):
+def perturb_action(action, *, mode, step, start_step, noise_std, rng, preserve_gripper=False):
     action = np.array(action, dtype=np.float32, copy=True)
     if action.shape != (1, 7) or not np.isfinite(action).all():
         raise ValueError("LIBERO actions must be finite [1,7]")
@@ -140,7 +140,10 @@ def perturb_action(action, *, mode, step, start_step, noise_std, rng):
         else:
             action[:, :6] = 0
             action[:, 6] = -1  # pinned LIBERO relative-action gripper: open
-        action = np.clip(action, -1, 1)
+        if preserve_gripper and mode == "action_noise":
+            action[:, :6] = np.clip(action[:, :6], -1, 1)
+        else:
+            action = np.clip(action, -1, 1)
     return action
 
 

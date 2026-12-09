@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Task 3 · Rollout review</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172d38;background:#f3f5f5;--teal:#006e67;--line:#d6dfe1}
+body{margin:0}
+main{max-width:1270px;margin:auto;padding:24px 30px}
+header,nav,.row,.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,nav,.between{justify-content:space-between}
+h1{font-size:26px;letter-spacing:-.7px;margin:0}
+h2{font-size:19px;margin:0}
+h3{font-size:13px;color:#526870;margin:18px 0 5px}
+p{margin:8px 0}
+small,.muted{color:#526870}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,textarea,input[type=text]{border:1px solid #becdd1;background:white;border-radius:8px;padding:9px 13px}
+button,select{cursor:pointer}
+button:hover:enabled{background:#e5f1f0;border-color:var(--teal)}
+button:disabled{opacity:.4;cursor:default}
+button.primary,button.selected{background:var(--teal);color:white;border-color:var(--teal)}
+button.primary:hover:enabled,button.selected:hover:enabled{background:#005851}
+:focus-visible{outline:3px solid #30a8a0;outline-offset:2px}
+progress{width:150px;accent-color:var(--teal)}
+nav{margin:24px 0 15px}
+select{max-width:min(42vw,430px)}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:20px;align-items:start}
+article,aside{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 3px 9px #19344306}
+article .pad,aside{padding:20px}
+video{display:block;width:100%;height:min(55vh,540px);background:#10202a;object-fit:contain;cursor:pointer}
+#time,#frame,#onset,#count{font-variant-numeric:tabular-nums}
+#onset{font-size:31px;letter-spacing:-1px;font-weight:650;color:var(--teal)}
+#track{position:relative;margin:16px 8px 12px}
+input[type=range]{width:calc(100% + 16px);margin:0 -8px;accent-color:var(--teal);cursor:pointer}
+#marker{position:absolute;top:-6px;height:29px;width:3px;background:#d78517;pointer-events:none}
+#marker:before{content:"";position:absolute;left:-4px;top:-2px;border:6px solid transparent;border-top:8px solid #d78517}
+#play{min-width:78px}
+.controls{margin-top:12px}
+.controls button{flex:auto;padding:8px}
+#evidence{white-space:pre-wrap;overflow-wrap:anywhere}
+hr{border:none;border-top:1px solid var(--line);margin:20px 0}
+textarea{width:100%;resize:vertical;min-height:62px}
+.actions{display:grid;gap:8px;margin:14px 0}
+.actions button{text-align:left}
+kbd{display:inline-block;font:12px ui-monospace,monospace;border:1px solid #bccacc;border-radius:4px;padding:1px 5px;margin-right:5px}
+#status,#error{font-weight:600}
+#error{color:#a8311d}
+footer{margin:18px 0;color:#526870;line-height:2}
+#id{overflow-wrap:anywhere}
+@media(max-width:830px){.grid{grid-template-columns:1fr}main{padding:16px}select{max-width:75vw}video{height:42vh}}
+</style>
+<main>
+<header>
+<h1>Task 3 · Rollout review</h1>
+<div class="row"><span id="count"></span><progress id="progress" value="0" max="1"></progress>
+<button id="export">Export reviews ↓</button></div>
+</header>
+<p id="error" role="alert"></p>
+<div id="app" hidden>
+<nav>
+<div class="row"><button id="prev">← Previous</button><select id="queue" aria-label="Choose rollout"></select><button id="next">Next →</button></div>
+<button id="pending">Next unreviewed</button>
+</nav>
+<div class="grid">
+<article>
+<video id="video" playsinline muted preload="auto" aria-label="Rollout. Click to play or pause"></video>
+<div class="pad">
+<div class="row between"><strong id="time"></strong><span id="frame"></span></div>
+<div id="track"><input id="seek" aria-label="Video frame" type="range" min="0" max="0" value="0"><span id="marker" title="Predicted onset"></span></div>
+<div class="controls">
+<button id="play" class="primary">Play</button><button id="back">−1 frame</button><button id="forward">+1 frame</button>
+<select id="speed" aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+</div>
+<div class="controls"><button id="before">1 s before</button><button id="jump">◆ Predicted onset</button><button id="after">1 s after</button></div>
+</div>
+</article>
+<aside>
+<small id="id"></small>
+<h3>Gemini prediction</h3>
+<div id="onset"></div>
+<div class="row between"><strong id="outcome"></strong><small id="confidence"></small></div>
+<h3>Model evidence</h3>
+<p id="evidence"></p>
+<hr>
+<h2>Your review</h2>
+<p class="muted">The simulator timed out on every video here. Find the first visible breakdown the robot never recovers from. Pause there and choose Use current frame. Leave the onset unresolved if the timing is unclear.</p>
+<div class="actions">
+<button id="accept"><kbd>A</kbd> Accept prediction</button>
+<button id="correct"><kbd>C</kbd> Use current frame</button>
+<button id="none"><kbd>N</kbd> No visible breakdown</button>
+<button id="ambiguous"><kbd>U</kbd> Ambiguous</button>
+</div>
+<p id="status" role="status"></p>
+<label for="notes">Notes <small>optional</small></label>
+<textarea id="notes" placeholder="What did you observe?"></textarea>
+<div class="row between"><small id="saved"></small><button id="clear">Clear decision</button></div>
+</aside>
+</div>
+<footer><kbd>Space</kbd>Play / pause &nbsp; <kbd>←</kbd><kbd>→</kbd>Step one frame &nbsp; <kbd>J</kbd><kbd>K</kbd>Previous / next rollout &nbsp; <kbd>P</kbd>Predicted onset &nbsp; <kbd>Enter</kbd>Next unreviewed<br>
+Times use 20 fps and zero-based frames. Reviews stay in this browser. Export a JSON copy before moving the gallery or switching browsers.</footer>
+</div>
+</main>
+<script src="data.js"></script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const video=el("video"), seek=el("seek"), fps=20;
+const rows=window.rows;
+const decisions={accept:"Accepted",correct:"Corrected",none:"No visible breakdown",ambiguous:"Ambiguous"};
+let index=0, frame=0, last=0, ready=false, writable=true;
+const reviews=new Map();
+const key=row=>"task3-review-v1:"+JSON.stringify([location.pathname,row.id,row.video]);
+const prediction=row=>row.onset==null?null:Number(row.onset);
+const seconds=t=>Number(t).toFixed(2)+" s";
+const clamp=n=>Math.min(last,Math.max(0,n));
+function updateProgress(){
+  let count=0;
+  rows.forEach((r,i)=>{
+    const done=Boolean(reviews.get(r.id)?.decision);
+    if(done)count++;
+    el("queue").options[i].textContent=(done?"✓ ":"")+(i+1)+" / "+rows.length+"   "+r.split+" · "+r.id;
+  });
+  el("count").textContent=count+" of "+rows.length+" reviewed";
+  el("progress").max=rows.length;
+  el("progress").value=count;
+  el("pending").disabled=count===rows.length;
+}
+function showReview(){
+  const review=reviews.get(rows[index].id)||{};
+  for(const id of Object.keys(decisions)){
+    const active=review.decision===id;
+    el(id).classList.toggle("selected",active);
+    el(id).setAttribute("aria-pressed",String(active));
+  }
+  let status=decisions[review.decision]||"Unreviewed";
+  if(review.onset!=null)status+=" · "+seconds(review.onset);
+  if(review.decision==="correct")status+=" · frame "+review.frame;
+  el("status").textContent=status;
+  el("clear").disabled=!review.decision;
+  el("saved").textContent=writable?(review.updated?"Saved locally":"Autosave on"):"Export to save";
+  updateProgress();
+}
+function save(change){
+  const row=rows[index];
+  const review={...reviews.get(row.id),...change,updated:new Date().toISOString()};
+  reviews.set(row.id,review);
+  if(writable){
+    try{localStorage.setItem(key(row),JSON.stringify(review))}
+    catch{writable=false;el("error").textContent="Browser storage unavailable. Export reviews before closing."}
+  }
+  showReview();
+}
+function decide(decision){
+  if(!ready&&decision!==null)return;
+  if(!video.paused)draw(Math.floor(video.currentTime*fps+1e-6));
+  video.pause();
+  const onset=decision==="accept"?prediction(rows[index]):decision==="correct"?frame/fps:null;
+  save({decision,onset,frame:decision==="correct"?frame:null});
+}
+function draw(n){
+  frame=clamp(n);
+  seek.value=frame;
+  el("time").textContent=seconds(frame/fps)+" / "+seconds((last+1)/fps);
+  el("frame").textContent="Frame "+frame+" / "+last;
+  el("correct").innerHTML="<kbd>C</kbd> Use current frame · "+seconds(frame/fps);
+}
+function go(n){
+  if(!ready)return;
+  video.pause();
+  draw(n);
+  // Seek just inside the selected frame to avoid rounding to its predecessor.
+  video.currentTime=(frame+0.01)/fps;
+}
+function setReady(value){
+  ready=value;
+  for(const id of ["play","back","forward","seek",...Object.keys(decisions)])el(id).disabled=!ready;
+  el("accept").disabled=!ready||prediction(rows[index])===null;
+  for(const id of ["before","jump","after"])el(id).disabled=!ready||prediction(rows[index])===null;
+}
+function openRow(i){
+  if(i<0||i>=rows.length)return;
+  video.pause();
+  index=i;
+  const r=rows[i], t=prediction(r);
+  el("queue").selectedIndex=i;
+  el("prev").disabled=i===0;
+  el("next").disabled=i===rows.length-1;
+  el("id").textContent=r.id;
+  el("onset").textContent=t===null?"No onset marked":seconds(t);
+  el("outcome").textContent=r.outcome??"";
+  el("confidence").textContent=r.confidence==null?"":"Confidence · "+r.confidence;
+  el("evidence").textContent=r.evidence||"No evidence supplied.";
+  el("notes").value=reviews.get(r.id)?.notes||"";
+  el("error").textContent=writable?"":"Browser storage unavailable. Export reviews before closing.";
+  el("marker").hidden=true;
+  setReady(false);
+  showReview();
+  el("time").textContent="Loading video…";
+  el("frame").textContent="";
+  video.src=r.video;
+  video.load();
+}
+video.onloadedmetadata=()=>{
+  if(!Number.isFinite(video.duration)||video.duration<=0)return;
+  last=Math.max(0,Math.round(video.duration*fps)-1);
+  seek.max=last;
+  video.playbackRate=Number(el("speed").value);
+  const row=rows[index], t=prediction(row);
+  el("marker").hidden=t===null;
+  el("marker").style.left=(100*clamp(Math.round(t*fps))/Math.max(1,last))+"%";
+  setReady(true);
+  const corrected=reviews.get(row.id)?.frame;
+  go(corrected??(t===null?0:Math.round((t-1)*fps)));
+};
+video.onerror=()=>{
+  setReady(false);
+  el("time").textContent="Video unavailable";
+  el("error").textContent="Could not load "+rows[index].video+". Check the video path and browser codec support.";
+};
+function tick(){
+  if(video.paused||!ready)return;
+  draw(Math.floor(video.currentTime*fps+1e-6));
+  requestAnimationFrame(tick);
+}
+video.onplay=()=>{el("play").textContent="Pause";tick()};
+video.onpause=()=>{
+  el("play").textContent="Play";
+  if(ready&&!video.seeking)draw(Math.floor(video.currentTime*fps+1e-6));
+};
+video.onended=()=>draw(last);
+function play(){
+  if(!ready)return;
+  if(!video.paused){video.pause();return}
+  if(frame===last)go(0);
+  video.play().catch(e=>{if(e.name!=="AbortError")el("error").textContent=e.message});
+}
+video.onclick=el("play").onclick=play;
+seek.oninput=()=>go(Number(seek.value));
+el("speed").onchange=()=>{video.playbackRate=Number(el("speed").value);el("speed").blur()};
+el("back").onclick=()=>go(frame-1);
+el("forward").onclick=()=>go(frame+1);
+for(const [id,offset] of [["before",-1],["jump",0],["after",1]]){
+  el(id).onclick=()=>go(Math.round((prediction(rows[index])+offset)*fps));
+}
+el("prev").onclick=()=>openRow(index-1);
+el("next").onclick=()=>openRow(index+1);
+el("queue").onchange=()=>{openRow(el("queue").selectedIndex);el("queue").blur()};
+el("pending").onclick=()=>{
+  for(let step=1;step<=rows.length;step++){
+    const i=(index+step)%rows.length;
+    if(!reviews.get(rows[i].id)?.decision){openRow(i);break}
+  }
+};
+for(const id of Object.keys(decisions))el(id).onclick=()=>decide(id);
+el("clear").onclick=()=>decide(null);
+el("notes").oninput=()=>save({notes:el("notes").value});
+el("export").onclick=()=>{
+  const data=rows.map(row=>({...row,review:reviews.get(row.id)||null}));
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="task3-reviews-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+document.addEventListener("keydown",e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||el("app").hidden)return;
+  if(e.target.matches("textarea,input[type=text],select"))return;
+  const action={" ":"play",arrowleft:"back",arrowright:"forward",j:"prev",k:"next",p:"jump",
+                enter:"pending",a:"accept",c:"correct",n:"none",u:"ambiguous"}[e.key.toLowerCase()];
+  if(action){e.preventDefault();if(!e.repeat||action==="back"||action==="forward")el(action).click()}
+});
+function init(){
+  if(!Array.isArray(rows)||!rows.length)throw Error("No rollouts loaded. Place data.js beside index.html and reload.");
+  const ids=new Set();
+  for(const row of rows){
+    if(row.id==null||ids.has(row.id)||!row.video||!Number.isFinite(prediction(row)??0))
+      throw Error("Check data.js for duplicate IDs, missing video paths or invalid onset times.");
+    ids.add(row.id);
+    el("queue").add(new Option());
+    try{
+      const value=localStorage.getItem(key(row));
+      if(value)reviews.set(row.id,JSON.parse(value));
+    }catch{writable=false}
+  }
+  el("app").hidden=false;
+  openRow(Math.max(0,rows.findIndex(r=>!reviews.get(r.id)?.decision)));
+}
+try{init()}catch(error){el("error").textContent=error.message;el("export").disabled=true}
+</script>
+</html>
