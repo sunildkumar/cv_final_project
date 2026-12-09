@@ -1,11 +1,10 @@
 """Re-read completed token episodes as shards arrive and publish verified manifests."""
 import argparse
-from collections import Counter
 import json
 from pathlib import Path
 import time
 
-from .task3_tokens import digest, episode, require
+from .task3_tokens import digest, episode, inventory, require
 
 
 def publish(path, rows):
@@ -24,9 +23,7 @@ def main():
         p.add_argument(arg, type=Path)
     p.add_argument("--follow", action="store_true")
     a = p.parse_args()
-    rows = list(map(json.loads, a.pooled.read_text().splitlines()))
-    require(len(rows) == len({r["episode_id"] for r in rows}) == 1000, "episode count")
-    require(Counter(r["scene_id"] for r in rows) == Counter({i:5 for i in range(200)}), "scene count")
+    rows = inventory(a.pooled)
     checked = {}
     published = False
     while len(checked) < len(rows):
@@ -36,8 +33,6 @@ def main():
                 continue
             if a.follow and not (a.output/r["path"]).with_suffix(".json").exists():
                 continue
-            split = "train" if r["scene_id"] < 140 else "val" if r["scene_id"] < 170 else "test"
-            require(r["split"] == split, e)
             checked[e] = episode(r, a, None)
             print(len(checked), e, flush=True)
         if not published:

@@ -8,8 +8,8 @@ import tempfile
 
 import numpy as np
 
-from .task3_cache import extract, load_encoder
-from .video.encoder import MODEL_ID, MODEL_REVISION
+from .task3_cache import extract
+from .video.encoder import FrozenVJEPAEncoder, MODEL_ID, MODEL_REVISION
 
 GRID = (8, 16, 16)
 
@@ -71,6 +71,22 @@ def episode(row, args, encode):
     return record
 
 
+def inventory(path):
+    rows = list(map(json.loads, path.read_text().splitlines()))
+    require(len(rows) == len({r["episode_id"] for r in rows}) == 1000, "episodes")
+    require(Counter(r["scene_id"] for r in rows) == Counter({i:5 for i in range(200)}), "scenes")
+    scenes = {}
+    for r in rows:
+        scene = r["scene_id"]
+        split = "train" if scene < 140 else "val" if scene < 170 else "test"
+        require(r["episode_id"] in {f"task3-moderate/scene-{scene:04d}/attempt-{i}" for i in range(5)}, r)
+        require(scenes.setdefault(scene, r["scene_sha256"]) == r["scene_sha256"], r)
+        require(r["split"] == split and r["revision"] == MODEL_REVISION and r["model_id"] == MODEL_ID
+                and r["fps"] == 20 and r["clip_frames"] == r["stride"] == 16, r)
+    require(len(set(scenes.values())) == 200, "repeated scene")
+    return rows
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("production", "pooled", "output"):
@@ -78,41 +94,34 @@ def main():
     p.add_argument("--shard", type=int, default=0)
     p.add_argument("--shards", type=int, default=1)
     p.add_argument("--qualify", action="store_true")
-    p.add_argument("--merge", action="store_true")
     a = p.parse_args()
-    rows = list(map(json.loads, a.pooled.read_text().splitlines()))
-    require(0 <= a.shard < a.shards and not (a.merge and (a.qualify or a.shards != 1)), "mode")
-    require(len(rows) == len({r["episode_id"] for r in rows}) == 1000, "episodes")
-    require(Counter(r["scene_id"] for r in rows) == Counter({i:5 for i in range(200)}), "scenes")
-    for r in rows:
-        split = "train" if r["scene_id"] < 140 else "val" if r["scene_id"] < 170 else "test"
-        require(r["split"] == split and r["revision"] == MODEL_REVISION and r["model_id"] == MODEL_ID
-                and r["fps"] == 20 and r["clip_frames"] == r["stride"] == 16, r)
+    require(0 <= a.shard < a.shards and not (a.qualify and a.shard), "mode")
+    rows = inventory(a.pooled)
     a.output.mkdir(parents=True, exist_ok=True)
-    encode = None
-    if not a.merge:
-        encoder = load_encoder("vjepa", "cuda", 4).__self__
-        config = encoder.model.config
-        print("geometry", config.tubelet_size, config.patch_size, config.crop_size, flush=True)
-        require((config.tubelet_size, config.patch_size, config.crop_size) == (2,16,256), "geometry")
+    from transformers import AutoModel, AutoVideoProcessor
 
-        def encode(clips):
-            raw = encoder.encode(clips, tokens=True)
-            if a.qualify:
-                print("output", raw.shape, raw.dtype, flush=True)
-            return raw.astype(np.float16)
-    records = []
+    encoder = FrozenVJEPAEncoder(
+        AutoModel.from_pretrained(MODEL_ID, revision=MODEL_REVISION),
+        AutoVideoProcessor.from_pretrained(MODEL_ID, revision=MODEL_REVISION),
+        "cuda", 4, 16,
+    )
+    config = encoder.model.config
+    print("geometry", config.tubelet_size, config.patch_size, config.crop_size, flush=True)
+    require((config.tubelet_size, config.patch_size, config.crop_size) == (2,16,256), "geometry")
+
+    def encode(clips):
+        raw = encoder.encode(clips, tokens=True)
+        if a.qualify:
+            print("output", raw.shape, raw.dtype, flush=True)
+        return raw.astype(np.float16)
+
+    count = 0
     for r in rows[:1] if a.qualify else rows:
         if r["scene_id"] % a.shards != a.shard:
             continue
         record = episode(r, a, encode)
-        records.append(record)
-        print(len(records), record["path"], record["shape"], record["max_relative_l2"], flush=True)
-    if a.merge:
-        tmp = a.output/"manifest.tmp"
-        tmp.write_text("".join(json.dumps(r, sort_keys=True)+"\n" for r in records))
-        tmp.replace(a.output/"manifest.jsonl")
-        print("clips",sum(r["shape"][0] for r in records),"max error",max(r["max_relative_l2"] for r in records))
+        count += 1
+        print(count, record["path"], record["shape"], record["max_relative_l2"], flush=True)
 
 
 if __name__ == "__main__":
