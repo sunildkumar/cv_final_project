@@ -13,7 +13,38 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def episode(path):
+def finger_contacts(a, legacy=False):
+    names = a["body_names"].tolist()
+    parent = a["body_parent"]
+
+    def descendants(i):
+        mask = np.arange(len(names)) == i
+        for j, p in enumerate(parent):
+            if p > j:
+                raise ValueError("invalid body order")
+            mask[j] |= mask[p]
+        return mask
+
+    obj = descendants(int(a["object_body_id"]))
+    x, y = a["contact_body"].T
+    offsets = a["contact_offsets"]
+    if offsets[0] != 0 or offsets[-1] != len(x) or np.any(np.diff(offsets) < 0):
+        raise ValueError("invalid offsets")
+    result = dict(a)
+    for side in ("left", "right"):
+        finger = descendants(names.index("gripper0_" + side + "finger"))
+        hits = (obj[x] & finger[y]) | (obj[y] & finger[x])
+        actual = np.diff(np.r_[0, hits.cumsum()][offsets]) > 0
+        key = side + "_contact"
+        if not np.array_equal(actual, a[key]) and (
+            not legacy or np.any(a[key] & ~actual)
+        ):
+            raise ValueError("contact mismatch " + side)
+        result[key] = actual
+    return result
+
+
+def episode(path, legacy=False):
     r = json.loads(path.read_text())
     d = path.parent
     task = d.parent.parent.name
@@ -30,7 +61,8 @@ def episode(path):
     ]:
         if digest(d / file) != r[key]:
             raise ValueError(f"checksum mismatch {d / file}")
-    with np.load(d / "observables.npz") as a:
+    with np.load(d / "observables.npz") as raw:
+        a = finger_contacts(raw, legacy)
         n = r["frames"]
         if a["predicates"].shape != (n, 1) or not np.array_equal(
             a["predicates"][:, 0], a["success"]
@@ -77,7 +109,7 @@ def episode(path):
                 if digest(continuation / file) != ext[key + "_sha256"]:
                     raise ValueError("continuation checksum mismatch")
             with np.load(continuation / "observables.npz") as b:
-                facts["followup"] = followup(a, b, axis)
+                facts["followup"] = followup(a, finger_contacts(b, legacy), axis)
     return dict(
         task=task,
         attempt=r["attempt"],
@@ -162,6 +194,7 @@ def main():
     p.add_argument("--scenes", type=int, required=True)
     p.add_argument("--attempts", type=int, required=True)
     p.add_argument("--tasks", nargs="+", default=["bowl", "bottle", "book"])
+    p.add_argument("--legacy-missing-tips", action="store_true")
     args = p.parse_args()
     rows = []
     for task in args.tasks:
@@ -169,7 +202,7 @@ def main():
         counts = Counter(f.parent.parent for f in files)
         if len(counts) != args.scenes or set(counts.values()) != {args.attempts}:
             raise ValueError(f"incomplete {task}: {counts}")
-        group = list(map(episode, files))
+        group = [episode(f, args.legacy_missing_tips) for f in files]
         for scene in {r["scene_id"] for r in group}:
             same = [r for r in group if r["scene_id"] == scene]
             if len({tuple(r["reset"]) for r in same}) != 1 or sorted(

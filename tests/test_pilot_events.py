@@ -104,3 +104,22 @@ def test_followup_boundary_and_return():
     b["object_pos"][0] = 1
     with pytest.raises(ValueError, match="misaligned"):
         followup(a, b, None)
+
+
+def test_tip_reconstruction_requires_explicit_legacy_mode():
+    from cv_final_project.video.pilot_event_report import finger_contacts
+
+    a = dict(
+        body_names=np.array(
+            ["world", "gripper0_leftfinger", "tip", "gripper0_rightfinger", "object"]
+        ),
+        body_parent=np.array([0, 0, 1, 0, 0]),
+        object_body_id=4,
+        contact_body=np.array([[4, 2], [3, 4]]),
+        contact_offsets=np.array([0, 1, 2]),
+        left_contact=np.array([False, False]),
+        right_contact=np.array([False, True]),
+    )
+    with pytest.raises(ValueError, match="contact mismatch"):
+        finger_contacts(a)
+    assert finger_contacts(a, True)["left_contact"].tolist() == [True, False]
