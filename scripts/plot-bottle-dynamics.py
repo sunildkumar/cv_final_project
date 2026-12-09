@@ -37,7 +37,7 @@ def _write(fig, path):
 
 
 def plot_fit(directories, output):
-    fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.0), constrained_layout=True)
+    fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.6), sharey=True, constrained_layout=True)
     fig.suptitle("Future-feature error during dynamics fitting", fontsize=17, fontweight="bold")
     for path, axis in zip(directories, axes, strict=True):
         sel = json.loads((path / "selection.json").read_text())
@@ -53,9 +53,10 @@ def plot_fit(directories, output):
                      edgecolor="#26374a", facecolor="none", zorder=5, label="Selected")
         axis.set_title({"mlp": "Pooled MLP", "transformer": "Token Transformer"}[sel["family"]], loc="left")
         axis.set_xlabel("Epoch")
-        axis.set_ylabel("Mean squared error per feature")
         _format_axis(axis)
-        axis.legend(fontsize=8, frameon=False)
+    axes[0].set_ylabel("Mean squared error per feature")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside lower center", ncol=3, fontsize=9, frameon=False)
     _write(fig, output / "dynamics-fit-curves")
 
 
