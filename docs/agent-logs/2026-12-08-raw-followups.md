@@ -43,3 +43,5 @@ The execution agent verified the three initial checkpoints and all pooled seed f
 Added secondary five-annotation scoring before annotation handoff. CPU fixture verifies exact boundaries, point masses, Gaussian midpoint, misses, success alarms and expected Brier decomposition. All choices stay fixed.
 
 All 28 focused tests passed. The verified five-label handoff retained all 101 validation failures. Ran Gaussian and empirical sensitivity on eight completed fits, preserving thresholds and checking full active support and annotation identities.
+
+Added the requested horizon comparison to the same campaign. Bound auxiliary lookup, labels, masks and lead metrics to the configured number of frames. Keep the new output tree separate from legacy 64-frame aggregators.

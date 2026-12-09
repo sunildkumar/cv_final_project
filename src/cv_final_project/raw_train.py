@@ -76,7 +76,7 @@ def move(batch, device):
 
 
 @torch.no_grad()
-def evaluate(model, loader, device, context, onsets, threshold=None, deployment=None):
+def evaluate(model, loader, device, context, onsets, threshold=None, deployment=None, horizon=64):
     model.eval()
     records = loader.dataset.records
     rows, errors, persistence = [], [], []
@@ -98,7 +98,7 @@ def evaluate(model, loader, device, context, onsets, threshold=None, deployment=
     result = {}
     for prefix, group in (("", observed), ("active_", rows)):
         w = [(r["episode_id"], r["cutoff_frame"], r["label"], r["score"]) for r in group]
-        metrics, _, _ = forecast_metrics(w, [v[-1] for v in w], onsets, threshold, 64)
+        metrics, _, _ = forecast_metrics(w, [v[-1] for v in w], onsets, threshold, horizon)
         for key in ("ap", "preonset_ap", "windows", "positives", "preonset_windows",
                     "preonset_positives", "false_alarms", "success_false_alarm_rate",
                     "too_early", "timely", "late", "missed", "matched_time_ap", "threshold"):
@@ -106,11 +106,11 @@ def evaluate(model, loader, device, context, onsets, threshold=None, deployment=
                 result[prefix + key] = metrics[key]
     if deployment is not None:
         w = [(r["episode_id"], r["cutoff_frame"], r["label"], r["score"]) for r in rows]
-        metrics, events, _ = forecast_metrics(w, [v[-1] for v in w], onsets, deployment, 64)
+        metrics, events, _ = forecast_metrics(w, [v[-1] for v in w], onsets, deployment, horizon)
         result.update({"deployment_" + k: v for k, v in metrics.items()})
         for frames in (16, 32, 48, 64):
             result[f"deployment_timely_ge_{frames}"] = sum(
-                e["lead"] is not None and frames / 20 <= e["lead"] <= 3.2 for e in events.values())
+                e["lead"] is not None and frames / 20 <= e["lead"] <= horizon / 20 for e in events.values())
     before = [r for r in observed if r["before"]]
     result.update(bce=float(np.mean([r["bce"] for r in observed])),
                   preonset_bce=float(np.mean([r["bce"] for r in before])),
@@ -236,7 +236,7 @@ class Experiment(pl.LightningModule):
         with torch.enable_grad(), context():
             metrics.update(gradient_probe(self.model, move(self.probe, self.device), self.args.coefficient))
         for split, (loader, onsets) in self.evaluations.items():
-            values, rows = evaluate(self.model, loader, self.device, context, onsets)
+            values, rows = evaluate(self.model, loader, self.device, context, onsets, horizon=self.args.horizon_frames)
             values["loss"] = values["weighted_bce"] + self.args.coefficient * values.get("aux_mse", 0.)
             metrics.update({split + "_" + k: v for k, v in values.items()})
         metrics["epoch_seconds"] = time.perf_counter() - self.started
@@ -323,7 +323,7 @@ def run(args):
         raise ValueError("invalid depth, hidden width or dropout")
     if not training:
         previous = read(args.output / args.arm / "config.json")
-        for key in ("seed", "depth", "hidden", "dropout", "tag", "coefficient", "base_manifest", "base_labels"):
+        for key in ("seed", "depth", "hidden", "dropout", "tag", "coefficient", "base_manifest", "base_labels", "horizon_frames"):
             if key in previous:
                 setattr(args, key, previous[key])
     pl.seed_everything(args.seed, workers=True)
@@ -359,7 +359,7 @@ def run(args):
     shape = (args.tokens, 1024)
     config = dict(vars(args), manifest=str(args.manifest), labels=str(args.labels), output=str(args.output),
                   pooled_sha256=digest(pooled_path) if pooled_path else None,
-                  shape=shape, effective_batch=64, horizon_frames=64,
+                  shape=shape, effective_batch=64, horizon_frames=args.horizon_frames,
                   manifest_sha256=digest(args.manifest), labels_sha256=digest(args.labels),
                   parameters=sum(p.numel() for p in model.parameters()), shared_sha256=shared_digest(model),
                   lock_sha256=digest(Path(__file__).resolve().parents[2] / "training/uv.lock"),
@@ -394,7 +394,7 @@ def run(args):
     save(args.output / "config.json", config)
     loggers = [CSVLogger(str(args.output), name="history")]
     if args.wandb == "online":
-        variant = "tiny" if args.tiny else "h64"
+        variant = "tiny" if args.tiny else f"h{args.horizon_frames}"
         if args.tag:
             variant += "-" + args.tag
         name = f"{args.command}-{args.arm}-moderate-{variant}-seed{args.seed}-{uuid4().hex[:8]}"
@@ -404,7 +404,7 @@ def run(args):
         loggers.append(logger)
     if training:
         train = split_rows(rows, "train")
-        records = examples(train)
+        records = examples(train, args.horizon_frames)
         if args.tiny:
             records = tiny_records(records, {r["episode_id"] for r in train if r["onset"] is None})
         observed = [r for r in records if r["valid"]]
@@ -413,7 +413,7 @@ def run(args):
         evaluations = {}
         for split in (["train"] if args.tiny else ["train", "val"]):
             subset = split_rows(rows, split)
-            active = records if split == "train" else examples(subset)
+            active = records if split == "train" else examples(subset, args.horizon_frames)
             data = dataset if args.tiny else Clips(subset, active, args.arm, shape, means)
             evaluations[split] = make_loader(data, args), onsets(subset, active)
         probe_ids = random.Random(SEED).sample(range(len(observed)), args.batch_size)
@@ -435,12 +435,12 @@ def run(args):
     else:
         from contextlib import nullcontext
         test = split_rows(rows, "test")
-        records = examples(test)
+        records = examples(test, args.horizon_frames)
         loader = make_loader(Clips(test, records, args.arm, shape, means), args)
         device = torch.device("cuda" if args.device == "gpu" else "cpu")
         context = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if args.device == "gpu" else nullcontext
         metrics, predictions = evaluate(model.to(device), loader, device, context, onsets(test, records),
-                                        selected["threshold"], deployment)
+                                        selected["threshold"], deployment, args.horizon_frames)
         save(args.output / "metrics.json", metrics)
         write_csv(args.output / "predictions.csv", predictions)
         for logger in loggers:
@@ -457,6 +457,7 @@ def main(argv=None):
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--labels", type=Path)
     parser.add_argument("--catalog")
+    parser.add_argument("--horizon-frames", type=int, choices=(16, 32, 64, 96), default=64)
     parser.add_argument("--allow-shared-extra", action="store_true")
     parser.add_argument("--local-extra")
     parser.add_argument("--base-manifest")

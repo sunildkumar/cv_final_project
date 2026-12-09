@@ -46,6 +46,11 @@ def test_future_alignment_masks_and_balance(tmp_path):
     records = examples(rows)
     assert [r["label"] for r in records[:3]] == [0, 1, 1]
     assert [r["valid"] for r in records[:6]] == [True] * 3 + [False] * 3
+    short = examples(rows, 16)
+    assert short[4]["label"] == 1 and short[3]["label"] == 0
+    assert sum(r["valid"] for r in short) == 12
+    assert Clips(rows, short, "aux", (2, 8))[2]["future"].mean() == 3
+    assert not any(r["valid"] for r in examples(rows, 96)[1:6])
     w = weights(records)
     assert sum(w) == pytest.approx(6)
     assert sum(v for v, r in zip(w, records) if r["label"]) == pytest.approx(3)

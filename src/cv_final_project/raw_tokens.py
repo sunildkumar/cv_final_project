@@ -11,7 +11,6 @@ from torch import nn
 from torch.utils.data import Dataset
 
 HORIZON = 64
-OFFSET = HORIZON // 16
 
 
 class Block(nn.Module):
@@ -77,17 +76,20 @@ def shared_digest(model):
     return digest.hexdigest()
 
 
-def examples(rows):
+def examples(rows, horizon=HORIZON):
     """One record per active clip. Classification and auxiliary masks are explicit."""
+    if horizon not in (16, 32, 64, 96):
+        raise ValueError("unsupported horizon")
+    offset = horizon // 16
     result = []
     for row in rows:
         n, onset = row["frames"], row["onset_frame"]
         for i, f in enumerate(range(15, n - 1, 16)):
-            valid = f + HORIZON < n
+            valid = f + horizon < n
             result.append(dict(episode_id=row["episode_id"], cutoff_frame=f, index=i,
-                               label=int(onset is not None and f + HORIZON >= onset),
+                               label=int(onset is not None and f + horizon >= onset),
                                before=onset is None or f < onset, valid=valid,
-                               pair=valid and i + OFFSET < n // 16))
+                               offset=offset, pair=valid and i + offset < n // 16))
     return result
 
 
@@ -150,7 +152,7 @@ class Clips(Dataset):
         item = dict(index=index, x=torch.from_numpy(array[i].copy()), label=float(r["label"]),
                     weight=self.weights[index], pair=r["pair"])
         if self.arm == "aux":
-            item["future"] = torch.from_numpy(array[i + OFFSET if r["pair"] else i].copy())
+            item["future"] = torch.from_numpy(array[i + r["offset"] if r["pair"] else i].copy())
         if local:
             del array
             release_pages(row["path"])

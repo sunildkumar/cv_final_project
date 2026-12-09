@@ -235,3 +235,18 @@ The pooled head has the smallest probability error among these three.
 Raw and auxiliary trade places on warning credit across distribution
 assumptions. All three earn limited credit for useful lead time. Calibration
 used these validation successes, so their alarm rate is descriptive.
+
+### Horizon ablation before additional fits
+
+Use the original 140 moderate training scenes. Fit the 25M pooled head
+separately for 16, 32, 64 and 96 frames (0.8, 1.6, 3.2 and 4.8 s) with
+seeds 2026–2028, reusing existing 64-frame fits. Prioritize the 32-frame
+raw and unit auxiliary pair at seed 2026 when slots permit. Preserve
+all other settings, including first strongest observed pre-onset AP
+selection, support masking and weighting. Residual prediction uses exactly
+H/16 clips ahead. Evaluate full active windows at both the native and common
+3.2 s target. Report prevalence alongside AP, first-warning lead, missed
+cases, successful false alarms and Gaussian and empirical five-label credit.
+Keep each fit's own active validation threshold fixed across scoring windows.
+Shorter windows have fewer positives and less opportunity for timely credit.
+No test release or checkpoint changes from this comparison.
