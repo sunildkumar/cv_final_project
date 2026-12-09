@@ -62,7 +62,7 @@ def run(root, extra=None):
         count, rows = sync(root, remote, extra)
         print("receipts", count, "timeouts", len(rows), flush=True)
         a.write_json(root / "sample.json", rows)
-        a.annotate(root, rows, Decimal("5"))
+        a.annotate(root, rows, Decimal("100" if extra else "5"), live_credit=bool(extra))
         labels = [dict(a.proposal(root, r), model=a.MODEL,
                        prompt_sha256=hashlib.sha256(a.PROMPT.encode()).hexdigest()) for r in rows]
         name = final if count == expected else "partial.jsonl"

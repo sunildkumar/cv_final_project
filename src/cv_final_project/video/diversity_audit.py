@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .task3 import DiversityPlan, ModeratePlan, digest
+from .task3 import DiversityPlan, ExtraPlan, ModeratePlan, digest
 from .task3_scenes import propose
 from .task3_observables import validate_observables
 
@@ -17,13 +17,20 @@ def require(condition, path):
         raise ValueError(f"failed audit at {path}")
 
 
-def audit(root, qualification=False, prior=()):
+def audit(root, qualification=False, prior=(), extra=0):
     moderate = bool(prior)
     previous = set()
     for directory in prior:
         receipts = list(directory.glob("scene-*/attempt-*/receipt.json"))
         require(receipts, directory)
         for receipt in receipts:
+            # For prior campaigns use only the initial-state fingerprint during
+            # expansion. Never open held-out episode outcomes or video payloads.
+            if extra:
+                state = receipt.parent.parent/"initial_state.npy"
+                if receipt.parent.name == "attempt-0":
+                    previous.add(digest(state))
+                continue
             row = json.loads(receipt.read_text())
             previous.update(row.get(k) for k in ("scene_seed", "seed", "scene_sha256", "initial_frame_sha256"))
     seen, outcomes = set(), Counter()
@@ -31,8 +38,8 @@ def audit(root, qualification=False, prior=()):
     config = json.loads((root / "plan.json").read_text())
     if moderate:
         require(not qualification, root)
-        scenes = range(200)
-        schedule = ModeratePlan(**config)
+        scenes = range(200,200+extra) if extra else range(200)
+        schedule = (ExtraPlan if extra else ModeratePlan)(**config)
     else:
         schedule = DiversityPlan(**config)
         require(schedule.qualification == qualification, root)
@@ -92,8 +99,8 @@ def audit(root, qualification=False, prior=()):
         if qualification:
             np.testing.assert_allclose(actions[1][0], actions[5][0], atol=1e-5, rtol=1e-5)
             print("native trajectory identical", np.array_equal(actions[1], actions[5]))
-    count = len(list(root.glob("scene-*/attempt-*/receipt.json")))
-    require(plans == {schedule.sha256} and count == (1000 if moderate else 6 if qualification else 300), root)
+    count = sum(len(list((root/f"scene-{i:04d}").glob("attempt-*/receipt.json"))) for i in scenes) if extra else len(list(root.glob("scene-*/attempt-*/receipt.json")))
+    require(plans == {schedule.sha256} and count == (5*extra if extra else 1000 if moderate else 6 if qualification else 300), root)
     if moderate:
         print(outcomes)
     print(len(images), "unique scenes,", count, "episodes,", successes, "successes")

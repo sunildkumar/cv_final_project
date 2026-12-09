@@ -152,7 +152,19 @@ def request(root, row):
     pending.unlink()
 
 
-def annotate(root, rows, budget):
+def remaining_credit():
+    def get(endpoint):
+        req = Request("https://openrouter.ai/api/v1/"+endpoint,
+                      headers={"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"]})
+        with urlopen(req,timeout=30) as response:
+            return json.load(response,parse_float=Decimal)["data"]
+    account = get("credits")
+    balance = account["total_credits"]-account["total_usage"]
+    key = get("key")["limit_remaining"]
+    return min(balance,key) if key is not None else balance
+
+
+def annotate(root, rows, budget, *, live_credit=False):
     """Account for paid responses and unresolved requests before every batch."""
     folder = root / "responses"
     folder.mkdir(exist_ok=True)
@@ -166,7 +178,13 @@ def annotate(root, rows, budget):
             for path in folder.glob("*.json"):
                 usage = read(path).get("response", {}).get("usage", {})
                 spent += Decimal(str(usage.get("cost", RESERVE)))
-            size = min(5, int((budget - spent) / RESERVE))
+            allowance = budget - spent
+            if live_credit:
+                remaining = remaining_credit()
+                pending = RESERVE * len(list(folder.glob("*.pending")))
+                allowance = min(allowance, remaining - Decimal("1") - pending)
+                print("available USD before reserve", remaining, flush=True)
+            size = min(5, int(allowance / RESERVE))
             if size < 1:
                 raise RuntimeError("budget reservation exhausted")
             print("accounted USD", spent, "remaining", len(todo), flush=True)
