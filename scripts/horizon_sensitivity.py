@@ -197,7 +197,13 @@ def audit(root, data, h):
             original = scores(folder/"predictions.csv", observed, lookup)
             full = scores(folder/"active_predictions.csv", active, lookup)
             for source, threshold in thresholds.items():
-                check(all(original[source][k] == full[source][k] for k in observed), folder)
+                # A second CPU forward pass can drift numerically. Preserve exact
+                # primary predictions and use replay only on newly included rows.
+                drift = max(abs(original[source][k]-full[source][k]) for k in observed)
+                flips = sum((original[source][k] >= threshold) != (full[source][k] >= threshold)
+                            for k in observed)
+                check(drift < 1e-4, (folder, drift))
+                full[source].update(original[source])
                 for mode in ("observed", "fixed", "active"):
                     labels = support(episodes, h, mode)
                     row, boundary = summary(episodes, h, labels, full[source], threshold)
@@ -225,7 +231,8 @@ def audit(root, data, h):
                             lead = None if onset is None or alert is None else float(
                                 Decimal(str(onset))-Decimal(str(alert)))
                             check(events[e] == dict(onset=onset, first_alert=alert, lead=lead), e)
-                    yield dict(h=h, split=split, name=name, source=source, mode=mode, **row)
+                    yield dict(h=h, split=split, name=name, source=source, mode=mode,
+                               replay_max_delta=drift, replay_crossing_changes=flips, **row)
 
 
 if __name__ == "__main__":
