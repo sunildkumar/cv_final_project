@@ -23,7 +23,10 @@ time to construct. Oracle inference uses actual future RGB.
   the current cutoff. Both 16-frame clips end inclusively at their own
   cutoff. Decode the original frame indices and verify constant timestamps,
   exact frame counts, SHA256, and intra-only encoding. The latest oracle frame
-  ranges from release to release +1.8 s. The label is measured at release +2 s.
+  ranges from release to release +1.8 s. The label requires stability across
+  frames `release +31` through `release +40`. The 0.2 s and 0.4 s oracle clips
+  contain six and two frames of this assessment window, respectively. The
+  primary 0.8 s oracle clip ends at `release +24`, before the window opens.
 - **Encoder.** Frozen `facebook/vjepa2-vitl-fpc64-256` at
   `b3c1679b7c34d3255ef3547f27c7b226aefab26f` in evaluation mode. Use its
   spatial preprocessing and dynamic 16-frame encoder path with SDPA and
@@ -33,9 +36,11 @@ time to construct. Oracle inference uses actual future RGB.
 - **Matched arms.** Current-only receives `[current, current]`. Oracle
   receives `[current, actual_future]`. Both use the same linear head with
   `2D+1` trainable parameters and the same fitting and selection procedure.
-  The duplicate baseline has a lower effective rank because it receives
-  one unique vector. Report its centered training rank alongside the oracle
-  rank. A diagnostic future-only arm receives `[actual_future, actual_future]`.
+  The duplicate baseline has a lower maximum possible feature rank because
+  it receives one unique vector, though the observed ranks can be equal
+  when the sample size is smaller than either rank bound. Report centered
+  training ranks for both arms. A diagnostic future-only arm receives
+  `[actual_future, actual_future]`.
   Report the no-information baselines, BA 0.5 and AP equal to prevalence.
 - **Fitting budget and selection.** One deterministic zero-initialized CPU
   logistic fit per lead, arm and L2 coefficient in {0.01, 0.1, 1.0}, for 45
