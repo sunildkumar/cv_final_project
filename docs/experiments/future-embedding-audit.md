@@ -42,3 +42,31 @@ Artifacts live under ~/cv-embedding-audit/outputs on shared storage. The λ=1 ch
 ## Visualization protocol fixed before rendering
 
 Use λ=1 only. For each eligible validation attempt with eight consecutive complete forecasts starting at clip index 4, rank by fractional MSE reduction across those eight clips. Choose the nearest median and tenth percentile ranks, breaking ties by episode ID. These are representative and weaker examples within that fixed interval, without visual selection. Use all tubelets in order for animation and the final tubelet of the fifth forecast for the still. Show the second RGB frame of each two-frame tubelet in encoder coordinates. Fit a shared three-component PCA to one deterministically sampled clip from one episode in each of the first 32 training scenes, seed 20261209. Fix channel signs by the largest-magnitude loading and clip colors at each training component's 1st and 99th percentiles. Scores use the original 1,024-dimensional tokens.
+
+## Reading and reproducing the visualization
+
+The 118 eligible attempts span input frames 64–191 and future frames 128–255. At each animation step the maps show one of eight tubelets from the current 16-frame clip and the corresponding tubelet from the forecast and target. Each tubelet summarizes two frames. The model sees the entire input clip, including later frames when viewing an early tubelet. No future RGB enters inference. The animation runs at half speed, 5 tubelets/s. The still shows frames 143 and 207 (7.15 s and 10.35 s), aligned to the end of each clip.
+
+The shared training projection captured 21.12% of sampled variance. Colors denote three latent coordinates, not RGB reconstruction or semantic classes. Per-slice cosine averages 256 corresponding 1,024-dimensional token comparisons. Error reduction subtracts forecast MSE from copy MSE, saturating the patch color scale at ±8. The scalar gain uses the untruncated errors. The eight-clip values are ratios of aggregated MSEs.
+
+| Selected attempt | Rank, low to high | Eight-clip reduction | Still copy → forecast MSE | Still cosine |
+|---|---:|---:|---:|---:|
+| 169 / 3 | 59 of 118 | 38.42% | 8.51 → 4.96 | .537 → .664 |
+| 145 / 4 | 13 of 118 | 36.42% | 9.20 → 5.17 | .505 → .651 |
+
+Predictions appear smoother than true maps. Both selected attempts improve over copying. The weaker sequence can have a better individual slice. These fixed-time examples exclude short trajectories and cannot establish the frequency of failures. An optional post hoc alternate still, lowest-slice.png, deliberately selects the lowest improvement in the second row (zero-based slice 25, +22.86%). Disclose this choice if shown.
+
+Run the extraction on the leased GPU using revision 91ffaf1 or later. The shared artifact directory is ~/cv-embedding-audit/outputs/visual. Transfer its NPZ files to a local directory before rendering. The renderer uses Arial on macOS or DejaVu Sans with --fonts pointing at its directory. FFmpeg must be on PATH.
+
+```sh
+# Shared host, from the repository under an existing GPU lease
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 PYTHONPATH=src \
+  ~/cv-task3-token-training/training/.venv/bin/python -m cv_final_project.future_visual \
+  "$runs/production/aux" ~/cv-task3-moderate/outputs/production outputs/visual
+# Rendering host
+out=outputs/future-embedding-visual
+mkdir -p "$out"
+rsync -a bumbershoot1:cv-embedding-audit/outputs/visual/ "$out/"
+uv run --no-project --with pillow==12.3.0 --with numpy==2.5.3 python scripts/render-future-visual.py "$out"
+ffmpeg -i "$out/future.mp4" -filter_complex '[0:v]scale=960:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer' -loop 0 "$out/future.gif"
+```
