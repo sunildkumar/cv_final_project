@@ -121,8 +121,16 @@ def test_three_arm_seal_and_held_out_replay(tmp_path, monkeypatch):
                         else Small(arm == "aux", width=8, heads=2))
     common = ["--manifest", str(tmp_path / "manifest"), "--labels", str(tmp_path / "labels"),
               "--epochs", "1", "--workers", "0", "--tokens", "2", "--device", "cpu"]
+    from cv_final_project.video.collection import digest
+
+    archive = tmp_path / "means.npz"
+    np.savez(archive, **{r["episode_id"]: np.load(tmp_path / r["path"]).mean(axis=1, dtype=np.float32)
+                         for r in rows if r["split"] != "test"})
+    archive.with_suffix(".json").write_text(json.dumps(dict(
+        sha256=digest(archive), manifest_sha256=digest(tmp_path / "manifest"))))
     for arm in ("raw", "aux", "pooled"):
-        training.main(["fit", *common, "--arm", arm, "--output", str(tmp_path / arm)])
+        extra = ["--pooled-cache", str(archive)] if arm == "pooled" else []
+        training.main(["fit", *common, "--arm", arm, "--output", str(tmp_path / arm), *extra])
     test = ["test", *common, "--arm", "aux", "--output", str(tmp_path)]
     with pytest.raises(FileNotFoundError):
         training.main(test)
