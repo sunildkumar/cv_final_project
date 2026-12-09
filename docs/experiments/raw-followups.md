@@ -216,3 +216,22 @@ systematic bias. Gaussian tails extend outside physical episode time.
 ```bash
 "$py" -m cv_final_project.raw_uncertainty ~/cv-moderate-extra/outputs/annotations/five-val-v1.jsonl /tmp/validation-soft.csv "${fits[@]}"
 ```
+
+The [full sensitivity table](raw-validation-soft.csv) covers all completed
+fits in this snapshot. Validation annotation SHA256 is
+`9f8e6a38589b7d5132746d452a7385eba760c6787acfdfc36ef946765b2642d4`.
+All 101 failures retained at least one numeric time. The original three
+models each alerted on two of 44 successes at their unchanged active
+thresholds. Over 3,907 active windows, lower squared error is better.
+Warning percentages average first-alert credit over the 101 failures.
+
+| Seed 2026 | Gaussian soft MSE | Expected binary Brier | Gaussian timely / ≥0.8 s | Empirical timely / ≥0.8 s |
+|---|---:|---:|---:|---:|
+| Pooled | .0559 | .0812 | 10.9% / 5.9% | 10.2% / 6.2% |
+| Raw | .0787 | .1040 | 12.4% / 7.0% | 14.2% / 7.8% |
+| Auxiliary | .0609 | .0862 | 11.7% / 6.6% | 14.4% / 8.4% |
+
+The pooled head has the smallest probability error among these three.
+Raw and auxiliary trade places on warning credit across distribution
+assumptions. All three earn limited credit for useful lead time. Calibration
+used these validation successes, so their alarm rate is descriptive.
