@@ -138,7 +138,7 @@ def main():
         selected = read(args.output / name / "selection.json")
         output = args.output / f"{name}-test"
         metrics = audit_split(output, expected, onsets, clock, selected["thresholds"], validation=False, horizon=horizon)
-        print(name, "test AP", metrics["ap"], "coverage", metrics["coverage"])
+        print(name, "test AP", metrics["ap"])
 
 
 if __name__ == "__main__":
