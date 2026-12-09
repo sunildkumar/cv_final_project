@@ -11,3 +11,64 @@ Fit a current-state ridge decoder on real clip embeddings and their endpoint sta
 Primary features are the mean across all 2,048 tokens. Also fit a fixed spatial alternative to diagnose lost location information, averaging each quadrant of the 16×16 grid in the last of eight tubelets, then concatenating in row-major order. This changes temporal pooling as well as spatial pooling and capacity. Cache compact features as float32 with float64 sufficient statistics. Center targets. Standardize each feature with training-only mean and population SD (constant scale becomes one). Minimize mean squared residual plus α times squared coefficient norm, unpenalized intercept. Search α in 0.001, 0.01, 0.1, 1, 10, 100 on scenes 0–119 with internal evaluation on 120–139, separately for each representation and current/direct label. Choose lowest mean of the three object errors, ties prefer larger α. Refit on 0–139. The internal split selects only the ridge penalty. Prior auxiliary training used original training scenes, but the ridge selection only reads real tokens.
 
 Controls are mean future training state, mean future state at the same cutoff (fallback global mean), privileged exact current state and privileged linear extrapolation from the first to last observed state over 15 frame intervals without clipping. Primary validation metric is pair-weighted mean Euclidean error separately for each XYZ vector and absolute error for drawer, all in cm. Average the three errors equally for a summary. Also stratify each object separately by true endpoint displacement ≥2 cm versus less. This retrospective split does not capture motion that returns to the start. Use a paired scene bootstrap (2,000 draws, seed 20261209) for the change in overall forecast error versus copy and direct, holding models fixed. No extra model selection or test access.
+
+## Reproduction
+
+Use the parent project's locked training environment on shared storage. Source videos and state are under ~/cv-task3-moderate/outputs/production, aligned token files under ~/cv-task3-tokens/outputs/production. The collection receipt binds the simulator trajectory and state digest to each token manifest entry. The cache verifies manifests, token bytes, receipt and observable hashes. Only training and validation payloads are loaded. State is sampled from the settled reset at index zero and then once per environment step. A separate read-only comparison matched every one of the 19,561 current/future pairs in the end-to-end team's staging file exactly against the stored simulator arrays. The original 850 non-test episodes have finite state, matching video and timestamp counts, 20 FPS, and reset-shifted transition success equal to the conjunction of drawer predicates. No reconstruction from RGB was necessary for the labels.
+
+Use collection-independent probe cache revision 73585f0 and fit revision 52605aa or the combined PR. The first cache run used Bumbershoot2 GPU 1 under the shared lease. The deterministic closed-form solves use four CPU threads. Run each stage once with a fresh destination. Keep the first release in place for the second. The second arm reuses the exact saved decoders, verifies the base hashes, and only evaluates the changed forecast. Each comparison uses a frozen classifier checkpoint, BF16 autocast for the predictor, real cached FP16 tokens cast to FP32, and no dropout. Stored summaries are float32. The validation input to the oracle is the real clip ending at the target. It does not receive simulator state.
+
+```sh
+out=$HOME/cv-state-probes/outputs
+runs=$HOME/cv-task3-token-training/outputs
+mkdir -p "$out"
+export PYTHONPATH="$PWD/src" UV_PROJECT_ENVIRONMENT=$HOME/cv-task3-token-training/training/.venv
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 WANDB_ENTITY=cv-final-project
+fit() {
+  CUDA_VISIBLE_DEVICES= uv run --locked --no-sync --project training \
+    --env-file "$HOME/cv_final_project/.env" python -m cv_final_project.state_probes "$out" "$1"
+}
+bash scripts/state-cache.sh 1 "$runs/production/aux" "$out"
+fit one
+# After the second checkpoint is selected, use an available leased GPU.
+bash scripts/state-cache.sh 1 "$runs/followups/lambda100/aux" "$out"
+fit hundred
+```
+
+Each arm records cache.json, predictions.csv and results.json. The one/decoders directory contains the frozen linear maps. Each prediction row carries current and target frame indices. control/truth is the future reference. control/current_truth is both the present reference and privileged copy baseline. The current and copy rows have identical predictions, scored against different times. The bias and elapsed-time controls use training-pair means. Velocity is an intentionally simple straight-line extrapolation from two exact states, with no contact or joint limits. Its errors need not be physically feasible.
+
+The metric is Euclidean distance after converting coordinates to cm. Gripper position is the simulator end-effector site and bowl position is the body origin. No orientation, projected pixel position, contact or object visibility is directly scored. Treat these as world-coordinate decoding tasks with a fixed camera. Positions of occluded objects may be ambiguous. The unequal number of windows per episode gives longer trajectories greater weight. The oracle and the motion-defined strata cannot be used for deployment.
+
+## First frozen checkpoint
+
+[W&B probe run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/69wpvhe6), fit revision 54531cd. [λ=1 source](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2g4o8kxt), epoch 8. The 700 training attempts yield 18,890 complete current clips and 16,090 forecast pairs. The inner split selected pooled α=.001 current and .01 direct, grid .01 current and .1 direct. The 150 validation attempts across 30 disjoint scenes yield 3,471 forecast pairs. All errors below are mean cm on those pairs. No failure label or human onset is required.
+
+| Input or control | Bowl | Gripper | Drawer | Mean |
+|---|---:|---:|---:|---:|
+| Constant training mean | 12.93 | 9.97 | 6.13 | 9.67 |
+| Elapsed time | 12.30 | 5.23 | 2.50 | 6.68 |
+| Exact state copied | 3.76 | 9.34 | 1.96 | 5.02 |
+| Exact constant velocity | 6.89 | 23.64 | 3.17 | 11.23 |
+| Pooled copy | 5.08 | 9.69 | 2.37 | 5.71 |
+| Pooled forecast | 5.11 | 5.06 | 1.63 | 3.93 |
+| Pooled direct | 3.73 | 3.74 | 1.32 | 2.93 |
+| Pooled actual future input | 2.28 | 1.71 | 0.65 | 1.55 |
+| Grid copy | 5.18 | 9.69 | 2.46 | 5.77 |
+| Grid forecast | 4.71 | 5.15 | 2.00 | 3.95 |
+| Grid direct | 3.75 | 3.69 | 1.26 | 2.90 |
+| Grid actual future input | 2.36 | 1.62 | 0.74 | 1.57 |
+
+Against the **current** state, the pooled decoder has 2.03, 1.74 and 0.62 cm errors (mean 1.46), and grid has 2.10, 1.64 and 0.70 cm (mean 1.48). Thus the real clip exposes substantial physical position information. Applying the same decoder to predicted tokens reduces future error versus copying by 1.78 cm pooled (paired scene 95% interval 1.52–2.06) and 1.82 grid (1.60–2.08). Yet direct supervised ridge beats the forecast by 1.00 cm pooled (0.92–1.07) and 1.05 grid (0.98–1.12). These intervals are conditional on fixed models and the existing validation selection. The forecast decoder was trained to read actual embeddings, so its error can also reflect distribution shift in predicted embeddings. Direct ridge uses future coordinate supervision and bypasses that shift.
+
+### Movement changes the interpretation
+
+Each column uses its own displacement threshold. Moving counts are 982 bowl, 2,404 gripper and 643 drawer out of 3,471. Low displacement need not imply no intervening motion.
+
+| Pooled method | Bowl moving / low | Gripper moving / low | Drawer moving / low |
+|---|---:|---:|---:|
+| Copy | 12.90 / 2.00 | 13.18 / 1.81 | 9.93 / 0.65 |
+| Forecast | 7.18 / 4.30 | 5.71 / 3.60 | 3.14 / 1.29 |
+| Direct | 5.86 / 2.89 | 4.43 / 2.18 | 2.40 / 1.08 |
+| Actual future input | 2.91 / 2.04 | 1.77 / 1.56 | 0.76 / 0.62 |
+
+The nearly unchanged average bowl error hides opposing effects. Forecasting helps when the bowl moves, but hurts on the more frequent low-displacement windows. In a post hoc check, the decoded future moved ≥2 cm from the decoded present on 76.0% of the 2,489 low-displacement bowl pairs. This is a statement about decoded positions. It does not isolate whether the predictor or the decoder caused the drift. Clock alone nearly matches pooled forecast on gripper, so compare across all objects and against direct supervision before interpreting the gripper improvement.
