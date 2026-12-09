@@ -103,3 +103,23 @@ differences against both using the same shared resamples.
 uv run --no-project --with matplotlib==3.10.7 python scripts/plot_physical_pair.py \
   outputs/production outputs/figures --audit outputs/physical-audit.json
 ```
+
+### Qualification results
+
+At dccf4dd on RTX 4090, the 64 training-only windows yielded the following
+best errors after 27 of 30 optimizer updates in both arms. The matching
+initialization, minibatch order, CUDA RNG, prediction support, errors and
+selection hashes passed the f59611d audit. No validation score informed
+this check. Error fell from about 19.5 cm after the first update. These
+numbers show optimization and substantial residual error on the small
+training set. They cannot establish a generalization gain.
+
+| W&B | Bowl cm | Gripper cm | Drawer cm | Mean cm |
+|---|---:|---:|---:|---:|
+| [Direct](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/38ijqxc3) | 5.216 | 4.841 | 1.636 | 3.897 |
+| [Auxiliary](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/hxaozamn) | 5.227 | 4.847 | 1.628 | 3.901 |
+
+Copying true current state averaged 4.770 cm on these windows. The
+selected auxiliary arm reduced token MSE by 1.8% versus copying. Its fixed
+probe auxiliary/main gradient norm ratio was .014. Artifacts are under
+`~/cv-task3-physical/outputs/tiny` on Bumbershoot.

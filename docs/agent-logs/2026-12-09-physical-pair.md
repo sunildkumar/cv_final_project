@@ -24,3 +24,7 @@ The parent authorized the full pair conditional on qualification. Added
 exact support checks against the separate ridge outputs and a plotting
 script. Thirty-six focused tests passed. The plot CLI imports under its
 documented isolated environment. Production results remain pending.
+
+The execution agent ran both 30-update qualification fits on RTX 4090.
+The paired audit passed at f59611d. Recorded training-only errors without
+claiming full memorization. This cleared the parent-approved full pair.
