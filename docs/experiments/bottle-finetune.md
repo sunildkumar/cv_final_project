@@ -30,9 +30,12 @@ development, so this is exploratory reuse with one training seed.
   source probe selection has SHA-256
   `83100e41efd1e6957c10e4d08ced9cf36c9b2b311f83dca24f5c9c57a34eb41c`.
   Recompute the original scores from the archived forecast arrays
-  and save both canonical logits and current model replays. Require
-  max absolute logit error at most 0.002 under the new batch grouping.
-  Epoch zero uses the exact frozen probe scores and threshold.
+  and save both canonical and model-replayed logits. Verify frozen
+  predictor outputs exactly in the original #74 episode-major batches
+  of 32 across all leads. Require max absolute logit error at most
+  1e-12 on these matched batches. Save the alternate per-lead batch
+  replay as a numeric diagnostic. Epoch zero uses the exact frozen
+  probe scores and threshold.
 - Fit each lead independently. Unfreeze all predictor weights and
   jointly optimize the predictor and classifier with the binary endpoint
   only. Weight the two classes to have equal total train weight.
@@ -63,8 +66,8 @@ development, so this is exploratory reuse with one training seed.
   Reuse 2,000 scene draws (PCG64 seed 2026, sorted scene IDs,
   group attempts by scene, skip single-class draws), and replay the
   frozen and direct bootstrap distributions exactly. An epoch-zero
-  winner replays within the prespecified tolerance and uses the exact
-  archived frozen scores. Report pointwise 95% percentile intervals.
+  winner replays the original episode-major batching within the
+  prespecified tolerance and uses the exact archived frozen scores. Report pointwise 95% percentile intervals.
 
 The staged recipe differs from the direct control in previous data
 exposure, objective, and checkpoint initialization. The comparison

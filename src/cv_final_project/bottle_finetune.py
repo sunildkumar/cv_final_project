@@ -10,10 +10,10 @@ import numpy as np
 import torch
 
 from .bottle_direct import (
-    BATCH, MAX_EPOCHS, PATIENCE, PROFILE_FIELDS, DirectTransformer, _candidate, _comparisons,
+    BATCH, MAX_EPOCHS, PATIENCE, PROFILE_FIELDS, CurrentClips, DirectTransformer, _candidate, _comparisons,
     _dataset, _epoch, _load_role, _selections, seal,
 )
-from .bottle_dynamics import _batches
+from .bottle_dynamics import TokenTransformer, _batches, _predict
 from .bottle_dynamics_probe import METRICS, _selected_arms
 from .bottle_oracle import (
     BOOTSTRAP_SEED, DRAW_COUNT, _tracked_run, bce, scores, validation_threshold,
@@ -22,7 +22,7 @@ from .video.bottle_oracle_cache import FPS, LEADS, SPLIT_SEED, _sha256, git_revi
 
 BODY_RATES = (1e-5, 3e-5)
 HEAD_RATE = 3e-4
-PARITY_ATOL = 0.002
+PARITY_ATOL = 1e-12
 FROZEN_SELECTION = "83100e41efd1e6957c10e4d08ced9cf36c9b2b311f83dca24f5c9c57a34eb41c"
 DIRECT_PREDICTIONS = "a085ed2a3313434e859b626e2d9d8d2d532bd314b8b9dafa34833b50d1ee395d"
 NAMES = ("finetuned", "transformer-combined", "direct")
@@ -63,11 +63,25 @@ def _logits(features, probe):
     return (features - probe["mean"]) / probe["scale"] @ probe["weights"][:-1] + probe["weights"][-1]
 
 
+def _frozen_forecasts(backbone, windows, current, device, workers):
+    dimension = current.shape[-1]
+    dataset = CurrentClips(windows, current.reshape(-1, dimension), np.zeros(len(windows), dtype=np.float32))
+    predictor = TokenTransformer(dimension).to(device).eval().requires_grad_(False)
+    predictor.load_state_dict(backbone)
+    with torch.inference_mode():
+        forecasts = [
+            _predict(predictor, tokens, pooled, device).cpu().numpy()
+            for tokens, pooled, _, _ in _batches(dataset, device, workers)
+        ]
+    return np.concatenate(forecasts).reshape(current.shape)
+
+
 def _stats(ds, logits):
     return {"bce": float(bce(ds.labels, logits).mean()), "logit_std": float(logits.std())}
 
 
-def _fit_lead(data, forecasts, backbone, frozen_record, probe_dir, lead, output, mode, device, workers):
+def _fit_lead(data, forecasts, replay, backbone, frozen_record, probe_dir,
+              lead, output, mode, device, workers):
     rows, current, windows, identity, summaries = data
     output.mkdir()
     train, val = (_dataset(rows, current, windows, split, lead) for split in ("train", "validation"))
@@ -90,16 +104,24 @@ def _fit_lead(data, forecasts, backbone, frozen_record, probe_dir, lead, output,
     started = time.monotonic()
     dimension = train.oracle_current.shape[-1]
     model = _initialize(dimension, backbone, probe, device)
-    replay_train, replay_val = (
+    replay_features = np.concatenate((current[:, j], replay[:, j]), axis=1).astype(np.float64)
+    replay_train = _logits(replay_features[is_train], probe)
+    replay_val = _logits(replay_features[~is_train], probe)
+    per_lead_train, per_lead_val = (
         _epoch(model, _batches(ds, device, workers), device)[1] for ds in (train, val)
     )
-    parity = {"train_max_abs": _parity(replay_train, baseline_train),
-              "validation_max_abs": _parity(replay_val, baseline_val)}
+    parity = {
+        "train_max_abs": _parity(replay_train, baseline_train),
+        "validation_max_abs": _parity(replay_val, baseline_val),
+        "per_lead_train_max_abs": float(np.max(np.abs(per_lead_train - baseline_train))),
+        "per_lead_validation_max_abs": float(np.max(np.abs(per_lead_val - baseline_val))),
+    }
     val_rows = [row for row in rows if row["split"] == "validation"]
     ids = np.asarray([row["episode_id"] for row in val_rows])
     groups = np.asarray([row["group_id"] for row in val_rows])
     np.savez_compressed(output / "epoch-zero.npz", train=baseline_train, validation=baseline_val,
                         train_replay=replay_train, validation_replay=replay_val,
+                        per_lead_train_replay=per_lead_train, per_lead_validation_replay=per_lead_val,
                         train_episode_ids=np.asarray([row["episode_id"] for row in rows if row["split"] == "train"]),
                         episode_ids=ids, groups=groups, labels=val.labels)
     epoch_zero = (_stats(train, baseline_train), _stats(val, baseline_val), baseline_val)
@@ -145,7 +167,7 @@ def _fit_lead(data, forecasts, backbone, frozen_record, probe_dir, lead, output,
     torch.save(state, checkpoint)
     model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
     _, replay = _epoch(model, _batches(val, device, workers), device)
-    if not np.array_equal(replay, validation_logits if epoch else replay_val):
+    if not np.array_equal(replay, validation_logits if epoch else per_lead_val):
         raise ValueError("selected checkpoint did not exactly replay the same-device validation logits")
     np.savez_compressed(output / "selected-validation.npz", logits=validation_logits,
                         labels=val.labels, episode_ids=ids, groups=groups)
@@ -186,8 +208,12 @@ def fit(cache, plan, oracle, frozen, leads, output, mode, device, workers):
             raise ValueError("sealed forecast episode order differs")
         forecasts = saved["forecasts"][1]
     backbone = torch.load(frozen / "transformer" / "dynamics.pt", map_location="cpu", weights_only=True)
+    replay = _frozen_forecasts(backbone, data[2], data[1], device, workers)
+    if not np.array_equal(replay, forecasts):
+        raise ValueError(f"episode-major frozen forecast did not replay: max difference "
+                         f"{np.max(np.abs(replay - forecasts)):g}")
     for lead in leads:
-        _fit_lead(data, forecasts, backbone, arms["transformer-combined", lead], probe_dir,
+        _fit_lead(data, forecasts, replay, backbone, arms["transformer-combined", lead], probe_dir,
                   lead, output / f"lead-{lead:02d}", mode, device, workers)
 
 
@@ -220,14 +246,24 @@ def score(cache, plan, oracle, directory, reviewed_digest, reference, output, mo
             saved["draws"],
         )
     by_lead, thresholds, parity = [], [], {}
+    frozen_forecasts = None
     for j, (lead, item) in enumerate(zip(LEADS, selections, strict=True)):
         model = StagedTransformer(item["dimension"]).to(device)
         checkpoint = directory / f"lead-{lead:02d}" / "classifier.pt"
         model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
-        ds = _dataset(rows, current, windows, "test", lead)
-        _, logits = _epoch(model, _batches(ds, device, workers), device)
-        if not item["epoch"]:
-            parity[lead] = _parity(logits, ref_logits[0, j])
+        if item["epoch"]:
+            ds = _dataset(rows, current, windows, "test", lead)
+            _, logits = _epoch(model, _batches(ds, device, workers), device)
+        else:
+            if frozen_forecasts is None:
+                frozen_forecasts = _frozen_forecasts(model.backbone.state_dict(), windows, current, device, workers)
+            features = np.concatenate((current[:, j], frozen_forecasts[:, j]), axis=1).astype(np.float64)
+            probe = {
+                "mean": model.mean.cpu().numpy(),
+                "scale": model.scale.cpu().numpy(),
+                "weights": torch.cat((model.head.weight.flatten(), model.head.bias)).detach().cpu().numpy(),
+            }
+            parity[lead] = _parity(_logits(features, probe), ref_logits[0, j])
             if item["threshold_logit"] != ref_thresholds[0, j]:
                 raise ValueError("epoch-zero selection must use the sealed frozen threshold")
             logits = ref_logits[0, j]
