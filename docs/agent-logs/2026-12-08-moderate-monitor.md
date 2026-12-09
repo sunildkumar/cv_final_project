@@ -31,3 +31,15 @@ The reset smoke, selection freeze and post-test audit passed at e2a222b.
 All 2,910 test window scores were identical within their respective scenes.
 The first local SSH push failed authentication and the authenticated GitHub
 HTTPS push succeeded. Moderate results are still pending.
+
+## Moderate completion
+
+The first coverage preflight correctly rejected the incomplete incremental
+annotation file. No fit used that file. Verified the final label digest,
+annotation identity, exact onset rounding and group membership after the
+data and encoder agents released their audits. All ten fits ran under UUID
+leases on the six authorized Bumbershoot GPUs. Validation replay verified
+selection hashes before any held-out scoring. Four CPU queues scored test.
+Post-test audit passed, all 20 W&B logs reported sync, and reset scores tied
+within each of 30 held-out scenes. See the linked report for provenance,
+counts, W&B links and remaining single-seed and provisional-label caveats.
