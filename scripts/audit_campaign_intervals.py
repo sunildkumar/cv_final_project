@@ -43,8 +43,11 @@ for p in (root / "seals").glob("*.json"):
         runs[key, int(r["protocol"]["seed"])] = draws(
             d, r["deployment_threshold"], *data[:3], counts
         )
+        runs[key, int(r["protocol"]["seed"])]["native_observed_pre_ap"] = draws(
+            d, r["deployment_threshold"], *data[:3], counts, native=True
+        )["pre_ap"]
 n = 0
-for row in csv.DictReader(open("/tmp/test-all-intervals.csv")):
+for row in csv.DictReader(open("/tmp/test-final-intervals.csv")):
     a, b = pairs[row["contrast"]]
     k = row["metric"]
     diff = np.mean(
@@ -58,6 +61,6 @@ for row in csv.DictReader(open("/tmp/test-all-intervals.csv")):
         err_msg=str(row),
     )
     n += 1
-if n != 200:
-    raise ValueError(f"Expected 200 rows, found {n}")
+if n != 223:
+    raise ValueError(f"Expected 223 rows, found {n}")
 print("Verified", n)

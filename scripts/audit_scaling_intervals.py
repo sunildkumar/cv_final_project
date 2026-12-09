@@ -7,7 +7,7 @@ from audit_pooled_holdout import cohort, credit, digest, SEAL as BASE
 from audit_scaling_holdout import SEAL
 
 
-def draws(d, t, m, onsets, repeats, counts):
+def draws(d, t, m, onsets, repeats, counts, *, native=False):
     first = {}
     pairs = []
     with (d.with_name(d.name + "-test") / "predictions.csv").open() as stream:
@@ -18,11 +18,13 @@ def draws(d, t, m, onsets, repeats, counts):
             o = onsets[e]
             if p >= t:
                 first[e] = min(first.get(e, f), f)
+            if native and row["valid"] != "True":
+                continue
             if o is None or f / 20 < o:
                 pairs.append(
                     (
                         p,
-                        int(o is not None and o <= (f + 64) / 20),
+                        int(row["label"]) if native else int(o is not None and o <= (f + 64) / 20),
                         int(m[e]["scene_id"]) - 170,
                     )
                 )
@@ -36,6 +38,9 @@ def draws(d, t, m, onsets, repeats, counts):
         precision = np.divide(tp, n, out=np.zeros_like(tp), where=n > 0)
         aps.extend((precision * np.diff(tp, axis=1, prepend=0)).sum(1) / tp[:, -1])
     out = {"pre_ap": np.array(aps)}
+
+    if native:
+        return out
 
     def rate(key, es, fn):
         weights = counts[:, [int(m[e]["scene_id"]) - 170 for e in es]]
