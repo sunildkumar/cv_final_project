@@ -95,3 +95,88 @@ sampling given a fixed model seed, conditional on the frozen selection; the
 five cutoffs and multiple controls are descriptive.
 
 No scale results are available yet.
+
+## Historical checkpoint verification
+
+The released 140-scene development index is
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-scale-cache/outputs/scale-v1/development-index-140.json`
+(SHA-256 `8ccf47a18abf7a4d19eb3a834987a933e85a9f26c5cbabefd5f3602580150cdb`).
+The original-cache replay at source `3a7ea6a` found 7,309 training and 1,485
+validation dense pairs, and 321/81 eligible attempts across 109/27 scenes.
+The positive counts were 218/57. All 402 anchor attempts matched the original
+episode IDs, scene IDs, labels and split. The maximum independent pooled encode
+difference was `3.814697265625e-06` in each slot.
+
+The selection file for the original forecast, probe, oracle, direct and staged
+checkpoints is
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-scale-fit/outputs/scale-v1/selection-140.json`
+(SHA-256 `84390d10a5355c6cc582929cff71038cac0893d6c153c7c7b7ccf39cf50c23c3`).
+The sealer verified every selected linear checkpoint, both dynamics checkpoints,
+the ten classifier selections and every file hash in each classifier
+selection. It read only development and model-selection artifacts. It did
+not remeasure original test outcomes or fit any parameters.
+
+The shared assessment release file binds all required artifacts using
+`development_index_sha256`, `deterministic_selection_sha256`, and
+`cvae_selection_sha256`, each keyed by `1x` and `5x`, and a single
+`assessment_index_sha256`. The scorer verifies the release file's raw SHA-256
+before opening the held-out cache.
+
+## Reproduction commands
+
+From the pinned normal checkout
+`/millcreek/home/sunil/cv-bottle-scale-fit` on `bumbershoot2`, use the
+lease launcher and the locked cu128 training runtime. `head` is the
+approved fitting source, `gpu` is the approved physical index, and
+`run` is the unique output directory. Set `cache` to the compound cache
+root listed above. Set `oracle` to
+`/millcreek/home/sunil/cv-bottle-oracle/outputs/production-f370d37.JWsvHZ`.
+Verify the approved index SHA-256 before launching.
+
+```bash
+index="$cache/development-index-700.json"
+launch=(bash scripts/bottle-dynamics-stage.sh "$gpu" "$head")
+"${launch[@]}" "$run/admission-mlp" bottle_scale_fit dynamics \
+  "$index" "$index_sha" "$run/mlp" --family mlp
+"${launch[@]}" "$run/admission-transformer" bottle_scale_fit dynamics \
+  "$index" "$index_sha" "$run/transformer" --family transformer
+"${launch[@]}" "$run/admission-direct" bottle_scale_fit direct \
+  "$index" "$index_sha" "$run/direct" --oracle "$oracle"
+"${launch[@]}" "$run/admission-probes" bottle_scale_fit probes \
+  "$index" "$index_sha" "$run/probes" --oracle "$oracle"
+"${launch[@]}" "$run/admission-staged" bottle_scale_fit staged \
+  "$index" "$index_sha" "$run/staged" --oracle "$oracle"
+```
+
+The two dynamics fits and direct fit are independent. Probes require both
+dynamics outputs, and staged fitting requires the probe seal and its
+Transformer. The fit wrapper also accepts explicit subsets of the five
+leads for direct and staged fitting. Concurrent jobs use separate admitted
+devices and unique output directories.
+
+Use the same source and runtime with CUDA hidden to seal the development
+outputs. `$uv` is the existing qualification-tools uv executable and
+`UV_PROJECT_ENVIRONMENT` points to the existing locked cu128 environment.
+
+```bash
+CUDA_VISIBLE_DEVICES= PYTHONPATH="$PWD/src" "$uv" run --project training \
+  --locked --no-sync python -m cv_final_project.bottle_scale_fit freeze \
+  "$index" "$index_sha" "$run/selection-700.json" --fit-root "$run" --oracle "$oracle"
+```
+
+After approval of the combined deterministic and probabilistic release,
+run the matched assessment command below. Each supplied hash is the
+reviewed raw file SHA-256.
+
+```bash
+"${launch[@]}" "$run/admission-assessment" bottle_scale_score \
+  --small-index "$cache/development-index-140.json" --small-index-sha "$index140_sha" \
+  --large-index "$index" --large-index-sha "$index_sha" \
+  --small-fit "$small_seal" --small-fit-sha "$small_seal_sha" \
+  --large-fit "$run/selection-700.json" --large-fit-sha "$large_seal_sha" \
+  --test-index "$test_index" --test-index-sha "$test_index_sha" \
+  --release "$release" --release-sha "$release_sha" --output "$run/assessment"
+"$uv" run --no-project --python 3.12 --with matplotlib==3.10.7 python \
+  scripts/plot-bottle-scale.py "$historical_fit" "$run" "$run/figures" \
+  --results "$run/assessment/results.json"
+```

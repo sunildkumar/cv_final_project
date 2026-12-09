@@ -116,7 +116,8 @@ def _arm_features(current, prediction, arm, index):
     return np.concatenate((first, pred), axis=1).astype(np.float64)
 
 
-def _fit_arm(features, y, train, validation, arm, lead, output, mode, identity, *, updates=UPDATES):
+def _fit_arm(features, y, train, validation, arm, lead, output, mode, identity, *,
+             updates=UPDATES, run_prefix=""):
     mean = features[train].mean(axis=0)
     scale = np.maximum(features[train].std(axis=0), 1e-6)
     normalized = (features - mean) / scale
@@ -128,7 +129,7 @@ def _fit_arm(features, y, train, validation, arm, lead, output, mode, identity, 
         "split_seed": SPLIT_SEED, "parameters": x_train.shape[1] + 1,
     }
     histories, candidates = {}, []
-    with _tracked_run(mode, "fit", f"{arm}-lead{lead:02d}f", config, output) as run:
+    with _tracked_run(mode, "fit", f"{run_prefix}{arm}-lead{lead:02d}f", config, output) as run:
         for l2 in L2_GRID:
             (step, weights), history = train_candidate(x_train, y[train], x_val, y[validation], l2, updates=updates)
             candidates.append((history[step]["validation_bce"], -l2, step, weights))

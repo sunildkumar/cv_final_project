@@ -195,7 +195,7 @@ def fit_probes(cache, anchors, output, args, drift):
                  _arm_features(anchors.current, predictions[arm.split("-")[0]], arm, j))
             record = _fit_arm(x, labels, train, ~train, arm, lead, output, args.wandb,
                               dict(config, splits=summary, dynamics_selection_sha256=digests),
-                              updates=LINEAR_STEPS)
+                              updates=LINEAR_STEPS, run_prefix="scale5-")
             curves = output / f"{arm}-lead{lead:02d}f-curves.json"
             minimum = min((r["validation_bce"], -float(l2), step)
                           for l2, rows in json.loads(curves.read_text()).items()
