@@ -95,6 +95,9 @@ waits only on sealed producer chunks.
 The cache and receipts live at
 `/millcreek/home/sunil/cv-bottle-scale-cache/outputs/scale-v1`. Use a clean
 normal checkout of source `4fe5ffa0b3ad93c11b07d9434dd64a4f8fcbe32a`.
+Use the independent membership audit from a separate report checkout to
+recompute the dense and event indices from the producer rows and verify
+each producer and cache manifest against the final index.
 The worker admits only the named physical GPU UUID and acquires both
 project and host locks before invoking the encoder. Give each board a
 separate tmux session and use only explicitly released boards. A part claim
@@ -125,6 +128,9 @@ tmux new-session -d -s bottle-scale-replay-train-3 \
 # After all 40 train parts have an audited seal.
 scale_cli index "$old_footage/manifest.jsonl" "$old_cache" "$stage" 700 \
     --role development --output "$stage/development-index-700.json"
+"$uv" run --project "$root/encoder-cu128" --locked --no-sync python \
+    /path/to/report-checkout/scripts/audit-bottle-scale-membership.py \
+    "$producer" "$stage/development-index-700.json" "$stage/development-membership-audit.json"
 ```
 
 After selection clearance, verify the approved absolute-path checksum
@@ -141,6 +147,9 @@ tmux new-session -d -s bottle-scale-replay-test-3 \
 sha256sum -c "$selection_freeze"
 scale_cli index "$old_footage/manifest.jsonl" "$old_cache" "$stage" 150 \
     --role test --output "$stage/test-index-150.json"
+"$uv" run --project "$root/encoder-cu128" --locked --no-sync python \
+    /path/to/report-checkout/scripts/audit-bottle-scale-membership.py \
+    "$producer" "$stage/test-index-150.json" "$stage/test-membership-audit.json"
 ```
 
 The 1× index SHA-256 is
