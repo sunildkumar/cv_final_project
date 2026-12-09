@@ -69,9 +69,20 @@ def scan(a, book):
     return found
 
 
-def verify(row, path):
+def corrected(a, legacy):
+    from audit_three_geometry import flags
+
+    original = flags(a, legacy)
+    actual = flags(a, False)
+    for i, k in enumerate(("left_contact", "right_contact"), 2):
+        check(np.array_equal(original[i], a[k]), k)
+        a[k] = actual[i]
+    return a
+
+
+def verify(row, path, legacy):
     with np.load(path / "observables.npz") as f:
-        a = dict(f)
+        a = corrected(dict(f), legacy)
     n = len(a["success"])
     for key, values in scan(a, row["task"] == "book").items():
         e = row["events"][key]
@@ -112,7 +123,7 @@ def verify(row, path):
             )
     if row["followup"]:
         with np.load(path / "continuation/observables.npz") as f:
-            b = dict(f)
+            b = corrected(dict(f), legacy)
         y = b["success"]
         free = y & ~(b["left_contact"] | b["right_contact"])
         stable = [
@@ -134,6 +145,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("events", type=Path)
+    parser.add_argument(
+        "--legacy-fingers",
+        action="store_true",
+        help="Validate archived shaft-only flags and include tips when scoring",
+    )
     args = parser.parse_args()
     rows = list(map(json.loads, args.events.read_text().splitlines()))
     paths = [args.root / r["relative_path"] for r in rows]
@@ -144,5 +160,5 @@ if __name__ == "__main__":
         "event coverage",
     )
     for row, path in zip(rows, paths, strict=True):
-        verify(row, path)
+        verify(row, path, args.legacy_fingers)
     print("verified", len(rows))
