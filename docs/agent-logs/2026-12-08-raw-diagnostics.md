@@ -42,3 +42,9 @@ page residency against the preferred 95%. After the training lead accepted
 that level, Codex preserved the gate logs, started one selective warm pass
 and launched both jobs. The pooled job passed its own gate. The three
 focused CPU diagnostics tests passed after adding optimizer plots.
+
+All three production fits completed. Codex independently reconstructed
+validation support and metrics, checked stop and checkpoint selection,
+verified checkpoint hashes on the server and inspected the pre-onset
+figure. The report records the overfitting and uncertainty. No test
+selection seal or test scoring was requested for this stage.

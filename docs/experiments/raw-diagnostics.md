@@ -133,3 +133,54 @@ fit raw
 fit aux
 fit pooled --pooled-cache "$runs/pooled-train-val.npz"
 ```
+
+## Production validation results
+
+The three heads rank impending breakdowns similarly. The raw model fits
+the training set almost perfectly and assigns increasingly confident
+wrong probabilities on validation. Auxiliary prediction reduced this
+problem at the selected checkpoint, with little evidence of a ranking gain.
+
+The original moderate cohort contributes 667 eligible training episodes
+and 145 validation episodes. Validation has 30 scenes, 3,331 eligible
+windows (2,311 positive) and 1,422 pre-onset windows including successes
+(402 positive, prevalence 0.283). The latter is the primary comparison.
+All values below use seed 2026 and the first peak validation pre-onset AP.
+BCE is unweighted in nats. Links open the corresponding W&B histories.
+
+| Head | Selected / completed epoch | Pre AP train / val | Pre BCE train / val | Overall val AP |
+|---|---:|---:|---:|---:|
+| [Pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/xxtbn0e2) | 36 / 40 | .7894 / .6783 | .3806 / .5360 | .9841 |
+| [Raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/xyr52xxc) | 29 / 37 | .9953 / .6794 | .0518 / 1.1299 | .9820 |
+| [Raw + auxiliary](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2g4o8kxt) | 8 / 16 | .8387 / .6841 | .3576 / .5482 | .9846 |
+
+The paired validation scene bootstrap (2,000 draws, seed 2026) gives
+raw minus pooled +.0010 AP (95% percentile interval −.0250 to +.0218)
+and auxiliary minus raw +.0047 (−.0338 to +.0371). These descriptive
+intervals condition on already selected checkpoints and one training seed.
+Overall AP includes windows where the breakdown is already visible.
+
+At epoch 8 auxiliary prediction reduced validation token MSE by 34.46%
+relative to copying the current tokens. Its fixed-probe gradient norm ratio
+to classification grew from .0022 at initialization to .2542, with cosine
+−.0068 at selection. This probe samples one shared block and batch.
+By epoch 16 prediction skill improved to 37.61%, while pre-onset validation
+AP fell to .6499 and BCE rose to .9286. Learning future embeddings alone
+does not guarantee better early alarms. Fresh scenes are worth testing
+because the generalization gap is large. This comparison cannot establish
+how much more data would help.
+
+Both token arms stopped after eight epochs without improvement. The
+pooled arm reached its budget. Independent reconstruction checked all
+3,907 active validation rows per export, including ineligible windows,
+best and last metrics, input and selection hashes, checkpoint bytes,
+matched initialization and token-arm RNG histories. The held-out test
+remains closed. No deployment claim follows from validation alone.
+
+On Bumbershoot, see `~/cv-task3-token-training/outputs/production` for
+run files and `~/cv-task3-token-training/outputs/diagnostics/production`
+for generated PNG/PDF curves and `summary.json`. Start with
+`preonset.png`, then inspect `overall.png`, `objectives.png`,
+`auxiliary.png` and `optimizer.png`. The reproduction commands above
+regenerate the figures. Larger-data and additional-seed comparisons are
+separate follow-ups.
