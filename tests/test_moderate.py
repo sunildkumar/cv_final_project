@@ -11,3 +11,11 @@ def test_moderate_schedule():
     assert len({r["seed"] for r in rows}) == 1000
     assert all(r["bounds"] == "moderate" and r["sampling_scale"] == 1
                and r["noise_std"] == 0 for r in rows)
+
+
+def test_annotation_namespace():
+    from cv_final_project.video.annotations import identifier, relative
+    row = next(ModeratePlan("", "", "").attempts(0))
+    legacy = {"episode_id": "task3/scene-0000/attempt-0"}
+    assert relative(row) == relative(legacy)
+    assert identifier(row) != identifier(legacy)

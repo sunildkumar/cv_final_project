@@ -30,11 +30,12 @@ def read(path):
 
 
 def relative(row):
-    return row["episode_id"].removeprefix("task3/")
+    return row["episode_id"].split("/", 1)[1]
 
 
 def identifier(row):
-    return relative(row).replace("/", "-")
+    prefix = "" if row["episode_id"].startswith("task3/") else "moderate-"
+    return prefix + relative(row).replace("/", "-")
 
 
 def inventory(production, root):
@@ -209,8 +210,8 @@ def immutable_jsonl(path, rows):
     temporary.replace(path)
 
 
-def export(root, rows):
-    labels = [proposal(root, row) for row in rows]
+def export(root, rows, *, labels=None):
+    labels = [proposal(root, row) for row in rows] if labels is None else labels
     unresolved = [r for r in labels if r["onset"] is None]
     immutable_jsonl(root / "labels.jsonl", labels)
     template = (Path(__file__).resolve().parents[3] / "scripts/task3-review.html").read_text()
