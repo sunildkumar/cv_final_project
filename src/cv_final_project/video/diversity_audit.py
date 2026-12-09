@@ -24,15 +24,21 @@ def audit(root, qualification=False, prior=(), extra=0):
         receipts = list(directory.glob("scene-*/attempt-*/receipt.json"))
         require(receipts, directory)
         for receipt in receipts:
-            # For prior campaigns use only the initial-state fingerprint during
-            # expansion. Never open held-out episode outcomes or video payloads.
+            # Read only identity fields. Never evaluate prior outcomes or read video payloads.
             if extra:
-                state = receipt.parent.parent/"initial_state.npy"
-                if receipt.parent.name == "attempt-0":
-                    previous.add(digest(state))
+                fields = ("scene_seed", "seed", "scene_sha256", "initial_frame_sha256")
+                identity = {}
+                with receipt.open() as stream:
+                    for line in stream:
+                        if line.startswith(tuple(f'  "{k}":' for k in fields)):
+                            identity.update(json.loads("{"+line.strip().rstrip(",")+"}"))
+                require(set(fields[:3]) <= identity.keys(), receipt)
+                previous.update(identity.values())
                 continue
             row = json.loads(receipt.read_text())
             previous.update(row.get(k) for k in ("scene_seed", "seed", "scene_sha256", "initial_frame_sha256"))
+    if extra:
+        print("prior distinct SHA-256 fingerprints", sum(isinstance(v,str) and len(v)==64 for v in previous))
     seen, outcomes = set(), Counter()
     scenes = [40] if qualification else range(60)
     config = json.loads((root / "plan.json").read_text())
