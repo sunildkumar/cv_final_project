@@ -27,3 +27,7 @@ paired differences against the latest-image baseline after inspecting the
 original point estimates. Three CPU tests passed. All original held-out
 masks and matched AP summaries agreed. The rendered figure was inspected.
 These are exploratory comparisons. See the [report](../experiments/matched-monitor.md).
+
+All moderate labels, window identities and matched AP summaries agreed
+with the training exports. The added same-encoder contrasts and GRU curve
+were chosen after inspection and are identified as exploratory in the report.

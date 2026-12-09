@@ -123,7 +123,7 @@ def analyze(expected, values):
     return result
 
 
-def paired_differences(result, reference="dino-mlp-0"):
+def paired_differences(result, reference="dino-mlp-0", field="difference_vs_latest"):
     """Use identical resampled scenes for both methods in every contrast."""
     baseline = result[reference]["paired"]
     if baseline is None:
@@ -135,7 +135,7 @@ def paired_differences(result, reference="dino-mlp-0"):
             raise ValueError("mismatched contributing scenes")
         delta = np.array([other[k] - base[k] for k in sorted(base)])
         draws = np.random.default_rng(2026).choice(delta, (5000, len(delta))).mean(1)
-        row["difference_vs_latest"] = dict(mean=float(delta.mean()),
+        row[field] = dict(mean=float(delta.mean()),
                                            interval=np.percentile(draws, [2.5, 97.5]).tolist())
 
 
@@ -144,9 +144,9 @@ def plot(result, output):
     from matplotlib.ticker import PercentFormatter
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 5), layout="constrained")
-    labels = ("Elapsed time", "Reset image", "Latest image", "Video MLP")
-    colors = ("#626973", "#bd621d", "#7055aa", "#087d79")
-    for i, (name, label, color) in enumerate(zip(BASELINES, labels, colors)):
+    labels = ("Elapsed time", "Reset image", "Latest image", "Video MLP", "Video GRU")
+    colors = ("#626973", "#bd621d", "#7055aa", "#087d79", "#bb335f")
+    for i, (name, label, color) in enumerate(zip((*BASELINES, "vjepa-gru-0"), labels, colors)):
         points = result[name]["points"]
         axes[0].plot([t/20 for t in points], [v["ap"] for v in points.values()],
                      label=label, color=color, ls="--" if not i else "-", lw=2)
@@ -160,7 +160,7 @@ def plot(result, output):
     axes[0].legend(frameon=False)
     axes[0].yaxis.set_major_formatter(PercentFormatter(1))
     axes[1].axvline(.5, color="#999", ls=":")
-    axes[1].set(title="Also match the initial scene", yticks=range(4), yticklabels=labels,
+    axes[1].set(title="Also match the initial scene", yticks=range(len(labels)), yticklabels=labels,
                 xlim=(0, 1), xlabel="Pair accuracy with 95% scene bootstrap interval")
     axes[1].invert_yaxis()
     axes[1].xaxis.set_major_formatter(PercentFormatter(1))
@@ -181,6 +181,7 @@ def main():
     values, published = scores(args.root, args.reset or args.root, expected)
     result = analyze(expected, values)
     paired_differences(result)
+    paired_differences(result, "vjepa-mlp-0", "difference_vs_video_mlp")
     for name, target in published.items():
         np.testing.assert_allclose(result[name]["matched_ap"], target)
     args.output.mkdir(parents=True, exist_ok=True)
