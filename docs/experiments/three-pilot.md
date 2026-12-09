@@ -38,3 +38,17 @@ python scripts/audit_three_geometry.py outputs/parity --smoke --legacy-fingers -
 python scripts/audit_three_geometry.py outputs/production --require-continuation
 python scripts/three_summary.py outputs/production
 ```
+
+## Results
+
+Collection ran on three RTX 3090s using `lerobot/pi0_libero_finetuned` revision 45dcc8fc and LIBERO assets 0b3ea86. All 90 native attempts passed independent replay checks. The 66 successes each have a verified extension. The other 24 reached the native time limit. No attempt was discarded. See `outputs/summary.json` and `outputs/final-audit.log` in the shared checkout. No training or W&B fit was involved.
+
+| Task | Clean successes | Noisy successes | Starts with both outcomes | Any finger contact, clean / noisy | Finger contact at success | Predicate true 2 s later |
+|---|---:|---:|---:|---:|---:|---:|
+| Bowl | 9/10 | 12/20 | 5/10 | 10/10, 20/20 | 20/21 | 20/21 |
+| Bottle | 9/10 | 19/20 | 2/10 | 9/10, 20/20 | 14/28 | 28/28 |
+| Book | 6/10 | 11/20 | 5/10 | 10/10, 20/20 | 17/17 | 11/17 |
+
+The final two columns condition on native success. The endpoint column permits intervening predicate reversals. Book placement has the clearest discrepancy. All 17 successes retained finger contact at the first positive frame, and six were negative two seconds later. The bottle task produced only two native failures, limiting failure analysis. Bowl perturbations gave more failures, but noise sometimes rescued a failed clean start in every task. Interpret perturbations as controlled variability. A noisy attempt is never automatically a failure. See [event analysis](https://github.com/sunildkumar/cv_final_project/pull/71) for finer timing.
+
+These are descriptive results from ten layouts and one shared policy draw stream per layout. An eventual forecasting experiment should group by native start, define whether its endpoint is first placement or subsequent retention and exclude diagnostic future frames from inputs. No generalization estimate is available.

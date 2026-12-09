@@ -21,3 +21,7 @@ See the [experiment report](../experiments/three-pilot.md) for commands and outc
 ## Remaining limitations
 
 Contact samples can miss brief events. A native success may occur before release. The two-second extension cannot establish lasting stability. Paired attempts share initial layouts and latent draws.
+
+## Completion
+
+All 90 native attempts and 66 extensions passed the independent geometry, contact, action and alignment audit, also rerun by the collection agent. BS1 reviewer log is /tmp/independent-three.log. Worker leases released. Local CPU suite passed 205 tests with 27 skips. GitHub core, encoder and hub checks passed at c672392.
