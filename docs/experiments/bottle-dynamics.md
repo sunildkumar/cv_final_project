@@ -231,3 +231,132 @@ The read-only `selection-freeze.sha256` in the run directory has SHA-256
 `e97b7f3805b2e99bca722efd8eab94d5e7f543215f3f491fda2889d657c7796c` and
 binds the selections, checkpoints, curves, development predictions and
 cache audit before any new test cache was opened.
+
+
+## Held-out results
+
+On 60 eligible LIBERO Goal 2 attempts from 24 scenes, adding the Transformer
+forecast at the primary 0.8 s cutoff raised balanced accuracy from 59.2%
+to 68.1%. The paired gain was **+8.9 percentage points**, with a
+95% scene-bootstrap interval of **−3.2 to +19.2**. Average precision changed
+from 77.2% to 82.5%, a paired gain of +5.3 points [−4.5, +12.7].
+Adding the MLP forecast gave 60.4% balanced accuracy and 74.6% average
+precision. Its paired gains were +1.2 [−8.2, +10.7] and −2.6 [−6.4, +1.7]
+points. Both architectures' paired intervals include zero at the primary
+cutoff. The observed actual-future comparison was stronger at 84.3%
+balanced accuracy and 95.8% average precision.
+[Held-out W&B run](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/wmmkxnq6)
+
+There were 38 positive and 22 negative test attempts. The no-information
+baselines were 50.0% balanced accuracy and 63.3% average precision.
+All 2,000 paired bootstrap draws contained both classes. Brackets in
+the tables show pointwise 95% scene-bootstrap intervals.
+
+### Balanced accuracy
+
+| Lead | Current only | Current + actual future | Actual future only | Current + MLP | MLP only | Current + Transformer | Transformer only |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.2 s | 64.2% [52.1, 76.9] | 90.2% [81.7, 96.8] | 83.6% [71.6, 93.9] | 58.0% [45.9, 70.5] | 55.4% [42.2, 67.9] | 62.3% [53.3, 71.4] | 64.2% [52.1, 74.5] |
+| 0.4 s | 63.4% [48.7, 76.5] | 82.3% [72.9, 90.8] | 82.4% [74.7, 93.0] | 66.6% [51.9, 78.8] | 57.9% [46.4, 69.4] | 69.1% [57.9, 82.2] | 62.7% [49.1, 75.4] |
+| 0.8 s | 59.2% [45.4, 72.1] | 84.3% [74.3, 94.0] | 84.3% [74.3, 96.5] | 60.4% [46.3, 74.3] | 57.5% [42.3, 72.2] | 68.1% [52.2, 81.7] | 67.1% [56.0, 76.7] |
+| 1.6 s | 55.5% [44.1, 67.9] | 63.9% [49.8, 76.8] | 69.4% [55.7, 81.6] | 53.2% [41.7, 66.2] | 59.3% [48.0, 69.6] | 59.8% [44.2, 73.2] | 63.2% [47.3, 76.7] |
+| 2.0 s | 50.0% [50.0, 50.0] | 65.4% [52.2, 78.6] | 57.1% [45.4, 69.5] | 50.0% [50.0, 50.0] | 60.0% [46.6, 74.2] | 50.0% [50.0, 50.0] | 56.2% [42.3, 70.4] |
+
+### Average precision
+
+| Lead | Current only | Current + actual future | Actual future only | Current + MLP | MLP only | Current + Transformer | Transformer only |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.2 s | 76.9% [65.6, 90.7] | 97.6% [94.7, 99.6] | 96.2% [90.1, 99.4] | 78.2% [67.8, 89.4] | 75.6% [62.5, 88.5] | 80.9% [67.5, 92.6] | 81.0% [68.9, 93.2] |
+| 0.4 s | 82.1% [69.3, 93.0] | 93.1% [85.1, 99.5] | 89.9% [80.9, 99.2] | 84.0% [72.6, 93.9] | 77.1% [63.6, 88.8] | 82.5% [67.3, 94.4] | 77.0% [69.5, 90.6] |
+| 0.8 s | 77.2% [67.9, 90.6] | 95.8% [89.4, 99.7] | 94.8% [86.8, 99.9] | 74.6% [67.0, 89.2] | 68.5% [52.6, 86.2] | 82.5% [71.3, 92.5] | 82.9% [72.3, 91.7] |
+| 1.6 s | 74.8% [64.3, 89.0] | 79.8% [65.5, 92.1] | 84.0% [74.5, 94.8] | 79.0% [69.1, 90.2] | 80.1% [66.6, 92.3] | 78.0% [63.8, 91.5] | 77.6% [61.3, 95.6] |
+| 2.0 s | 63.3% [48.6, 77.4] | 78.5% [62.8, 91.7] | 72.8% [58.5, 88.2] | 63.3% [48.6, 77.4] | 74.3% [58.2, 90.9] | 63.3% [48.6, 77.4] | 78.8% [67.8, 89.4] |
+
+### Paired differences versus current only
+
+Each column adds the indicated future representation to the current
+feature. Values and intervals are in percentage points. The paired
+forecast intervals for both metrics include zero at all five leads.
+
+| Lead | MLP BA | Transformer BA | Actual future BA | MLP AP | Transformer AP | Actual future AP |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.2 s | -6.2 [-15.6, +1.8] | -1.9 [-11.0, +7.9] | +26.0 [+8.3, +41.2] | +1.4 [-5.0, +6.3] | +4.0 [-5.3, +12.4] | +20.7 [+7.3, +31.5] |
+| 0.4 s | +3.2 [-8.0, +14.3] | +5.7 [-6.3, +19.9] | +18.9 [+3.4, +35.3] | +1.9 [-4.7, +9.9] | +0.3 [-7.9, +6.9] | +11.0 [+0.9, +22.6] |
+| 0.8 s | +1.2 [-8.2, +10.7] | +8.9 [-3.2, +19.2] | +25.1 [+9.1, +40.9] | -2.6 [-6.4, +1.7] | +5.3 [-4.5, +12.7] | +18.5 [+4.6, +27.5] |
+| 1.6 s | -2.3 [-12.6, +6.7] | +4.3 [-9.8, +16.1] | +8.4 [-4.3, +19.9] | +4.2 [-1.1, +8.7] | +3.2 [-5.3, +8.6] | +5.0 [-8.4, +16.3] |
+| 2.0 s | +0.0 [+0.0, +0.0] | +0.0 [+0.0, +0.0] | +15.4 [+2.2, +28.6] | +0.0 [+0.0, +0.0] | +0.0 [+0.0, +0.0] | +15.1 [+4.3, +27.4] |
+
+At 2.0 s, the current-only and both current-plus-forecast probes selected
+zero updates and L2 1.0 on validation. Their weights, biases, logits and
+thresholds were all zero. Each predicted positive for every test sample,
+which gives 50.0% BA and prevalence AP. The 60 test current RGB clips
+had 60 distinct hashes and 60 distinct pooled vectors at this lead. The
+forecast-only and actual-future arms selected nonzero updates and
+produced 60 distinct logits each.
+
+### Forecast error against the actual future embedding
+
+Both forecasts reduced MSE relative to persistence at all five test
+leads. At 0.8 s, both reduced MSE by 43.2% and gave nearly identical
+mean cosine and MSE, while the corresponding linear probes had
+different point estimates. Forecast error in pooled feature space
+and placement discrimination measure different properties.
+
+| Lead | Persistence MSE | MLP MSE | Transformer MSE | Persistence cosine | MLP cosine | Transformer cosine |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.2 s | 0.024995 | 0.013290 | 0.013543 | 0.995541 | 0.997631 | 0.997580 |
+| 0.4 s | 0.023758 | 0.012946 | 0.012821 | 0.995755 | 0.997689 | 0.997709 |
+| 0.8 s | 0.024775 | 0.014083 | 0.014082 | 0.995556 | 0.997470 | 0.997471 |
+| 1.6 s | 0.042044 | 0.012527 | 0.012495 | 0.992397 | 0.997739 | 0.997750 |
+| 2.0 s | 0.047328 | 0.011012 | 0.010929 | 0.991407 | 0.998004 | 0.998023 |
+
+### Audit and artifacts
+
+The test plan, cache audit and cache checksum bundle had SHA-256
+`c9747397ec7c39c328d1061eb4eb82e9836491eca3ce11956d866210854713c1`,
+`363e9b9be133652224260e569dbe3e3ac39515449116c3ff6e5574c2f55a4b38`,
+and `3ffe783493694d2055a398d50a92e7b2342dfaec7f3dabd49653a5551ab27167`,
+respectively. The test cache audit matched all 600 current and future
+RGB clips to the original oracle. The scorer verified the frozen
+development bundle, matched held-out membership and reused the exact
+three oracle control logits and thresholds. It regenerated the original
+bootstrap control curves exactly. The independent held-out audit
+reconstructed the fixed logits, all 35 absolute metric rows, all
+30 pairs of metric differences, the 2,000 shared scene draws and
+the prediction-versus-persistence errors.
+
+The key artifacts in the server run directory are listed below.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `scored/results.json` | `ddbb54c088c3c4acbfa8e72665416fb057e67d9e1a390b37d25ce2765779de29` |
+| `scored/predictions-and-bootstrap.npz` | `ca0ae9b80d5d1e307ee7af3dc8fdb034d302ac4fe1864bb6fb28cc1edb267a34` |
+| `independent-audit/held-out.json` | `54f2bce18f9c26b5e74d7b74bf3644026a81a0dedb33c9487be8037926a3ae2b` |
+| `result-freeze.sha256` | `ec936cf4d5f386c57ca2699c6a4805596083a10c658805de23ce16356c801366` |
+
+The `figures/` directory contains `dynamics-fit-curves`,
+`dynamics-test-curves` and `dynamics-paired-gains` as PNG and vector PDF.
+Shaded regions on the absolute curves and vertical bars on the paired
+curves show pointwise 95% scene-bootstrap intervals. The gray vertical
+band on the paired curves marks 0.8 s. All three PNGs reproduced byte for
+byte in a separate render, and the three PDF pages were rendered and inspected.
+All four fitting and scoring
+launcher receipts recorded success. After scoring on December 9 at
+20:23 UTC, both bumbershoot2 devices were idle and their host and project
+locks were independently reacquired and released for verification.
+
+### Limits
+
+These are exploratory results from a single simulation task and one
+seed. The earlier oracle used these same test scenes and motivated this
+follow-up. The primary classification result conditions on an observed
+release and complete video clips. An application would need a causal way
+to set the cutoff, and the eligible classifier scores cover 60 of the
+150 assigned test attempts. Dense fitting includes unobserved releases
+and weights each window equally. The actual-future controls at 0.2 and
+0.4 s include frames from the endpoint stability window. At 0.8 s the
+actual-future clip ends at release +1.2 s, before that window opens.
+The bootstrap intervals describe sampling uncertainty across observed
+scenes for fixed selected models. Independent data and repeated fits
+would be needed to measure generalization across scene collections and
+fitting variation.
