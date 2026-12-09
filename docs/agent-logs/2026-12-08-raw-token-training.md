@@ -39,3 +39,5 @@ argument parser returned a string, but the integrity check required a Path.
 Converted it at the CLI boundary and extended the end-to-end sealed scoring
 test to fit the pooled arm through the real staged archive argument. All 21
 focused tests passed again. Production pin changed to a196afe.
+
+The orchestration agent coordinated leases with the execution agent, who independently verified all three validation selections, masks and checkpoint hashes. We recorded paired intervals and overfitting in the report. No held-out scores were used here. Follow-up calibration, replication and scaling belong to #64.

@@ -84,6 +84,20 @@ and [auxiliary](https://forge.coreweave.com/wandb/cv-final-project/libero-foreca
 throughput checks used the same small subset. This short comparison excludes
 evaluation and does not measure sustained production I/O.
 
+## Single-seed validation results
+
+At a196afe, seed 2026, 667 eligible training episodes yielded 15,166 observed windows. Across 145 validation episodes (30 scenes, 101 timed failures, 44 successes), 3,331 windows had observed targets. The primary subset contains 1,422 pre-onset or successful windows, including 402 positives. Active scoring extends support to 3,907 windows by carrying terminal outcomes forward. AP is on a 0–1 scale.
+
+| W&B run | Selected / total epochs | Train pre AP | Validation pre AP | Final validation pre AP | Active pre AP | All observed AP | Selected balanced BCE train / val |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [aux](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2g4o8kxt) | 8/16 | 0.839 | 0.684 | 0.650 | 0.572 | 0.985 | 0.123 / 0.212 |
+| [pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/xxtbn0e2) | 36/40 | 0.789 | 0.678 | 0.665 | 0.572 | 0.984 | 0.147 / 0.231 |
+| [raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/xyr52xxc) | 29/37 | 0.995 | 0.679 | 0.668 | 0.592 | 0.982 | 0.020 / 0.494 |
+
+The [paired scene analysis](https://github.com/sunildkumar/cv_final_project/pull/63) found exploratory 95% intervals of −.025 to +.022 for raw minus pooled and −.034 to +.037 for auxiliary minus raw. Neither difference is resolved. The auxiliary predictor reduced validation token MSE by 34.5% relative to copying current tokens at its selected epoch. That gain did not establish an early warning benefit. Raw attention nearly memorized training. At the last auxiliary epoch validation balanced BCE rose to .412 from .212 while training BCE fell to .069. Including post-onset windows makes every model appear much stronger.
+
+BS2 RTX 4090 runs shared initialization, order and CUDA RNG traces. The pooled run used BS1 RTX 3090. The train/validation means archive SHA256 is 727be4ddb38711084b377b504573c47eb0ed6d487e09c71827fd6ed0c141b82f. Artifacts live under ~/cv-task3-token-training/outputs/production on Bumbershoot. Labels remain provisional. Held-out scoring is deferred to the [follow-up campaign](https://github.com/sunildkumar/cv_final_project/pull/64) after joint selection.
+
 ## Reproduction
 
 Use the locked training environment from the repository root, an allocated
