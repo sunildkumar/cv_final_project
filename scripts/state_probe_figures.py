@@ -269,6 +269,53 @@ def trajectory(keys, values, success, out, weight):
     return episode
 
 
+def verify(keys, values, rows, source):
+    import hashlib
+
+    report = json.loads(source.with_name("results.json").read_text())
+    if hashlib.sha256(source.read_bytes()).hexdigest() != report["predictions_sha256"]:
+        raise ValueError("prediction digest")
+    for r in rows:
+        if r["scope"] == "moving" and r["method"] == "current":
+            continue
+        ref = report["metrics"][r["features"] + "/" + r["method"]]
+        k = {"Bowl": "bowl", "Gripper": "grip", "Drawer": "drawer"}[r["object"]]
+        if r["scope"] == "moving":
+            k += "_moving"
+        np.testing.assert_allclose(r["mean_cm"], ref[k])
+        assert r["n"] == ref["pairs" if r["scope"] == "all" else k + "_n"]
+    scenes = np.array([int(e.split("/")[1].split("-")[1]) - 140 for e, _ in keys])
+    counts = np.array(
+        [
+            np.bincount(x, minlength=30)
+            for x in np.random.default_rng(20261209).integers(30, size=(2000, 30))
+        ]
+    )
+    y = values["control", "truth"]
+    for feature in ["pooled", "grid"]:
+        np.testing.assert_array_equal(
+            values[feature, "current"], values[feature, "copy"]
+        )
+        for method in ["copy", "direct"]:
+            delta = (
+                errors(values[feature, "forecast"], y)
+                - errors(values[feature, method], y)
+            ).mean(1)
+            draws = (counts @ np.bincount(scenes, weights=delta)) / (
+                counts @ np.bincount(scenes)
+            )
+            np.testing.assert_allclose(
+                [delta.mean(), *np.quantile(draws, [0.025, 0.975])],
+                report["contrasts"][feature + "/" + method],
+                atol=1e-10,
+            )
+    for name, t in report["tuning"].items():
+        best = min(t["internal_cm"], key=lambda x: (t["internal_cm"][x], -float(x)))
+        if float(best) != t["alpha"]:
+            raise ValueError(name)
+    print("Verified means, counts, selected penalties and paired intervals")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("predictions", "root", "output"):
@@ -279,6 +326,7 @@ if __name__ == "__main__":
     keys, values = load(a.predictions)
     success = alignment(a.root, keys, values)
     rows = summarize(values)
+    verify(keys, values, rows, a.predictions)
     with (a.output / "independent.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=rows[0])
         w.writeheader()
