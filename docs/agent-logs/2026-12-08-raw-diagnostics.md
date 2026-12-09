@@ -34,3 +34,11 @@ throughput comparison did not support increasing microbatch size.
 Before production launch Codex found that the staged pooled CLI argument
 was a string while the loader required a Path. The training agent was
 notified before deployment.
+
+The training agent fixed the path conversion before the production pin
+a196afe. Independent checksum scans on both hosts verified the same 812
+eligible files. The initial launch gate stopped both BS2 arms at 92.03%
+page residency against the preferred 95%. After the training lead accepted
+that level, Codex preserved the gate logs, started one selective warm pass
+and launched both jobs. The pooled job passed its own gate. The three
+focused CPU diagnostics tests passed after adding optimizer plots.

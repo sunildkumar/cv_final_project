@@ -227,7 +227,7 @@ def save(fig, output, name):
     plt.close(fig)
 
 
-def plots(histories, output, tiny):
+def plots(histories, output, tiny, initial=None):
     import matplotlib.pyplot as plt
 
     if tiny:
@@ -283,13 +283,31 @@ def plots(histories, output, tiny):
     for ax, key, title in zip(axes.flat[1:], ("probe_ratio", "probe_cosine", "clipped_fraction"),
                               ("Weighted auxiliary / classification gradient norm",
                                "Gradient cosine on the shared block", "Fraction of clipped training updates")):
-        ax.plot(epochs, [r[key] for r in records], color=COLORS[2])
+        if initial is not None and key in initial:
+            ax.plot([0, *epochs], [initial[key], *[r[key] for r in records]], color=COLORS[2])
+        else:
+            ax.plot(epochs, [r[key] for r in records], color=COLORS[2])
         ax.set_title(title)
     axes[0, 1].axhline(1, color="#777", ls=":")
     axes[1, 0].axhline(0, color="#777", ls=":")
     axes[1, 1].set_ylim(0, 1.02)
     fig.suptitle("Auxiliary prediction and optimization", weight="bold")
+    axes[0, 1].set_yscale("log")
     save(fig, output, "auxiliary")
+
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4.3), layout="constrained")
+    for arm, name, color in zip(ARMS, NAMES, COLORS):
+        records = histories[arm]
+        epochs = [r["epoch"] for r in records]
+        for ax, key in zip(axes, ("grad_mean", "probe_relative_update", "clipped_fraction")):
+            ax.plot(epochs, [r[key] for r in records], color=color, label=name)
+    for ax, title in zip(axes, ("Mean gradient norm before clipping",
+                                "Relative change in first block or layer", "Fraction of clipped updates")):
+        ax.set_title(title, loc="left")
+    axes[0].legend(frameon=False)
+    axes[2].set_ylim(0, 1.02)
+    fig.suptitle("Optimizer behavior by epoch", weight="bold")
+    save(fig, output, "optimizer")
 
 
 def digest(path):
@@ -351,7 +369,8 @@ def main():
     args = parser.parse_args()
     histories, result = audit(args.root, args.raw, args.pooled, args.annotations, args.tiny)
     args.output.mkdir(parents=True, exist_ok=True)
-    plots(histories, args.output, args.tiny)
+    initial = None if args.tiny else json.loads((args.root / "aux/initial.json").read_text())
+    plots(histories, args.output, args.tiny, initial)
     (args.output / "summary.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n")
 
 
