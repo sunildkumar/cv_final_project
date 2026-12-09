@@ -221,6 +221,10 @@ def main():
             raise ValueError("output already contains a different plan")
         write_json(path, asdict(plan))
 
+    with_gpu(args, plan, collect)
+
+
+def with_gpu(args, plan, collect):
     from .collection_parallel import _gpu_environment, _gpu_status, _lease, _verify_device
 
     index = int(subprocess.check_output(

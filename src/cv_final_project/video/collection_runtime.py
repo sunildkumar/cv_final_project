@@ -133,7 +133,7 @@ class LiberoRuntime:
         return np.array(frame[0], copy=True)
 
     def run(self, seed, mode, start_step, *, scene_seed=None, snapshot=None, noise_seed=None, noise_std=None,
-            sampling_scale=None, bounds=None):
+            sampling_scale=None, bounds=None, native_index=None):
         import torch
         from lerobot.envs.utils import prepare_canonical_observation
         from lerobot.processor import bind_relative_anchor, policy_output_to_transition, transition_to_policy_action
@@ -148,6 +148,8 @@ class LiberoRuntime:
         reset_seed = seed if scene_seed is None else scene_seed
         if scene_seed is not None:
             set_seed(reset_seed)
+        if native_index is not None:
+            self.env._envs[0].unwrapped.init_state_id = native_index
         raw, reset_info = self.env.reset(seed=[reset_seed])
         initial = {}
         if scene_seed is not None:
@@ -186,7 +188,10 @@ class LiberoRuntime:
         if sampling_scale is not None:
             initial["sampling_noise_sha256"] = draws
         observer = None
-        if bounds is not None:
+        if native_index is not None:
+            from .three_pilot import Observer, validate_observables
+            observer = Observer(self.env._envs[0].unwrapped._env)
+        elif bounds is not None:
             from .task3_observables import Observer, validate_observables
             observer = Observer(simulator)
         frames = [self._frame(raw)]
@@ -203,7 +208,7 @@ class LiberoRuntime:
             action = self.env_post({"action": self.post(action)})["action"].detach().cpu().numpy()
             executed = perturb_action(action, mode=mode, step=step, start_step=start_step,
                                       noise_std=self.plan.noise_std if noise_std is None else noise_std, rng=rng,
-                                      preserve_gripper=scene_seed is not None)
+                                      preserve_gripper=scene_seed is not None or native_index is not None)
             if not self.env.single_action_space.contains(executed[0]):
                 raise RuntimeError("postprocessed action outside simulator bounds")
             raw, reward, term, trunc, info = self.env.step(executed)
