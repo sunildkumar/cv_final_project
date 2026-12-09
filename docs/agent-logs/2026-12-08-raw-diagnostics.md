@@ -23,3 +23,14 @@ Before launch the orchestrator corrected two mistaken assumptions in the
 first draft. The primary checkpoint criterion is first maximum validation
 pre-onset AP. The effective batch is 64, with microbatch size eight and
 gradient accumulation. No data were fit under the superseded draft.
+
+[PR #63](https://github.com/sunildkumar/cv_final_project/pull/63) contains
+the independent audit and plots. Three CPU tests passed. All three tiny
+fits passed independent checks of clip support, labels, per-example BCE,
+class/episode weighting, AP, checkpoint selection, shared initialization
+and matched token-arm RNG histories. The tiny plot was inspected. The
+throughput comparison did not support increasing microbatch size.
+
+Before production launch Codex found that the staged pooled CLI argument
+was a string while the loader required a Path. The training agent was
+notified before deployment.

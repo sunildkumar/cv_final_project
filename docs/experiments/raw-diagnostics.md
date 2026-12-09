@@ -48,3 +48,64 @@ omit training-seed and checkpoint-selection variability.
 - Additional independent scenes are most plausible when train performance
   substantially exceeds validation and the effect is consistent across
   metrics. Only a controlled learning curve directly measures the benefit.
+
+## Training-only qualification
+
+At revision `5517ade` on Bumbershoot2 GPU 1 (RTX 4090), sample 32
+pre-onset positives and 32 negatives from successful episodes, without
+replacement, seed 2026. The input manifest covers the first ten training
+scenes (50 rollouts), SHA-256
+`b2ed33b640da42ede5688ee373794a07bcadcf7fa47a310c1d3478e6066ad557`.
+Each arm sees the same 64 clips and makes one optimizer update per epoch.
+The table reports the final epoch, with unweighted binary cross-entropy
+(BCE). No validation or test examples enter these fits.
+
+| Arm and W&B | AP after 30 updates | BCE |
+|---|---:|---:|
+| [Pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/dz2sa50q) | 0.9934 | 0.1284 |
+| [Raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/onwvh21m) | 0.9818 | 0.3140 |
+| [Auxiliary](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/3w0mhc7i) | 0.9806 | 0.3390 |
+
+All three learn the subset. None reaches perfect ranking. Both token
+arms show BCE fluctuations over only 30 updates. At the last epoch the
+auxiliary prediction reduces MSE by 2.1% versus copying the current grid.
+On the fixed eight-clip probe, the weighted auxiliary gradient norm on
+the first shared block is 0.0065 times the classification norm. This
+probe describes one minibatch and changes as classification loss falls.
+
+A separate four-epoch throughput check changed the microbatch to 32
+while retaining an effective batch of 64. Median training clips per second
+over epochs 2–4 changed from 130.1 to 119.0 for raw and 72.8 to 75.9 for
+auxiliary. Peak allocated memory rose from 2.14 to 6.80 GiB and from
+2.35 to 7.89 GiB respectively. Keep microbatch eight. These short warm
+runs exclude evaluation and cannot predict sustained NFS throughput.
+
+## Reproduction
+
+Use the shared Bumbershoot checkout `~/cv-task3-token-training` and
+[training protocol](raw-token-forecast.md). The model runs use the locked
+cu128 training environment. Obtain a GPU lease, set CUDA_VISIBLE_DEVICES
+to the leased UUID and supply the existing W&B environment file. At the
+qualification revision run the following once per arm. For the throughput
+comparison repeat only raw and aux with 32, four epochs and a distinct
+`outputs/throughput32/ARM` directory.
+
+```sh
+tokens=~/cv-task3-tokens/outputs/production
+labels=~/cv-task3-moderate/outputs/annotations/labels.jsonl
+pooled=~/cv-task3-moderate-cache/outputs/production/vjepa/manifest.jsonl
+runs=~/cv-task3-token-training/outputs
+for arm in raw aux pooled; do
+  uv run --project training --locked --no-sync --env-file ~/cv_final_project/.env python -m cv_final_project.raw_train fit --arm "$arm" --manifest "$tokens/qualification.jsonl" --labels "$labels" --output "$runs/tiny/$arm" --batch-size 8 --device gpu --wandb online --workers 0 --lr .0001 --coefficient 1 --patience 8 --tiny --epochs 30
+done
+```
+
+From the diagnostics branch, reproduce the independent checks and figures
+on CPU using the same paths or local copies of manifests, labels and run
+metadata. The script reads prediction exports and does not load checkpoints.
+
+```sh
+audit() { uv run --locked --with matplotlib==3.11.2 python -m cv_final_project.raw_diagnostics "$@"; }
+audit "$runs/tiny" "$tokens/qualification.jsonl" "$pooled" "$labels" outputs/raw-diagnostics/tiny --tiny
+audit "$runs/production" "$tokens/manifest.jsonl" "$pooled" "$labels" outputs/raw-diagnostics/production
+```

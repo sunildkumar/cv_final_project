@@ -260,6 +260,18 @@ def plots(histories, output, tiny):
         fig.suptitle(scope+"   ·   dotted lines mark peak validation pre-onset AP", weight="bold")
         save(fig, output, "preonset" if pre else "overall")
 
+    fig, axes = plt.subplots(2, 3, figsize=(12, 6.7), layout="constrained")
+    for column, (arm, name) in enumerate(zip(ARMS, NAMES)):
+        records = histories[arm]
+        axes[0, column].set_title(name, loc="left")
+        for row, field in enumerate(("weighted_bce", "loss")):
+            draw_curve(axes[row, column], records, field)
+    axes[0, 0].set_ylabel("Balanced classification BCE")
+    axes[1, 0].set_ylabel("Arm-specific objective")
+    axes[0, 0].legend(frameon=False)
+    fig.suptitle("Only the auxiliary arm adds token prediction error to its objective", weight="bold")
+    save(fig, output, "objectives")
+
     records = histories["aux"]
     epochs = [r["epoch"] for r in records]
     fig, axes = plt.subplots(2, 2, figsize=(10, 7), layout="constrained")
