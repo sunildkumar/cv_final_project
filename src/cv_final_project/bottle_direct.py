@@ -100,10 +100,10 @@ def _dataset(rows, current, windows, split, lead):
     )
 
 
-def _epoch(model, batches, device, weights=None, optimizer=None):
+def _epoch(model, batches, device, weights=None, optimizer=None, *, track_head_gradient=False):
     model.train(optimizer is not None)
     logits_all, labels_all = [], []
-    weighted_sum = grad_sum = projection_grad_sum = 0.0
+    weighted_sum = grad_sum = projection_grad_sum = head_grad_sum = 0.0
     with torch.set_grad_enabled(optimizer is not None):
         for tokens, current, oracle_current, labels in batches:
             tokens, current, oracle_current, labels = (
@@ -112,7 +112,7 @@ def _epoch(model, batches, device, weights=None, optimizer=None):
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
                 logits = model(tokens if device.type == "cuda" else tokens.float(), current, oracle_current)
             if optimizer is not None:
-                loss = F.binary_cross_entropy_with_logits(logits, labels, reduction="none")
+                loss = F.binary_cross_entropy_with_logits(logits, labels.to(logits.dtype), reduction="none")
                 weighted = loss * weights[labels.long()]
                 optimizer.zero_grad(set_to_none=True)
                 weighted.mean().backward()
@@ -120,6 +120,8 @@ def _epoch(model, batches, device, weights=None, optimizer=None):
                     model.parameters(), 1.0, error_if_nonfinite=True,
                 )
                 projection_grad_sum += float(model.backbone.input_projection.weight.grad.norm()) * len(labels)
+                if track_head_gradient:
+                    head_grad_sum += float(model.head.weight.grad.norm()) * len(labels)
                 optimizer.step()
                 weighted_sum += float(weighted.detach().sum())
                 grad_sum += float(norm) * len(labels)
@@ -135,6 +137,8 @@ def _epoch(model, batches, device, weights=None, optimizer=None):
             weighted_bce=weighted_sum / len(labels), gradient_norm=grad_sum / len(labels),
             projection_gradient_norm=projection_grad_sum / len(labels),
         )
+    if track_head_gradient and optimizer is not None:
+        stats["head_gradient_norm"] = head_grad_sum / len(labels)
     return stats, logits
 
 
@@ -142,19 +146,28 @@ def _state(model):
     return {name: tensor.detach().cpu().clone() for name, tensor in model.state_dict().items()}
 
 
-def _candidate(train, validation, model, rate, device, workers, run):
-    optimizer = torch.optim.AdamW(model.parameters(), lr=rate, weight_decay=0.01)
+def _candidate(train, validation, model, rate, device, workers, run, *,
+               parameter_groups=None, epoch_zero=None):
+    optimizer = torch.optim.AdamW(
+        model.parameters() if parameter_groups is None else parameter_groups,
+        lr=rate, weight_decay=0.01,
+    )
     rate_positive = float(train.labels.astype(np.float64).mean())
     weights = torch.tensor((0.5 / (1 - rate_positive), 0.5 / rate_positive), device=device)
     initial_projection = model.backbone.input_projection.weight.detach().clone()
+    initial_head = model.head.weight.detach().clone()
     history, all_logits = [], []
     best_key = (float("inf"), 0, rate)
     for epoch in range(MAX_EPOCHS + 1):
-        train_stats, _ = _epoch(
-            model, _batches(train, device, workers, SPLIT_SEED + epoch if epoch else None),
-            device, weights, optimizer if epoch else None,
-        )
-        val_stats, logits = _epoch(model, _batches(validation, device, workers), device)
+        if epoch == 0 and epoch_zero is not None:
+            train_stats, val_stats, logits = epoch_zero
+        else:
+            train_stats, _ = _epoch(
+                model, _batches(train, device, workers, SPLIT_SEED + epoch if epoch else None),
+                device, weights, optimizer if epoch else None,
+                track_head_gradient=parameter_groups is not None,
+            )
+            val_stats, logits = _epoch(model, _batches(validation, device, workers), device)
         projection_delta = float(
             (model.backbone.input_projection.weight.detach() - initial_projection).norm()
         )
@@ -164,6 +177,8 @@ def _candidate(train, validation, model, rate, device, workers, run):
             **{f"validation_{k}": v for k, v in val_stats.items()},
             "projection_change_l2": projection_delta,
         }
+        if parameter_groups is not None:
+            row["head_change_l2"] = float((model.head.weight.detach() - initial_head).norm())
         history.append(row)
         all_logits.append(logits)
         if run is not None:
@@ -295,8 +310,7 @@ def seal(directory):
     })
 
 
-def _comparisons(labels, groups, logits, thresholds, draws):
-    names = ("direct", *REFERENCES)
+def _comparisons(labels, groups, logits, thresholds, draws, names=("direct", *REFERENCES)):
     group_rows = [np.flatnonzero(groups == name) for name in sorted(set(groups))]
     expected_draws = np.random.default_rng(BOOTSTRAP_SEED).integers(
         len(group_rows), size=(DRAW_COUNT, len(group_rows)),
@@ -312,9 +326,9 @@ def _comparisons(labels, groups, logits, thresholds, draws):
                 "arm": name, "lead_frames": lead, "lead_s": lead / FPS, **points[a],
                 "ci95": {metric: ci(curves[:, a, j, k]) for k, metric in enumerate(METRICS)},
             })
-        for a, reference in enumerate(REFERENCES, start=1):
+        for a, reference in enumerate(names[1:], start=1):
             differences.append({
-                "arm": "direct", "reference": reference, "lead_frames": lead, "lead_s": lead / FPS,
+                "arm": names[0], "reference": reference, "lead_frames": lead, "lead_s": lead / FPS,
                 "primary": lead == PRIMARY_LEAD,
                 **{metric: {
                     "gain": points[0][metric] - points[a][metric],
