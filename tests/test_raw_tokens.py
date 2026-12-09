@@ -338,3 +338,21 @@ def test_bounded_campaign_registry():
     assert runs["followups/narrow/pooled"][1]["hidden"] == 512
     assert runs["horizons/h32-seed2026/aux"][1]["horizon_frames"] == 32
     assert runs["followups/extra140/raw"][1]["labels_sha256"] != runs["production/raw"][1]["labels_sha256"]
+
+
+def test_registered_contrasts_pair_seeds_before_bootstrap():
+    from cv_final_project.raw_campaign import registry
+    from cv_final_project.raw_family_intervals import comparisons, summarize
+
+    for _, seed, a, b in comparisons():
+        assert registry()[a][1]["seed"] == registry()[b][1]["seed"] == seed
+    metrics = {
+        "production/pooled": {"pre_ap": np.array([.5, .4, .6])},
+        "followups/extra50/pooled": {"pre_ap": np.array([.7, .5, .9])},
+        "followups/seed2027/pooled": {"pre_ap": np.array([.6, .5, .7])},
+        "followups/extra50-seed2027/pooled": {"pre_ap": np.array([.6, .8, .8])},
+    }
+    means = list(summarize(metrics))[-1]
+    assert means["seeds"] == "2026+2027"
+    assert means["delta"] == pytest.approx(.1)
+    assert [means["low"], means["high"]] == pytest.approx([.2, .2])

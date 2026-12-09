@@ -70,3 +70,5 @@ All 12 released GPU tests completed. The execution agent independently reconstru
 Reported all nine nested pooled validation fits without changing the pending queue. Refreshed aggregate tables and documented prefix verification and realized local versus shared staging.
 
 Verified and copied the next eight-fit catalog, including six expanded pooled runs, the narrow pooled head and the expanded 190-scene raw head. Test scoring still requires parent release for this catalog.
+
+Parent verified and released only the second eight-entry catalog. Added shared scene resampling across fixed families. The first fixture compared floating interval endpoints exactly, failing at 7e−17. It now checks both against the known value with numerical tolerance. All 32 focused tests passed.
