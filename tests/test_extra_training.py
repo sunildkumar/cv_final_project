@@ -184,3 +184,53 @@ def test_merge_reports_only_added_inventory(tmp_path, monkeypatch, capsys):
     )
     out = capsys.readouterr().out
     assert "new episodes 1 timeouts 0" in out and "new clips 2" in out
+
+
+def test_frozen_repeat_synthetic_only(tmp_path, monkeypatch):
+    import hashlib, json, sys
+    from cv_final_project import five_labels as f
+
+    a = f.a
+    plan = tmp_path / "freeze"
+    plan.write_text("synthetic fixture")
+    video = tmp_path / "fixture.mp4"
+    video.write_bytes(b"fixture")
+    row = dict(
+        episode_id="fixture/scene-0170/attempt-0",
+        split="test",
+        scene_id=170,
+        onset=2,
+        video=video.name,
+        video_sha256=a.digest(video),
+        model=a.MODEL,
+        prompt_sha256=hashlib.sha256(a.PROMPT.encode()).hexdigest(),
+    )
+    a.immutable_jsonl(
+        tmp_path / "labels.jsonl", [row, dict(row, onset=None, episode_id="excluded")]
+    )
+
+    def fake(root, rows, budget, **kw):
+        assert (
+            root.name == "five-test-v1"
+            and len(rows) == 4
+            and budget == 5
+            and kw["live_credit"]
+        )
+
+    monkeypatch.setattr(a, "annotate", fake)
+    monkeypatch.setattr(a, "proposal", lambda *args: {"onset": None})
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["fixture", str(tmp_path), str(tmp_path), "--frozen-test-plan", str(plan)],
+    )
+    f.main()
+    out = f.read(tmp_path / "five-test-v1.jsonl")
+    assert (
+        len(out) == 1
+        and out[0]["seconds"] == [2, None, None, None, None]
+        and out[0]["sd_seconds"] is None
+    )
+    plan.write_text("changed")
+    with pytest.raises(ValueError, match="replace"):
+        f.main()

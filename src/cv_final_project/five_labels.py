@@ -14,23 +14,47 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("primary", type=Path)
     p.add_argument("ledger", type=Path)
+    p.add_argument(
+        "--frozen-test-plan",
+        type=Path,
+        help="Only after explicit release. Bind a nonempty frozen plan and collect held-out draws separately.",
+    )
     args = p.parse_args()
-    root = args.ledger / "five-v1"
+    held = args.frozen_test_plan is not None
+    if held:
+        if not args.frozen_test_plan.read_bytes().strip():
+            raise ValueError("empty frozen plan")
+        a.immutable_jsonl(
+            args.ledger / "five-test-plan.jsonl",
+            [dict(sha256=a.digest(args.frozen_test_plan))],
+        )
+    root = args.ledger / ("five-test-v1" if held else "five-v1")
     root.mkdir(exist_ok=True)
     prompt = hashlib.sha256(a.PROMPT.encode()).hexdigest()
-    repeat = {
-        r["episode_id"]: r
-        for name in ("repeat-only.jsonl", "validation-repeat-v1.jsonl")
-        for r in read(args.ledger / name)
-    }
+    repeat = (
+        {}
+        if held
+        else {
+            r["episode_id"]: r
+            for name in ("repeat-only.jsonl", "validation-repeat-v1.jsonl")
+            for r in read(args.ledger / name)
+        }
+    )
     all_rows = []
-    for split, count in (("val", 101), ("train", 461)):
+    groups = (("test", None),) if held else (("val", 101), ("train", 461))
+    for split, count in groups:
         rows = [
             r
             for r in read(args.primary / "labels.jsonl")
             if r["split"] == split and r["onset"] is not None
         ]
-        assert len(rows) == len({r["episode_id"] for r in rows}) == count
+        if (
+            not rows
+            or len(rows) != len({r["episode_id"] for r in rows})
+            or count is not None
+            and len(rows) != count
+        ):
+            raise ValueError("unexpected eligible inventory")
         work = []
         draws = {}
         for r in rows:
@@ -38,7 +62,12 @@ def main():
             assert (
                 r["model"] == a.MODEL
                 and r["prompt_sha256"] == prompt
-                and 0 <= r["scene_id"] < 170
+                and r["scene_id"]
+                in {
+                    "train": range(140),
+                    "val": range(140, 170),
+                    "test": range(170, 200),
+                }[split]
             )
             src = (args.primary / r["video"]).resolve()
             assert a.digest(src) == r["video_sha256"]
@@ -58,7 +87,7 @@ def main():
         a.annotate(
             root,
             [r for e, r in work],
-            Decimal("25"),
+            Decimal("5" if held else "25"),
             live_credit=True,
             floor=Decimal("2.5"),
             workers=10,
@@ -82,8 +111,15 @@ def main():
                     prompt_sha256=prompt,
                 )
             )
-        path = args.ledger / (
-            "five-val-v1.jsonl" if split == "val" else "five-v1.jsonl"
+        path = (
+            args.ledger
+            / (
+                {
+                    "test": "five-test-v1.jsonl",
+                    "val": "five-val-v1.jsonl",
+                    "train": "five-v1.jsonl",
+                }[split]
+            )
         )
         a.immutable_jsonl(path, all_rows)
         print(path, a.digest(path), flush=True)
