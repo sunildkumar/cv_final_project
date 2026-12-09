@@ -11,3 +11,40 @@ def test_extra_schedule():
     for i in (199,340):
         with pytest.raises(ValueError):
             list(plan.attempts(i))
+
+
+def test_shared_credit_reserve(tmp_path,monkeypatch):
+    from decimal import Decimal
+    from cv_final_project.video import annotations as a
+    monkeypatch.setattr(a,"remaining_credit",lambda:Decimal("1.04"))
+    with pytest.raises(RuntimeError,match="reservation"):
+        a.annotate(tmp_path,[{"episode_id":"task3-moderate-extra/scene-0200/attempt-0"}],
+                   Decimal("100"),live_credit=True)
+
+
+def test_repeat_sample_excludes_nontraining_and_null(tmp_path):
+    import json
+    from cv_final_project.repeat_onsets import sample
+    rows=[dict(scene_id=i,split="train",episode_id=str(i),onset_frame=100) for i in range(45)]
+    rows.extend([dict(scene_id=46,split="val",episode_id="v",onset_frame=100),
+                 dict(scene_id=47,split="train",episode_id="n",onset_frame=None)])
+    path=tmp_path/"labels"
+    path.write_text("".join(json.dumps(r)+"\n" for r in rows))
+    result=sample(path)
+    assert result==sample(path)
+    assert len({r["scene_id"] for r in result})==40
+    assert all(r["scene_id"]<45 for r in result)
+
+
+def test_nested_scene_schedule_and_bootstrap():
+    pytest.importorskip("torch")
+    import numpy as np
+    from cv_final_project.scene_curves import scenes,weights
+    from cv_final_project.scene_summary import bootstrap
+    assert scenes(2026,35)==scenes(2026,140)[:35]
+    assert scenes(2026,190)[140:]==list(range(200,250))
+    w=weights(["a","a","b","b"],[1,1,1,0])
+    np.testing.assert_allclose(w,[.5,.5,1,2])
+    y=np.array([0,1,1,0])
+    values=bootstrap(y,np.ones(4),np.array([0,0,1,1]),np.ones((20,2),dtype=int))
+    np.testing.assert_allclose(values,.5)
