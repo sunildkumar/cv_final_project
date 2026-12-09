@@ -95,3 +95,9 @@ identical settings. Queue seeds 2027 and 2028 for the three original arms
 regardless of the eventual direction of their paired validation differences.
 Use the same probe sampling seed across model seeds to avoid changing the
 examples used to compare gradient scales.
+
+The original raw head reached training pre-onset AP .795 and validation
+.651 at epoch seven, with balanced BCE .139/.208. This triggered the
+one-block control, keeping width, initialization seed, optimizer and
+selection unchanged. Removing the second block reduces capacity and also
+changes the computation available to the CLS token.
