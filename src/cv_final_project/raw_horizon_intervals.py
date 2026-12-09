@@ -1,6 +1,7 @@
 """Paired scene bootstrap for horizon contrasts at a common 3.2-second target."""
 
 import argparse
+import math
 from collections import defaultdict
 from pathlib import Path
 
@@ -27,10 +28,11 @@ def weighted_ap(labels, scores, groups, counts):
     return np.asarray(result)
 
 
-def bootstrap(fit, annotations, counts):
-    config, cohort, times, excluded, rows, threshold = inputs(fit, annotations)
-    if excluded or sorted({r["scene_id"] for r in cohort.values()}) != list(range(140, 170)):
-        raise ValueError("expected common 30-scene validation cohort")
+def bootstrap(fit, annotations, counts, catalog=None):
+    config, cohort, times, excluded, rows, threshold = inputs(fit, annotations, catalog)
+    start = 140 if catalog is None else 170
+    if excluded or sorted({r["scene_id"] for r in cohort.values()}) != list(range(start, start + 30)):
+        raise ValueError("expected common 30-scene cohort")
     first, y, p, g = {}, [], [], []
     for r in rows:
         e, f, value = r["episode_id"], int(r["cutoff_frame"]), float(r["score"])
@@ -38,25 +40,29 @@ def bootstrap(fit, annotations, counts):
         if onset is None or f < onset:
             y.append(int(onset is not None and onset <= f + 64))
             p.append(value)
-            g.append(cohort[e]["scene_id"] - 140)
+            g.append(cohort[e]["scene_id"] - start)
         if value >= threshold:
             first[e] = min(first.get(e, f), f)
-    # Columns are failures, timely, Gaussian credit, successes and alarms.
-    totals = np.zeros((30, 5))
+    metrics = ("timely", "timely_ge_08", "gaussian_credit", "gaussian_ge_08",
+               "empirical_credit", "empirical_ge_08")
+    totals = np.zeros((30, 3 + len(metrics)))
     for e, r in cohort.items():
-        t = totals[r["scene_id"] - 140]
+        t = totals[r["scene_id"] - start]
         if times[e] is None:
-            t[3:] += (1, e in first)
-        else:
-            t[0] += 1
-            if e in first:
-                f = first[e]
-                t[1] += f < r["onset_frame"] <= f + 64
-                t[2] += cdf(times[e], (f + 64) / 20) - cdf(times[e], f / 20)
-    failures, timely, credit, successes, alarms = (counts @ totals).T
-    return (config["arm"], config["seed"], config["horizon_frames"]), dict(
-        pre_ap=weighted_ap(y, p, g, counts), timely=timely / failures,
-        gaussian_credit=credit / failures, success_alarms=alarms / successes)
+            t[1:3] += (1, e in first)
+            continue
+        t[0] += 1
+        if e not in first:
+            continue
+        f = first[e]
+        for i, (values, empirical) in enumerate((([r["onset"]], True), (times[e], False), (times[e], True))):
+            upper = cdf(values, (f + 64) / 20, empirical)
+            t[3 + 2 * i] += upper - cdf(values, f / 20, empirical)
+            t[4 + 2 * i] += upper - cdf(values, math.nextafter((f + 16) / 20, -math.inf), empirical)
+    failures, successes, alarms, *credits = (counts @ totals).T
+    result = dict(pre_ap=weighted_ap(y, p, g, counts), success_alarms=alarms / successes)
+    result.update({k: x / failures for k, x in zip(metrics, credits, strict=True)})
+    return (config["arm"], config["seed"], config["horizon_frames"]), result
 
 
 def contrasts(runs):
@@ -83,12 +89,13 @@ def main():
     parser.add_argument("annotations", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("fits", nargs="+", type=Path)
+    parser.add_argument("--test-catalog", type=Path)
     args = parser.parse_args()
     draws = np.random.default_rng(2026).multinomial(30, np.full(30, 1 / 30), size=2000)
     counts = np.vstack((np.ones(30, dtype=int), draws))
     runs = {}
     for fit in args.fits:
-        key, metrics = bootstrap(fit, args.annotations, counts)
+        key, metrics = bootstrap(fit, args.annotations, counts, args.test_catalog)
         if key in runs:
             raise ValueError(f"duplicate fit {key}")
         runs[key] = metrics

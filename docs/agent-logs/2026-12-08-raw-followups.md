@@ -55,3 +55,12 @@ The data agent independently reconstructed all 36 five-label rows including cred
 Encoded the 33 identities, cohort hashes and exact whole-family seal checks. Registry coverage fixture passed. No seal created.
 
 All 12 pooled horizon fits finished. Recorded the validation-motivated held-out contrast and independent annotation procedure before test access. Every other candidate remains fixed at registry revision 14a72f4.
+
+Created and locally rehashed the 12-entry pooled catalog at 6ad172a. The
+parent reviewed it and explicitly released only those 12 tests, with all
+other identities held fixed. The execution agent stages test means and
+scores sealed fits. The data agent independently obtains four new blinded
+draws per timed failure. The training agent added catalog-bound scoring
+and expanded the same paired bootstrap to empirical and minimum-lead
+credit. The CPU fixture rejects an altered first timestamp. All 31 focused
+tests passed before held-out reporting.

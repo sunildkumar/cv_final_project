@@ -9,8 +9,8 @@ from .raw_uncertainty import evaluate, inputs
 from .video.collection import digest
 
 
-def summarize(fit, path):
-    config, cohort, annotations, excluded, predictions, threshold = inputs(fit, path)
+def summarize(fit, path, catalog=None):
+    config, cohort, annotations, excluded, predictions, threshold = inputs(fit, path, catalog)
     native = config["horizon_frames"]
     onsets = {e: r["onset"] for e, r in cohort.items()}
     selected = read(fit / "selection.json")
@@ -33,6 +33,12 @@ def summarize(fit, path):
             soft = evaluate(predictions, annotations, threshold, empirical, horizon)
             for key in ("soft_mse", "expected_binary_brier", "timely_credit", "timely_ge_08_credit"):
                 result[soft["distribution"] + "_" + key] = soft[key]
+        if catalog is not None:
+            output = fit.with_name(fit.name + "-test")
+            metrics = read(output / "metrics.json")
+            result.update(test_wandb=read(output / "wandb.json")["url"],
+                          test_observed_native_pre_ap=metrics["preonset_ap"],
+                          test_observed_native_ap=metrics["ap"], seal=digest(catalog))
         yield result
 
 
@@ -41,8 +47,9 @@ def main():
     parser.add_argument("annotations", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("fits", type=Path, nargs="+")
+    parser.add_argument("--test-catalog", type=Path)
     args = parser.parse_args()
-    write_csv(args.output, [r for fit in args.fits for r in summarize(fit, args.annotations)])
+    write_csv(args.output, [r for fit in args.fits for r in summarize(fit, args.annotations, args.test_catalog)])
 
 
 if __name__ == "__main__":

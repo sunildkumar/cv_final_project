@@ -154,6 +154,15 @@ def test_three_arm_seal_and_held_out_replay(tmp_path, monkeypatch):
     assert all(r["first_primary_only"] == r["first_repeat_only"] == 0 for r in comparison)
     training.main([*test, "--catalog", str(tmp_path / "catalog.json")])
     metrics = json.loads((tmp_path / "aux-test/metrics.json").read_text())
+    from cv_final_project.raw_uncertainty import inputs
+    five = tmp_path / "five.jsonl"
+    original = next(r for r in labels if r["split"] == "test")
+    five.write_text(json.dumps(dict(original, seconds=[6.] * 5)))
+    checked = inputs(tmp_path / "aux", five, tmp_path / "catalog.json")
+    assert len(checked[4]) == 32 and checked[2][original["episode_id"]] == [6.] * 5
+    five.write_text(json.dumps(dict(original, seconds=[7.] * 5)))
+    with pytest.raises(ValueError, match="invalid annotation"):
+        inputs(tmp_path / "aux", five, tmp_path / "catalog.json")
     assert metrics["windows"] == 24 and metrics["active_windows"] == 32
     assert metrics["aux_pairs"] == 24
     assert metrics["deployment_windows"] == 32

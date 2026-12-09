@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import NormalDist, fmean, stdev
 
 from .raw_compare import check, deployment_threshold
-from .raw_train import write_csv
+from .raw_train import read, write_csv
 from .task3_data import inventory
 from .task3_monitor import monitor_rows
 from .video.collection import digest
@@ -61,20 +61,33 @@ def evaluate(predictions, annotations, threshold, empirical, horizon=64):
                 timely_credit=fmean(credit), timely_ge_08_credit=fmean(warning))
 
 
-def inputs(fit, path):
+def inputs(fit, path, catalog=None):
     config, _, _ = check(fit)
     for key in ("manifest", "labels"):
         if digest(Path(config[key])) != config[key + "_sha256"]:
             raise ValueError("changed primary inputs")
+    threshold = deployment_threshold(fit)
+    split, output = "val", fit
+    if catalog is not None:
+        entry = read(catalog)[str(fit.resolve())]
+        if (entry["selection"] != digest(fit / "selection.json")
+                or entry["deployment_threshold"] != threshold):
+            raise ValueError("changed selection or threshold")
+        split, output = "test", fit.with_name(fit.name + "-test")
+        test = read(output / "config.json")
+        if (test["catalog_sha256"] != digest(catalog) or test["deployment_threshold"] != threshold
+                or test["selection"] != read(fit / "selection.json")):
+            raise ValueError("test output does not match seal")
     rows = monitor_rows(inventory(config["manifest"]), config["labels"])
-    cohort = {r["episode_id"]: r for r in rows if r["split"] == "val"}
+    cohort = {r["episode_id"]: r for r in rows if r["split"] == split}
     annotations = {e: None for e, row in cohort.items() if row["onset"] is None}
     excluded = set()
     for r in map(json.loads, path.read_text().splitlines()):
-        if r["split"] != "val":
+        if r["split"] != split:
             continue
         e, values = r["episode_id"], r["seconds"]
         if (e in annotations or e in excluded or len(values) != 5
+                or (catalog is not None and values[0] != cohort[e]["onset"])
                 or any(cohort[e][k] != r[k] for k in ("scene_id", "video_sha256"))
                 or any(x is not None and not 0 <= x <= (cohort[e]["frames"] - 1) / 20 for x in values)):
             raise ValueError(f"invalid annotation identity or timestamps for {e}")
@@ -84,13 +97,13 @@ def inputs(fit, path):
             annotations[e] = values
     if set(annotations) | excluded != set(cohort):
         raise ValueError("incomplete annotation coverage")
-    with (fit / "predictions.csv").open() as stream:
+    with (output / "predictions.csv").open() as stream:
         predictions = list(csv.DictReader(stream))
     keys = {(r["episode_id"], int(r["cutoff_frame"])) for r in predictions}
     expected = {(e, f) for e, row in cohort.items() for f in range(15, row["frames"] - 1, 16)}
     if keys != expected or len(keys) != len(predictions):
-        raise ValueError("incorrect active validation support")
-    return config, cohort, annotations, excluded, predictions, deployment_threshold(fit)
+        raise ValueError("incorrect active support")
+    return config, cohort, annotations, excluded, predictions, threshold
 
 
 def rescore(fit, path):
