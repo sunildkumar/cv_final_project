@@ -56,7 +56,7 @@ ax.set(
     ylabel="Validation pre-onset AP",
     ylim=(0.32, 0.73),
 )
-ax.set_title("More scenes help the MLP", loc="left", weight="bold", pad=14)
+ax.set_title("MLP gains level off after 190 scenes", loc="left", weight="bold", pad=14)
 ax.legend(loc="lower right", fontsize=10, ncol=2, frameon=False)
 ax = axes[1]
 x = np.unique(drift)
