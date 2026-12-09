@@ -22,11 +22,21 @@ No human implementation or walkthrough is recorded yet.
 ## Verification and evidence
 
 The protocol was recorded in commit `2d42532` before fitting. Nine focused
-CPU tests passed with `make test-encoder`; the complete optional-encoder
-CPU suite passed with 318 tests and five skips. The plain test lane omitted the
+CPU tests passed with `make test-encoder`. The full optional-encoder CPU suite
+reported 318 passed and five skipped. The plain test lane omitted the
 Torch-dependent direct tests because Torch is an optional dependency. Both GPU
 admission records and online W&B startup were verified in the dedicated server
-run at source `a9790ce`. Test has not been opened for this control.
+run at source `a9790ce`.
+
+The development jobs exited successfully and sealed all five checkpoints.
+The independent development reviewer recomputed minimum validation BCE,
+stopping, thresholds, split statistics and scaling from the recorded
+data. It checked all checkpoint hashes and sampled CPU replay. The
+orchestrating agent cleared held-out scoring only after this review.
+Independent held-out verification reconstructed all reported metrics,
+bootstrap draws and exact reference arrays, and replayed a sample of
+test logits with FP32. Both review receipts and the result seal are
+identified in the [experiment report](../experiments/bottle-direct.md).
 
 ## Remaining limitations
 
