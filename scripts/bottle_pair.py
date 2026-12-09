@@ -55,7 +55,7 @@ def main():
             canvas = Image.new("RGB", (1120, 780), "#101c2b")
             draw = ImageDraw.Draw(canvas)
             draw.text(
-                (32, 16), "Same initial scene, two attempts", font=title, fill="white"
+                (32, 16), "Same initial scene, two attempts   ·   Simulator", font=title, fill="white"
             )
             phase = (
                 "First native success"
@@ -86,7 +86,7 @@ def main():
                 )
                 draw.text(
                     (x, 743),
-                    f"{args.scene.name}     /     attempt {j}     /     simulator measurements",
+                    f"{args.scene.name}     /     attempt {j}",
                     font=small,
                     fill="#a4bfd2",
                 )
