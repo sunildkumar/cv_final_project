@@ -37,3 +37,7 @@ on the RTX 4090. The independent audit matched all eight exported rows.
 Codex added paired seed lines and checked the rendered scene, horizon
 and hardware-specific weight panels. The full 33-run renderer marks
 unfinished fits. The W&B audit checks actual per-epoch remote records.
+
+At the user’s request the revised slides use eligible trajectory counts
+and one categorical weight series. Hardware and unequal replication
+remain explicit in methods. Interim points are refreshed as fits finish.
