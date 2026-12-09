@@ -424,3 +424,41 @@ exploratory held-out check because this benchmark informed prior work.
 
 [Held-out pooled horizon results and commands](raw-held-out-horizons.md)
 cover the 12 released fits. No other release is implied.
+
+### Doubling original training scenes
+
+All nine capacity-matched pooled scaling fits completed. Means and sample
+standard deviations use three seeds. Each row uses the same 30 validation
+scenes, the native 3.2 s target and separately calibrated active thresholds.
+Gaussian credit and hard timely counts use 101 failures.
+
+| Training scenes | Observed pre AP | Active pre AP | Timely count | Gaussian credit |
+|---:|---:|---:|---:|---:|
+| 140 | .667 ± .016 | .546 ± .031 | 11.7 ± 2.5 | .091 |
+| 190 | .677 ± .025 | .596 ± .026 | 20.3 ± 3.2 | .183 |
+| 280 | .683 ± .008 | .610 ± .009 | 17.7 ± 5.9 | .145 |
+
+Larger training sets improved average ranking. First-warning credit peaked
+at the intermediate size. The same 44 successful validation trajectories
+calibrated each threshold, so these alert counts are sensitive to their
+specific maximum scores. This comparison remains separate from the
+released horizon evaluation.
+
+The 280-scene extension adds 700 attempts and 679 eligible training examples
+over the original cohort. At 63003ff use the 190-scene recipes with
+`merged-140`, `extra140` and `pooled-extra140.npz` replacing their 50-scene
+counterparts. Add the following staging arguments, where the existing
+50-scene files are preserved.
+
+```bash
+--prefix-manifest ~/cv-moderate-extra/outputs/merged-50/tokens.jsonl \
+--prefix-labels ~/cv-moderate-extra/outputs/merged-50/labels.jsonl \
+--local-limit-gib 48
+```
+
+The stage verified the prefix and bound the larger input hashes recorded
+in the candidate registry. Of the additional eligible episodes, 452 used
+local storage (51,535,471,104 bytes) and 227 used shared arrays. The pooled
+archive SHA256 is
+`031c08c4ed8f1b75ce77980442ae5dfb11598a8688a2ab8dbb3fea13abdbf66a`.
+It contains 1,491 eligible training and validation episodes.

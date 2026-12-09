@@ -66,3 +66,5 @@ credit. The CPU fixture rejects an altered first timestamp. All 31 focused
 tests passed before held-out reporting.
 
 All 12 released GPU tests completed. The execution agent independently reconstructed 21 native/common rows and four mean contrasts. The report records higher realized false alarms on test and uncertainty in the hard minimum-lead effect. Repeated timestamps remain provisional. No pending fit changed.
+
+Reported all nine nested pooled validation fits without changing the pending queue. Refreshed aggregate tables and documented prefix verification and realized local versus shared staging.
