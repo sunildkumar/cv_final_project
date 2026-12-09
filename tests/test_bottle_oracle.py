@@ -1,10 +1,13 @@
+from contextlib import nullcontext
 import hashlib
 import json
+from types import SimpleNamespace
 
 import av
 import numpy as np
 import pytest
 
+from cv_final_project import bottle_oracle
 from cv_final_project.bottle_oracle import (
     ARMS, average_precision, fit, scores, test as evaluate_test, validation_threshold,
 )
@@ -135,21 +138,35 @@ def fake_cache(plan, dest, role):
     })
 
 
-def test_fit_and_sealed_test_pair(tmp_path):
+def test_fit_and_sealed_test_pair(tmp_path, monkeypatch):
+    tracking_config = {}
+    tracking_url = "https://example.invalid/oracle-run"
+
+    def tracked_run(mode, stage, variant, config, output):
+        if mode == "disabled":
+            return nullcontext()
+        tracking_config[stage] = config
+        return nullcontext(SimpleNamespace(url=tracking_url, summary={}, log=lambda metrics, step: None))
+
+    monkeypatch.setattr(bottle_oracle, "_tracked_run", tracked_run)
     plan, dev, test, fitted, evidence = [
         tmp_path / p for p in ("plan.json", "dev", "test", "fit", "evaluation")
     ]
     write_json(plan, plan_membership(collection_rows()))
     fake_cache(plan, dev, "development")
     # The test feature cache does not exist during selection.
-    fit(plan, dev, fitted, "disabled")
+    fit(plan, dev, fitted, "online")
     selection = fitted / "selection.json"
     candidate = json.loads(selection.read_text())
     assert len(candidate["arms"]) == len(ARMS) * len(LEADS)
     assert {r["trainable_parameters"] for r in candidate["arms"]} == {5}
+    assert {r["wandb_url"] for r in candidate["arms"]} == {tracking_url}
     fake_cache(plan, test, "test")
-    evaluate_test(plan, dev, test, selection, evidence, "disabled")
+    evaluate_test(plan, dev, test, selection, evidence, "online")
     output = json.loads((evidence / "results.json").read_text())
+    assert output["wandb_url"] == tracking_url
+    assert tracking_config["test"]["bootstrap_seed"] == 2026
+    assert tracking_config["test"]["bootstrap_draws"] == 2000
     assert output["test"] == {
         "attempts": 6, "scenes": 3, "positive": 3, "negative": 3, "positive_prevalence": 0.5,
     }

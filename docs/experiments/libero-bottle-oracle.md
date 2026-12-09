@@ -108,8 +108,7 @@ python -m cv_final_project.video.bottle_oracle_cache encode \
 
 ## Production freeze
 
-The [collection study](https://github.com/sunildkumar/cv_final_project/pulls?q=is%3Apr+goal2+bottle)
-accepted 1,000 attempts from 200 independently generated starts. Its audited
+The collection study accepted 1,000 attempts from 200 independently generated starts. Its audited
 manifest SHA-256 is
 `1add7bc382e4d35a5913178346004ed52ecbd209f25245aaa194c4a94978e6db` and the
 acceptance receipt SHA-256 is
@@ -123,6 +122,7 @@ membership are in `plan.json`, frozen before encoding with SHA-256
 `409b9a47753531bc94b3946867924bb42f67eabc3d1e2db8468bae46c965ce7d`.
 The development cache has 402 planned attempts, including 321 train
 (218 positive and 103 negative) and 81 validation (57 positive and 24 negative).
+[Collection PR](https://github.com/sunildkumar/cv_final_project/pull/72).
 
 The experiment runs on `bumbershoot2` from `~/cv-bottle-oracle` at
 `f370d37be360e3de82867212cdbba2f1b8b2a389`. The run artifacts are at

@@ -21,6 +21,19 @@ then resumed from the exact committed source. The default GitHub SSH route
 failed public-key authentication. The authenticated HTTPS Git credential
 helper pushed and fetched the same source.
 
+The shared filesystem initially exposed the production manifest on
+`bumbershoot2` without the just-published acceptance file. The checksum
+preflight stopped before creating a run. A fresh read from both hosts matched
+the acceptance hash and the next preflight passed.
+
+The first online fit stopped before saving the first selected checkpoint.
+The installed W&B 0.31.2 run object uses the `url` property and raised
+`AttributeError` for `get_url()`. The incomplete W&B run and server log were
+retained. The retry uses a fresh output directory and the same development
+cache, protocol and fitting budget. The correction changes tracking only.
+The original run logged the first three candidates and no test results.
+[Incomplete W&B run](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/fweq17qq).
+
 ## Human diagnosis and implementation
 
 No human diagnosis, code, or review recorded.

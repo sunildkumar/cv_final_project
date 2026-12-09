@@ -176,7 +176,7 @@ def fit(plan, cache, output, mode):
                         }, step=i)
                     for key, value in selection.items():
                         run.summary[key] = value
-                    selection["wandb_url"] = run.get_url()
+                    selection["wandb_url"] = run.url
                 filename = f"{arm}-lead{lead:02d}f"
                 bundle = output / f"{filename}.npz"
                 np.savez_compressed(bundle, mean=mean, scale=scale, weights=weights)
@@ -292,8 +292,13 @@ def test(plan, development_cache, test_cache, selection_path, output, mode):
         episode_ids=np.asarray([row["episode_id"] for row in rows]),
     )
     with _tracked_run(mode, "test", "oracle-matched", {
-        key: val for key, val in evidence.items()
-        if key not in ("absolute", "oracle_minus_current", "bootstrap")
+        **{
+            key: val for key, val in evidence.items()
+            if key not in ("absolute", "oracle_minus_current", "bootstrap")
+        },
+        "split_seed": SPLIT_SEED,
+        "bootstrap_seed": BOOTSTRAP_SEED,
+        "bootstrap_draws": DRAW_COUNT,
     }, output) as run:
         if run is not None:
             for j, lead in enumerate(LEADS):
@@ -303,7 +308,7 @@ def test(plan, development_cache, test_cache, selection_path, output, mode):
                        for row in absolute if row["lead_frames"] == lead for metric in metrics},
                     **{f"gain/{metric}": gain[j][metric]["gain"] for metric in metrics},
                 }, step=j)
-            evidence["wandb_url"] = run.get_url()
+            evidence["wandb_url"] = run.url
     write_json(output / "results.json", evidence)
 
 
