@@ -10,7 +10,7 @@ from audit_scaling_holdout import SEAL
 def draws(d, t, m, onsets, repeats, counts):
     first = {}
     pairs = []
-    with (d.with_name("pooled-test") / "predictions.csv").open() as stream:
+    with (d.with_name(d.name + "-test") / "predictions.csv").open() as stream:
         for row in csv.DictReader(stream):
             e = row["episode_id"]
             f = int(row["cutoff_frame"])
