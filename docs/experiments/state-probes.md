@@ -237,3 +237,14 @@ Three observations survive the fixed comparison.
 3. **The explicit forecast is close to hidden-only decoding.** At λ=100 it improves pooled error by 0.030 cm [0.002, 0.057] compared with hidden alone. With the current summary included, current plus hidden instead improves over current plus forecast by 0.025 [0.013, 0.037]. This small reversal is consistent with the affine relationship and ridge regularization discussed above.
 
 The results support improved physical forecasting with these auxiliary-trained features on this task. They do not establish that a larger auxiliary weight generally helps, that the model has learned a simulator, or that better state forecasts necessarily improve failure warnings. The paired intervals describe scene variation at fixed checkpoints and have no multiplicity adjustment. Independently trained seeds, other tasks and different cameras remain untested here.
+
+### Figure and hardware scope
+
+The no-auxiliary and λ=1 upstream classifiers trained on RTX 4090 hardware, while λ=100 trained on an RTX 3090. All held-out inference ran on the same RTX 3090. The inference replay check does not control training hardware variation. Interpret the three points as one seed per configuration. Their intervals resample held-out scenes only.
+
+Recreate physical-weight-{pooled,grid}.{png,pdf} directly from the committed aggregate report without accessing episode data.
+
+```sh
+uv run --locked --with matplotlib==3.11.2 python scripts/state_weight_figure.py \
+  docs/experiments/state-heldout.json outputs/state-probes/heldout
+```
