@@ -119,7 +119,12 @@ smoke manifest SHA-256 is
 `6ebfe754651dd7f1eee83e26ff738e41f53c16ca9da1fe756c7ccef2a1747b43`.
 All five training workers have started. They use logical rollout plan
 `8f2a2b5b87a5ab8a47a72da616c50b6aeb8deb343ec0a60648160dfe8da76188`.
-Fresh held-out collection and evaluation are pending.
+The first production seal at `train/worker-4/part-00/` covers 14 new starts
+and 70 attempts. It verified 29 native successes and 31 eligible releases
+with 20 stable and 11 non-stable labels. Its manifest SHA-256 is
+`a54443cac5ae990a213a63c3a77d6d5be843b5f116087e637096eb7066ed9867`.
+The cache worker admitted that exact seal and independently reproduced the
+31-episode eligibility count. Fresh held-out collection and evaluation are pending.
 
 The original-role audit verified exact memberships and attempts against both
 the pinned original manifest and dispatch. The original train contributes
