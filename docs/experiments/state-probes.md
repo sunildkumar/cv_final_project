@@ -91,3 +91,18 @@ The models agent checked all original validation rows against simulator coordina
 uv run --locked --with matplotlib==3.11.2 python scripts/state_probe_figures.py \
   "$out/one/predictions.csv" ~/cv-task3-moderate/outputs/production "$out/one/figures" --weight 1
 ```
+
+### Follow-up reproduction
+
+Run cache extraction after the corresponding base arm. Training features use only the frozen auxiliary model and already verified real tokens. CPU refits use the same locked environment, per-object units, training split, standardized ridge and unpenalized intercept. The direct and transfer predictions use the original stored weights. There is no classifier fine-tuning.
+
+```sh
+# Repeat with arm=hundred after its selection and initial probe evaluation.
+arm=one
+bash scripts/state-refit-cache.sh 1 "$arm" "$out"
+CUDA_VISIBLE_DEVICES= uv run --locked --no-sync --project training \
+  --env-file "$HOME/cv_final_project/.env" python -m cv_final_project.state_refit fit "$out" "$arm"
+python scripts/check-state-refit.py "$out/$arm"
+```
+
+The auxiliary training objective used failure eligibility. The physical probes include all attempts. Consequently some training inputs were seen by the upstream predictor, while others were not. Neither the transferred decoder nor the new refits are independent tests of the pretrained encoder alone.
