@@ -19,7 +19,7 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
 from .raw_stage import load_means
-from .raw_tokens import Clips, PooledHead, TokenHead, examples, shared_digest
+from .raw_tokens import Clips, PooledHead, TokenHead, examples, release_pages, shared_digest
 from .task3_data import inventory
 from .task3_monitor import alert_threshold, forecast_metrics, monitor_rows
 from .video.collection import digest
@@ -155,13 +155,13 @@ def check_extension(rows, labels, base_manifest, base_labels):
     if not extra:
         raise ValueError("empty extension")
     original_scenes = {r["scene_sha256"] for r in base}
-    original_images = {r["initial_frame_sha256"] for r in base}
+    original_images = {r["initial_frame_sha256"] for r in base if "initial_frame_sha256" in r}
     scenes = {}
     for row in extra:
         scene = row["scene_id"]
         if (row["split"] != "train" or not 200 <= scene < 340
                 or not row["episode_id"].startswith(f"task3-moderate-extra/scene-{scene:04d}/")
-                or row["scene_sha256"] in original_scenes or row["initial_frame_sha256"] in original_images
+                or row["scene_sha256"] in original_scenes or row.get("initial_frame_sha256") in original_images
                 or row["revision"] != base[0]["revision"]
                 or scenes.setdefault(scene, row["scene_sha256"]) != row["scene_sha256"]):
             raise ValueError("invalid or overlapping added training scene")
@@ -342,6 +342,16 @@ def run(args):
         raise ValueError("staged means apply only to pooled")
     pooled_path = Path(args.pooled_cache) if args.pooled_cache else None
     means = load_means(pooled_path, args.manifest) if pooled_path else None
+    if args.local_extra and training:
+        if not args.base_manifest:
+            raise ValueError("local extension storage requires a checked base")
+        for row in rows:
+            if row["scene_id"] >= 200:
+                path = Path(args.local_extra) / (row["sha256"] + ".npy")
+                if digest(path) != row["sha256"]:
+                    raise ValueError(f"changed local stage {path}")
+                release_pages(path)
+                row.update(path=path, local_extra=True)
     shape = (args.tokens, 1024)
     config = dict(vars(args), manifest=str(args.manifest), labels=str(args.labels), output=str(args.output),
                   pooled_sha256=digest(pooled_path) if pooled_path else None,
@@ -443,6 +453,7 @@ def main(argv=None):
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--labels", type=Path)
     parser.add_argument("--catalog")
+    parser.add_argument("--local-extra")
     parser.add_argument("--base-manifest")
     parser.add_argument("--base-labels")
     parser.add_argument("--seed", type=int, default=SEED)

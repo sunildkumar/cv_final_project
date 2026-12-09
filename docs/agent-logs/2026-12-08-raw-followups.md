@@ -25,3 +25,9 @@ membership, paired catalog generation and replay of the frozen threshold.
 ## Remaining limitations
 
 No follow-up scores at protocol freeze. Earlier test exposure is documented.
+
+The initial extension check assumed token manifests included initial image
+hashes. They contain scene hashes and receipt hashes instead. Enforce image
+disjointness when present and rely on the data agent's separate receipt-level
+audit for this collection. Added local staged-versus-shared tensor equality
+coverage. All 23 focused tests passed.

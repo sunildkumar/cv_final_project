@@ -185,3 +185,15 @@ def test_extension_changes_train_only(tmp_path):
     for change in (dict(split="test"), dict(initial_frame_sha256="1"), dict(scene_id=170)):
         with pytest.raises(ValueError, match="overlapping"):
             training.check_extension(base + [dict(extra, **change)], labels, manifest, labels)
+
+
+def test_local_extension_reads_identical_pairs(tmp_path):
+    path = tmp_path / "tokens.npy"
+    np.save(path, np.arange(16 * 2 * 8, dtype=np.float16).reshape(16, 2, 8))
+    row = dict(episode_id="extra", frames=257, onset_frame=120, path=path)
+    records = examples([row])
+    shared = Clips([row], records, "aux", (2, 8))
+    local = Clips([dict(row, local_extra=True)], records, "aux", (2, 8))
+    for i in range(len(records)):
+        for name in ("x", "future"):
+            torch.testing.assert_close(shared[i][name], local[i][name])

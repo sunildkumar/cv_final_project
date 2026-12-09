@@ -3,6 +3,7 @@
 from collections import Counter
 from functools import lru_cache
 import hashlib
+import os
 
 import numpy as np
 import torch
@@ -106,6 +107,13 @@ def mapped(path):
     return np.load(path, mmap_mode="r", allow_pickle=False)
 
 
+def release_pages(path):
+    """Best-effort Linux hint for disposable local pages, preserving the shared base cache."""
+    if hasattr(os, "posix_fadvise"):
+        with open(path, "rb") as stream:
+            os.posix_fadvise(stream.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+
 class Clips(Dataset):
     def __init__(self, rows, records, arm, shape, means=None):
         self.rows = {row["episode_id"]: row for row in rows}
@@ -133,9 +141,17 @@ class Clips(Dataset):
     def __getitem__(self, index):
         r = self.records[index]
         e, i = r["episode_id"], r["index"]
-        array = self.means[e] if self.arm == "pooled" else mapped(self.rows[e]["path"])
+        row = self.rows[e]
+        local = row.get("local_extra", False) and self.arm != "pooled"
+        if local:
+            array = np.load(row["path"], mmap_mode="r", allow_pickle=False)
+        else:
+            array = self.means[e] if self.arm == "pooled" else mapped(row["path"])
         item = dict(index=index, x=torch.from_numpy(array[i].copy()), label=float(r["label"]),
                     weight=self.weights[index], pair=r["pair"])
         if self.arm == "aux":
             item["future"] = torch.from_numpy(array[i + OFFSET if r["pair"] else i].copy())
+        if local:
+            del array
+            release_pages(row["path"])
         return item

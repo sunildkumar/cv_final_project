@@ -54,3 +54,18 @@ follow-up CLI adds seed, depth, pooled hidden width, dropout, weight decay,
 W&B variant tag and paired base-manifest arguments for train-only expansion.
 The comparison tool checks selection artifacts and shared initialization,
 order and dropout RNG digests before writing the final test catalog.
+
+### Expansion decision
+
+The separate compact training-size check used 35, 70 and 140 training
+scenes. Observed validation pre-onset AP rose from .614 to .637 to .653
+for seed 2026 and .626 to .649 to .666 for 2027. Full-active results
+were less uniform. This supports trying 50 additional scenes while
+retaining the original comparison. It does not guarantee improvement.
+Compare the same pooled, raw and unit auxiliary settings on the expanded
+set as resources permit. Include realized update counts alongside epochs.
+The extension stage copies only new eligible training arrays to local NVMe,
+checks SHA-256 and builds a merged compact mean archive. It preserves
+base order and immutable validation and test identities. Raw training
+rechecks staged payload hashes and releases disposable local pages after
+copying each sample to retain shared base cache residency.
