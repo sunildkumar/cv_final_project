@@ -145,7 +145,12 @@ def seal_shard(root, original, shard, plan, config, split, worker, part, scenes,
         if not target.exists():
             with tempfile.TemporaryDirectory(dir=directory) as temporary:
                 staging = Path(temporary) / name
-                shutil.copytree(shard / name, staging, copy_function=os.link)
+                staging.mkdir()
+                for file in ("initial.npz", "scene.json"):
+                    os.link(shard / name / file, staging / file)
+                for attempt in range(len(plan.noise_sds)):
+                    episode = f"attempt-{attempt}"
+                    shutil.copytree(shard / name / episode, staging / episode, copy_function=os.link)
                 staging.rename(target)
         if target.is_symlink() or not target.is_dir():
             raise ValueError(f"scene path is not a directory inside the part at {target}")
