@@ -11,7 +11,7 @@ warning, especially at least 0.8 s ahead.
 The [registry](../../src/cv_final_project/raw_campaign.py) locked the
 nested comparison before the first held-out release. The [second catalog](raw-scaling-narrow-seal.json)
 fixed six additional pooled fits, a narrow control and a separate raw-token
-fit. Only pooled results appear here. These comparisons reuse a project
+fit. The main comparison below uses the pooled head. These comparisons reuse a project
 test collection seen in earlier work and remain exploratory.
 
 Use the same [training and selection procedure](raw-followups.md) across
@@ -112,4 +112,30 @@ done
 # Switch the reporting checkout to b4a56d9.
 "$py" -m cv_final_project.raw_horizons "$five" /tmp/test-scaled-pooled.csv --test-catalog "$second" "${dirs[@]}"
 "$py" -m cv_final_project.raw_family_intervals "$root" "$five" /tmp/test-pooled-intervals.csv --catalog "$seal" "$second"
+```
+
+## Separate raw-token fit on 190 scenes
+
+The eighth released fit used the [two-block raw attention model](raw-token-forecast.md)
+on RTX 4090 with seed 2026. Its paired original raw comparator belongs to
+the primary three-seed family and remains pending here. On the unchanged
+test cohort, observed pre AP was .544 and active pre AP .490. The first
+alert was timely on 17 of 98 failures, at least 0.8 s ahead on 11. Two
+of 44 successful rollouts triggered alarms. Gaussian and empirical credit
+were .179 and .184. This single arm cannot establish a raw scaling effect.
+
+The execution agent verified all eight rows and all 72 pooled interval rows.
+See [all second-release rows and W&B](raw-test-scaling.csv) and
+[uniform onset shifts](raw-test-scaling-shifts.csv). Use the same environment
+and shell variables above. Execute tests at 76124bf and analysis at b4a56d9.
+
+```bash
+src=~/cv-moderate-extra/outputs/merged-50
+"$py" -m cv_final_project.raw_train test --catalog "$second" --arm raw \
+  --manifest "$src/tokens.jsonl" --labels "$src/labels.jsonl" \
+  --output "$root/followups/extra50" --device gpu --workers 2 --wandb online
+# Switch the reporting checkout to b4a56d9.
+"$py" -m cv_final_project.raw_horizons "$five" /tmp/test-scaling.csv \
+  --test-catalog "$second" "${dirs[@]}" "$root/followups/extra50/raw"
+"$py" -m cv_final_project.raw_sensitivity "$second" /tmp/test-scaling-shifts.csv
 ```
