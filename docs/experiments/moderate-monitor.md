@@ -53,4 +53,26 @@ campaign outputs/moderate "$c/production" ~/cv-task3-moderate/outputs/annotation
 
 ## Results
 
-Pending.
+### Original reset control
+
+Run from e2a222b on Bumbershoot 1 CPU. Raw outputs live at
+`~/cv-task3-moderate-training/outputs/original-reset`. The reset manifest
+SHA-256 is 5d0a5c55bdca16d939d21de162f2bc287a5f5d91313a6b9cb3ce6afbbb34f6e8.
+All other original inputs and missingness match the prior report.
+A two-epoch engineering run used the historical smoke.jsonl with
+`--monitor-smoke` and a separate output. It passed validation auditing
+on 45 internal episodes and never scored test.
+
+The [fit](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/8sr77t67)
+reached validation AP 0.3941. Threshold 0.585508704185486 alarmed on
+3/101 validation successes. On [test](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/xv5e2pws),
+AP was 0.3910 across 2,910 windows (36.5% positive). AP through 9.55 s
+was 0.1043. Mean AP across 31 matched times was 0.5532, close to the
+clock's 0.5442 and below latest-frame DINO's 0.7811 and the original
+validation-selected video GRU's 0.8111.
+
+Three of 100 successes alarmed. Two of 46 timed failures alarmed, both
+prematurely. The remaining 44 never alarmed. Thus no first alert identified
+onset. Counting already-active alarms gives a misleading detected-only
+median delay of 0.35 s. All scores tied within each held-out scene.
+Four unresolved test timeouts were excluded.

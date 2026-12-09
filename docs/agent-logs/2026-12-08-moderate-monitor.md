@@ -24,3 +24,10 @@ grouped split checks and fit-to-test integration.
 ## Remaining limitations
 
 Production validation and scoring pending. Automated tests do not verify labels.
+
+## Original control update
+
+The reset smoke, selection freeze and post-test audit passed at e2a222b.
+All 2,910 test window scores were identical within their respective scenes.
+The first local SSH push failed authentication and the authenticated GitHub
+HTTPS push succeeded. Moderate results are still pending.
