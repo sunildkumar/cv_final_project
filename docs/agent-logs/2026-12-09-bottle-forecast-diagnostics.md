@@ -1,5 +1,7 @@
 # 2026-12-09 — Bottle forecast; Diagnostics
 
+PR: https://github.com/sunildkumar/cv_final_project/pull/77
+
 ## Work and tooling
 
 The Codex diagnostics agent implemented and ran the frozen-head
@@ -34,14 +36,15 @@ No human implementation or manual result review is recorded.
   with 21 skips.
 - On bumbershoot2, revision `f8e45b4` replayed all saved actual-future
   logits, thresholds and bootstrap curves exactly for both frozen oracle
-  heads at all five leads.
+  heads at all five leads. A second replay produced byte-identical JSON
+  and NPZ files.
 - The independent CPU reference audited all 40 result rows and 2,000
   draws. Its source SHA-256 is
   `5318d7f704a1f5f2d1e23ce8604d23553c16acd163aa8ec6272c4ef153ebcee4`.
   The reference and receipt are in `independent-audit/` under the result
   directory in the [experiment report](../experiments/bottle-forecast-diagnostics.md).
-- Generated plots are in the run directory and are excluded from Git
-  alongside the per-attempt scores.
+- The four PNGs and rasterized PDF pages were visually inspected. The
+  run directory contains the figures and per-attempt scores.
 
 ## Remaining limitations
 

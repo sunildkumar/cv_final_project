@@ -57,7 +57,7 @@ logging. The original artifacts record the training and score runs.
 
 For the frozen combined head, the future contribution in logit units is
 `((z - mean_future) / scale_future) @ weights_future`. The raw feature
-direction is `weights_future / scale_future`; the future-only head sums
+direction is `weights_future / scale_future`. The future-only head sums
 both raw slot directions for its repeated input. The bias and current
 contribution remain part of the joint logit. The analyzer verifies
 that the isolated terms reconstruct the joint logits. A future
@@ -153,8 +153,7 @@ actual and MSE relative to identity.
 
 All cells use logits. The forecasts lower the stable mean and raise the
 unstable mean relative to actual future. Both reduce within-class
-spread among unstable attempts. Their per-attempt projected MSE for
-unstable outcomes rises from 0.11203 under identity to 0.14278 for the
+spread among unstable attempts. Directional MSE among unstable outcomes rises from 0.11203 under identity to 0.14278 for the
 MLP and 0.17398 for the Transformer. The pooled directional MSE
 improvement reflects larger error reductions on stable attempts.
 
