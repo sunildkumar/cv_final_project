@@ -52,6 +52,8 @@ class Observer:
         self.site = None if parent == target else m.site_name2id(target)
         self.robot = e.robots[0]
         self.names = [m.body_id2name(i) or "" for i in range(m.nbody)]
+        self.left = descendants(m.body_parentid, self.names.index("gripper0_leftfinger"))
+        self.right = descendants(m.body_parentid, self.names.index("gripper0_rightfinger"))
         self.objects = descendants(m.body_parentid, self.obj)
         self.targets = descendants(m.body_parentid, self.target)
         self.cam = m.camera_name2id("agentview")
@@ -74,7 +76,6 @@ class Observer:
             if b in self.objects and a not in self.objects:
                 others.add(a)
         self.offsets.append(len(self.contacts))
-        names = [self.names[i].lower() for i in others]
         fingers = d.qpos[list(self.robot._ref_gripper_joint_pos_indexes)]
         row = dict(
             qpos=d.qpos,
@@ -82,8 +83,8 @@ class Observer:
             sim_time=float(d.time),
             gripper_qpos=fingers,
             gripper_opening=fingers[0] - fingers[1],
-            left_contact=any("leftfinger" in n or "left_finger" in n for n in names),
-            right_contact=any("rightfinger" in n or "right_finger" in n for n in names),
+            left_contact=bool(others & self.left),
+            right_contact=bool(others & self.right),
             target_contact=bool(others & self.targets),
             support_contact=any(
                 not self.names[i].startswith(("robot", "gripper"))
@@ -356,7 +357,7 @@ def main():
         fps=20,
         max_steps=300 if suite == "libero_goal" else 520,
         noise_std=0.05,
-        protocol="paired-native-v2",
+        protocol="paired-native-v3",
         task=args.task,
         smoke=args.smoke,
     )
