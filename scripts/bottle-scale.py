@@ -2,11 +2,13 @@
 import argparse
 from collections import Counter
 import fcntl
-import hashlib
 import json
+import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
+import tempfile
 from types import SimpleNamespace
 
 import numpy as np
@@ -139,12 +141,14 @@ def seal_shard(root, original, shard, plan, config, split, worker, part, scenes,
     gpu = config["workers"][worker]["uuid"]
     for scene in scenes:
         name = f"scene-{scene:04d}"
-        link = directory / name
-        target = Path("..") / name
-        if not link.is_symlink():
-            link.symlink_to(target, target_is_directory=True)
-        elif link.readlink() != target:
-            raise ValueError(f"scene link points outside the shard at {link}")
+        target = directory / name
+        if not target.exists():
+            with tempfile.TemporaryDirectory(dir=directory) as temporary:
+                staging = Path(temporary) / name
+                shutil.copytree(shard / name, staging, copy_function=os.link)
+                staging.rename(target)
+        if target.is_symlink() or not target.is_dir():
+            raise ValueError(f"scene path is not a directory inside the part at {target}")
     bottle.audit(directory, plan, scenes=scenes)
     rows = manifest_rows(manifest)
     if [(r["scene_id"], r["attempt"]) for r in rows] != [
