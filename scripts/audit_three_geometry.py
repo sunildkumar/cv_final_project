@@ -9,17 +9,17 @@ import numpy as np
 TASKS = {
     "bowl": (
         8,
-        "On akita_black_bowl_1 plate_1",
+        "on akita_black_bowl_1 plate_1",
         "358b7781437e412c67d6a7648c1c28796b6b1bf117a25e61316cb8dfeb940e5b",
     ),
     "bottle": (
         2,
-        "On wine_bottle_1 wooden_cabinet_1_top_side",
+        "on wine_bottle_1 wooden_cabinet_1_top_side",
         "2ef6f403a8451e216af44158c1a6c975cf8e5058ad02d78367ac0be443d096fe",
     ),
     "book": (
         5,
-        "In black_book_1 desk_caddy_1_back_contain_region",
+        "in black_book_1 desk_caddy_1_back_contain_region",
         "07ca32c940d70c065e870452ef9c63e6dfa1d8506e6a86cf9b3763f652ba2d9f",
     ),
 }
