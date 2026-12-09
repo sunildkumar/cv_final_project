@@ -58,7 +58,7 @@ def contacts(a, i):
     return a["contact_body"][lo:hi]
 
 
-def flags(a):
+def flags(a, legacy):
     parents = a["body_parent"]
 
     def below(i, root):
@@ -69,6 +69,12 @@ def flags(a):
 
     obj = {i for i in range(len(parents)) if below(i, a["object_body_id"])}
     target = {i for i in range(len(parents)) if below(i, a["target_body_id"])}
+    fingers = []
+    for side in ("left", "right"):
+        root = list(a["body_names"]).index("gripper0_" + side + "finger")
+        fingers.append(
+            {root} if legacy else {i for i in range(len(parents)) if below(i, root)}
+        )
     out = []
     for i in range(len(a["success"])):
         other = set()
@@ -83,16 +89,13 @@ def flags(a):
                     not n.startswith(("robot", "gripper"))
                     for n in names(other - target)
                 ),
-                *[
-                    any(f + "finger" in n for n in names(other))
-                    for f in ("left", "right")
-                ],
+                *[bool(other & finger) for finger in fingers],
             ]
         )
     return np.array(out).T
 
 
-def segment(path, row, task, rng):
+def segment(path, row, task, rng, legacy):
     import av
 
     n = row["frames"]
@@ -138,7 +141,7 @@ def segment(path, row, task, rng):
     check(np.array_equal(proposed, t["actions"]), "noise replay")
     for k, v in zip(
         ["target_contact", "support_contact", "left_contact", "right_contact"],
-        flags(a),
+        flags(a, legacy),
         strict=True,
     ):
         check(np.array_equal(a[k], v), k)
@@ -152,7 +155,8 @@ def segment(path, row, task, rng):
     return a, t
 
 
-def audit(root, smoke, require):
+def audit(root, smoke, require, legacy):
+    check(smoke or not legacy, "legacy flags only allowed for smoke")
     seen = set()
     states = {}
     draws = {}
@@ -184,7 +188,7 @@ def audit(root, smoke, require):
             "seed",
         )
         rng = np.random.default_rng(r["noise_seed"])
-        a, t = segment(path, r, task, rng)
+        a, t = segment(path, r, task, rng, legacy)
         y = a["success"]
         check(
             not y[:-1].any() and not (t["terminated"] | t["truncated"])[:-1].any(),
@@ -216,7 +220,7 @@ def audit(root, smoke, require):
                 and e["noise_std"] == r["noise_std"],
                 "extension identity",
             )
-            b, _ = segment(ext, e, task, rng)
+            b, _ = segment(ext, e, task, rng, legacy)
             for k, v in a.items():
                 if k in ("contact_body", "contact_offsets"):
                     continue
@@ -268,5 +272,10 @@ if __name__ == "__main__":
     p.add_argument("root", type=Path)
     p.add_argument("--smoke", action="store_true", help="Allow a partial episode grid")
     p.add_argument("--require-continuation", action="store_true")
+    p.add_argument(
+        "--legacy-fingers",
+        action="store_true",
+        help="Check archived shaft-only flags in pre-fix smoke or parity",
+    )
     args = p.parse_args()
-    audit(args.root, args.smoke, args.require_continuation)
+    audit(args.root, args.smoke, args.require_continuation, args.legacy_fingers)
