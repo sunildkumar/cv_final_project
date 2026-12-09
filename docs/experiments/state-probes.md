@@ -72,3 +72,22 @@ Each column uses its own displacement threshold. Moving counts are 982 bowl, 2,4
 | Actual future input | 2.91 / 2.04 | 1.77 / 1.56 | 0.76 / 0.62 |
 
 The nearly unchanged average bowl error hides opposing effects. Forecasting helps when the bowl moves, but hurts on the more frequent low-displacement windows. In a post hoc check, the decoded future moved ≥2 cm from the decoded present on 76.0% of the 2,489 low-displacement bowl pairs. This is a statement about decoded positions. It does not isolate whether the predictor or the decoder caused the drift. Clock alone nearly matches pooled forecast on gripper, so compare across all objects and against direct supervision before interpreting the gripper improvement.
+
+## Follow-up declared after λ=1 validation
+
+The first comparison leaves a decoder mismatch question. Keep the same real-token decoders and direct regressors. Add two ridge fits for each frozen checkpoint and each feature option. Refit on predicted tokens → actual future coordinates, then concatenate current and predicted features in that order → actual future coordinates. Use the same training pairs, penalty grid, grouped internal split, score, tie rule and deterministic solver. Primary features remain pooled. Compare each added fit with direct and with the transferred current-state decoder applied to predicted tokens. Use the same paired scene intervals and strata, without changing the original results. No optimizer or checkpoint changes.
+
+The frozen auxiliary predictor was trained on some of these very training episodes, including scenes in the internal penalty-selection subset. Its training predictions are in-sample upstream features. There is no cross-fitting. Improvement after refitting is compatible with decoder mismatch but also changes target supervision. A concatenation gain may reflect the nonlinear feature transform, extra dimensions or regularization. The forecast has no additional observations.
+
+### Proposed held-out release
+
+Before opening held-out payloads, freeze and hash both selected checkpoints, manifest, all fitted linear maps and controls, code revision, validation reports, comparison set and scoring rules. Send the digest for explicit release. No refits, exclusions by outcome, hyperparameter changes or choice of model using held-out scores. Use every original held-out scene 170–199, five attempts each, same active cutoffs and exact +64-frame availability including terminal. Score current decoding separately against current state. Score all future controls, transfer, direct, refit and concatenation against future state for both representations and weights. Report the same per-object, equal-mean, movement, and paired scene intervals. No expansion scenes, failure labels or held-out visual selection. The held-out analysis is conditional on this finalized exploratory comparison set.
+
+### Independent checks and plots
+
+The models agent checked all original validation rows against simulator coordinates, recomputed scores, selected penalties and bootstrap intervals, and plotted a successful attempt selected by median cumulative displacement among successes (scene 166 attempt 0). This visualization is illustrative.
+
+```sh
+uv run --locked --with matplotlib==3.11.2 python scripts/state_probe_figures.py \
+  "$out/one/predictions.csv" ~/cv-task3-moderate/outputs/production "$out/one/figures" --weight 1
+```
