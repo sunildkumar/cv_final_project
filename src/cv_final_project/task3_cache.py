@@ -19,6 +19,7 @@ MODELS = {
     "dino": ("dinov2", "facebook/dinov2-large", "47b73eefe95e8d44ec3623f8890bd894b6ea2d6c",
              "last frame CLS"),
 }
+MODELS["reset"] = (*MODELS["dino"][:3], "reset frame CLS")
 
 
 def load_encoder(name, device, batch_size):
@@ -91,11 +92,45 @@ def inventory(paths, name):
         row.update(encoder=encoder, model_id=model, revision=revision, pooling=pooling,
                    clip_frames=CLIP, stride=CLIP, receipt_sha256=digest(path),
                    path=f"{path.parent.parent.name}/{path.parent.name}.npz")
+        if name == "reset":
+            row.update(frame_source="reset", clip_frames=1, stride=0,
+                       initial_frame_sha256=receipt["initial_frame_sha256"])
+            _, metadata = reset_image(path.parent.parent, row)
+            row.update(metadata)
         yield path.parent / "episode.mp4", row
 
 
+def reset_image(scene, row):
+    """Use one shared scene input, avoiding attempt-specific codec variation."""
+    raw = scene / "reset.npy"
+    if raw.exists():
+        image = np.load(raw, allow_pickle=False)
+        source = "raw"
+    elif row["episode_id"].startswith("task3/"):
+        # The earlier corpus retained only the compressed video and the raw hash.
+        # Use the same decoded reset for all attempts, including the independent ones.
+        first = scene / "attempt-0"
+        receipt = json.loads((first / "receipt.json").read_text())
+        video = first / "episode.mp4"
+        if (receipt["initial_frame_sha256"] != row["initial_frame_sha256"]
+                or digest(video) != receipt["video_sha256"]):
+            raise ValueError(f"invalid canonical video in {scene}")
+        with av.open(str(video)) as container:
+            image = next(container.decode(video=0)).to_ndarray(format="rgb24")
+        source = "attempt-0 decoded frame 0"
+    else:
+        raise FileNotFoundError(raw)
+    if image.dtype != np.uint8 or image.ndim != 3 or image.shape[-1] != 3:
+        raise ValueError(f"invalid reset RGB in {scene}")
+    checksum = hashlib.sha256(image.tobytes()).hexdigest()
+    if source == "raw" and checksum != row["initial_frame_sha256"]:
+        raise ValueError(f"reset hash mismatch in {scene}")
+    return image, dict(reset_source=source, reset_rgb_sha256=checksum)
+
+
 def validate(features, row):
-    if (features.dtype != np.float32 or features.shape != (row["frames"] // CLIP, 1024)
+    count = 1 if row.get("frame_source") == "reset" else row["frames"] // CLIP
+    if (features.dtype != np.float32 or features.shape != (count, 1024)
             or not np.isfinite(features).all()):
         raise ValueError(f"invalid embeddings for {row['episode_id']}")
 
@@ -109,7 +144,13 @@ def cache_episode(video, row, output, encode, batch_size):
     if not target.exists():
         if encode is None:
             raise FileNotFoundError(target)
-        features = extract(video, row["frames"], row["fps"], encode, batch_size)
+        if row.get("frame_source") == "reset":
+            image, metadata = reset_image(video.parent.parent, row)
+            if any(row[k] != v for k, v in metadata.items()):
+                raise ValueError("reset image changed during extraction")
+            features = encode(image.transpose(2, 0, 1)[None, :, None])
+        else:
+            features = extract(video, row["frames"], row["fps"], encode, batch_size)
         validate(features, row)
         target.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=target.parent) as directory:
@@ -199,6 +240,13 @@ def run(args):
             encode = load_encoder(args.encoder, args.device, args.batch_size)
         records.append(cache_episode(video, row, output, encode, args.batch_size))
         print(row["episode_id"], row["frames"] // CLIP, flush=True)
+    if args.encoder == "reset":
+        identities = {}
+        for row in records:
+            with np.load(output / row["path"], allow_pickle=False) as payload:
+                identity = (row["reset_rgb_sha256"], payload["payload_sha256"].item())
+            if identities.setdefault(row["scene_id"], identity) != identity:
+                raise ValueError("reset controls differ within scene")
     if args.shards == 1 and not args.follow:
         with tempfile.TemporaryDirectory(dir=output) as directory:
             temporary = Path(directory) / "manifest.jsonl"
@@ -223,6 +271,8 @@ def main():
     mode.add_argument("--qualify", action="store_true", help="Check batching on the first episode")
     mode.add_argument("--merge", action="store_true", help="Verify all cached episodes and publish manifest")
     args = parser.parse_args()
+    if args.qualify and args.encoder == "reset":
+        parser.error("qualify DINO using the dino encoder, then verify reset with --merge")
     if args.batch_size < 1 or not 0 <= args.shard < args.shards:
         parser.error("require positive batch size and 0 <= shard < shards")
     if args.follow and (args.expected is None or args.expected < 1):

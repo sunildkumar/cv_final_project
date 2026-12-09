@@ -63,3 +63,34 @@ def test_distributed_cache_alignment_resume_and_integrity(tmp_path, monkeypatch)
     np.savez(target, **arrays)
     with pytest.raises(ValueError, match="corrupt"):
         cache.run(args)
+
+
+def test_reset_uses_only_verified_shared_image(tmp_path):
+    import hashlib
+
+    image = np.full((16, 16, 3), 71, np.uint8)
+    row = dict(episode_id="task3-moderate/scene-0000/attempt-1",
+               initial_frame_sha256=hashlib.sha256(image.tobytes()).hexdigest())
+    with pytest.raises(FileNotFoundError):
+        cache.reset_image(tmp_path, row)
+    np.save(tmp_path / "reset.npy", image)
+    decoded, metadata = cache.reset_image(tmp_path, row)
+    np.testing.assert_array_equal(decoded, image)
+    assert metadata["reset_rgb_sha256"] == row["initial_frame_sha256"]
+    np.save(tmp_path / "reset.npy", image + 1)
+    with pytest.raises(ValueError, match="hash mismatch"):
+        cache.reset_image(tmp_path, row)
+
+
+def test_legacy_reset_uses_canonical_first_video(tmp_path):
+    first = tmp_path / "attempt-0"
+    first.mkdir()
+    frames = [np.full((16, 16, 3), v, np.uint8) for v in (20, 200)]
+    video = first / "episode.mp4"
+    write_rgb_video(video, frames, 20)
+    row = dict(episode_id="task3/scene-0000/attempt-4", initial_frame_sha256="shared")
+    (first / "receipt.json").write_text(json.dumps(dict(row, video_sha256=cache.digest(video))))
+    image, metadata = cache.reset_image(tmp_path, row)
+    np.testing.assert_allclose(image, 20, atol=4)
+    assert metadata["reset_source"] == "attempt-0 decoded frame 0"
+    cache.validate(np.zeros((1, 1024), np.float32), dict(row, frame_source="reset"))
