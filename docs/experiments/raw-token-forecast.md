@@ -53,3 +53,83 @@ memory and best versus final epoch metrics.
 Qualification uses 32 randomly selected pre-onset positive windows and 32
 success negatives from the first ten training scenes. Fit for 30 epochs
 without early stopping or held-out access. These are memorization checks.
+
+## Qualification results
+
+At 5517ade on BS2 GPU 1 (RTX 4090), all three arms completed 30 updates
+on the same 64 training examples. Final AP and unweighted BCE show strong
+ranking with incomplete memorization. The 32-positive subset uses observations
+before provisional onset whose 3.2 s target is positive. The negatives come
+from successful episodes. This deliberately easy subset does not estimate
+deployment performance.
+
+| Arm and W&B | Final training AP | BCE | Balanced BCE |
+|---|---:|---:|---:|
+| [Raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/onwvh21m) | .9818 | .3140 | .2391 |
+| [Auxiliary](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/3w0mhc7i) | .9806 | .3390 | .2603 |
+| [Pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/dz2sa50q) | .9934 | .1284 | .1051 |
+
+The auxiliary arm reached token MSE 7.5544 against persistence 7.7170,
+a 2.1% improvement. Despite its larger scalar loss, its final first-block
+gradient norm was only 0.0065 times the classification norm on the probe.
+The token arms had matching initial shared weights, order and RNG digests.
+
+We repeated the first four updates with microbatch 32 and the same effective
+batch size. Median optimization throughput over epochs 2–4 in clips/s was
+130.1 versus 119.0 for raw and 72.8 versus 75.9 for auxiliary (8 versus 32).
+Peak allocated GPU memory rose from 2.14 to 6.80 GiB and 2.35 to 7.89 GiB
+respectively. We retained microbatch 8 for all production arms.
+The [raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/u8e4jkcc)
+and [auxiliary](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/t7sepgry)
+throughput checks used the same small subset. This short comparison excludes
+evaluation and does not measure sustained production I/O.
+
+## Reproduction
+
+Use the locked training environment from the repository root, an allocated
+GPU via CUDA_VISIBLE_DEVICES for fits, and the team's W&B credentials.
+The shared Bumbershoot checkout is `~/cv-task3-token-training`. Choose fresh
+output directories when repeating. [Token extraction](https://github.com/sunildkumar/cv_final_project/pull/61)
+provides the raw manifest. The frozen labels are unchanged from the moderate
+forecast sweep. The qualification manifest SHA-256 is
+b2ed33b640da42ede5688ee373794a07bcadcf7fa47a310c1d3478e6066ad557.
+
+```bash
+set -euo pipefail
+uv sync --project training --locked --extra cu128
+export OMP_NUM_THREADS=2
+run() { uv run --project training --locked --no-sync --env-file "$HOME/cv_final_project/.env" python -m "$@"; }
+cache=~/cv-task3-tokens/outputs/production
+labels=~/cv-task3-moderate/outputs/annotations/labels.jsonl
+tiny=(--manifest "$cache/qualification.jsonl" --labels "$labels" --device gpu --wandb online --tiny --workers 0)
+for arm in raw aux pooled; do
+  run cv_final_project.raw_train fit --arm "$arm" "${tiny[@]}" --epochs 30 --output "outputs/tiny/$arm"
+done
+for arm in raw aux; do
+  run cv_final_project.raw_train fit --arm "$arm" "${tiny[@]}" --epochs 4 --batch-size 32 --output "outputs/throughput32/$arm"
+done
+```
+
+Use 0ea5a42 for production. The staging scan verifies each included train
+and validation array against its manifest digest. Run it on BS2 to warm
+the shared page cache for paired token fits. On BS1 also stage exact
+float32 means for the pooled fit. Run each fit on its own allocated device.
+
+```bash
+inputs=(--manifest "$cache/manifest.jsonl" --labels "$labels")
+run cv_final_project.raw_stage "${inputs[@]}"
+run cv_final_project.raw_stage "${inputs[@]}" --output outputs/pooled-train-val.npz
+for arm in raw aux pooled; do
+  extra=()
+  if [[ $arm == pooled ]]; then extra=(--pooled-cache outputs/pooled-train-val.npz); fi
+  run cv_final_project.raw_train fit "${inputs[@]}" --arm "$arm" --device gpu --wandb online \
+      --output "outputs/production/$arm" "${extra[@]}"
+done
+```
+
+Each directory stores the configuration, probe observations, initial probe,
+epoch history, best and final weights, prediction rows and selection hashes.
+The [independent diagnostic analysis](https://github.com/sunildkumar/cv_final_project/pull/63)
+checks masks, metrics and paired effects. The raw classifier is permutation
+invariant over input tokens, relying on information already present in
+V-JEPA features. Comparing pooled and raw also changes the head architecture.
