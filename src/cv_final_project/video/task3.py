@@ -114,6 +114,21 @@ class ModeratePlan:
                        intervention="none", intervention_start_step=None)
 
 
+@dataclass(frozen=True)
+class ExtraPlan(ModeratePlan):
+    campaign: str = "task3-moderate-extra"
+
+    def attempts(self, scene):
+        if not 200 <= scene < 340:
+            raise ValueError("extra training scene must be in [200,339]")
+        base = 3000000 + 100*scene
+        for row in super().attempts(scene-200):
+            i = row["attempt"]
+            yield dict(row, episode_id=f"{self.campaign}/scene-{scene:04d}/attempt-{i}",
+                       scene_id=scene, split="train", scene_seed=base, seed=base+i+1,
+                       noise_seed=base+i+11)
+
+
 def collect_scene(root, plan, scene, runtime):
     directory = root / f"scene-{scene:04d}"
     directory.mkdir(parents=True, exist_ok=True)
@@ -193,16 +208,20 @@ def main():
     parser.add_argument("--low-noise", type=float)
     parser.add_argument("--moderate-noise", type=float)
     parser.add_argument("--diversity", choices=["qualification", "pilot"])
+    parser.add_argument("--extra-training", action="store_true")
     parser.add_argument("--moderate-production", action="store_true")
     parser.add_argument("--pilot", action="store_true")
     args = parser.parse_args()
-    if len(set(args.scenes)) != len(args.scenes) or any(not 0 <= i < 200 for i in args.scenes):
-        parser.error("provide distinct scenes in [0,199]")
+    valid = range(200,340) if args.extra_training else range(200)
+    if len(set(args.scenes)) != len(args.scenes) or any(i not in valid for i in args.scenes):
+        parser.error(f"provide distinct scenes in {valid}")
     pins = CollectionPlan.read(Path(__file__).resolve().parents[3] / "configs/video/libero-collection.json")
-    if args.moderate_production:
+    if args.moderate_production and args.extra_training:
+        parser.error("choose exactly one campaign")
+    if args.moderate_production or args.extra_training:
         if args.diversity or args.pilot or args.low_noise is not None or args.moderate_noise is not None:
             parser.error("moderate production is a separate fixed protocol")
-        plan = ModeratePlan(pins.policy_id, pins.policy_revision, pins.assets_revision)
+        plan = (ExtraPlan if args.extra_training else ModeratePlan)(pins.policy_id, pins.policy_revision, pins.assets_revision)
     elif args.diversity:
         if args.pilot or args.low_noise is not None or args.moderate_noise is not None or max(args.scenes) >= 60:
             parser.error("diversity requires scenes 0–59 and no legacy options")

@@ -10,21 +10,23 @@ import time
 import av
 
 from . import annotations as a
-from .task3 import ModeratePlan
+from .task3 import ExtraPlan, ModeratePlan
 
 REMOTE = "bumbershoot1:cv-task3-moderate/outputs/"
 
 
-def sync(root):
+def sync(root, remote, extra):
     receipts = root / "receipts"
     receipts.mkdir(exist_ok=True)
     subprocess.run(["rsync", "-a", "--include=scene-*/", "--include=attempt-*/",
-                    "--include=receipt.json", "--exclude=*", REMOTE+"production/", receipts], check=True)
+                    "--include=receipt.json", "--exclude=*", remote+"production/", receipts], check=True)
     rows = []
-    plan = ModeratePlan("", "", "")
+    plan = (ExtraPlan if extra else ModeratePlan)("", "", "")
     paths = sorted(receipts.glob("scene-*/attempt-*/receipt.json"))
     for path in paths:
         row = a.read(path)
+        if extra and row["scene_id"] >= 200+extra:
+            continue
         expected = list(plan.attempts(row["scene_id"]))[row["attempt"]]
         if (any(row[k] != v for k, v in expected.items())
                 or path.parent.relative_to(receipts).as_posix() != a.relative(row)):
@@ -39,7 +41,7 @@ def sync(root):
     files.write_text("".join(a.relative(r)+"/episode.mp4\n" for r in rows))
     raw = root / "raw"
     raw.mkdir(exist_ok=True)
-    subprocess.run(["rsync", "-a", "--files-from="+str(files), REMOTE+"production/", raw], check=True)
+    subprocess.run(["rsync", "-a", "--files-from="+str(files), remote+"production/", raw], check=True)
     for row in rows:
         path = raw / a.relative(row) / "episode.mp4"
         if a.digest(path) != row["video_sha256"]:
@@ -48,29 +50,38 @@ def sync(root):
             stream = video.streams.video[0]
             if stream.frames != 521 or stream.average_rate != 20:
                 raise ValueError(path)
-    return len(paths), rows
+    return sum(not extra or int(p.parent.parent.name[6:]) < 200+extra for p in paths), rows
 
 
-def run(root):
+def run(root, extra=None):
+    remote = "bumbershoot1:cv-moderate-extra/outputs/" if extra else REMOTE
+    expected = 5*extra if extra else 1000
+    final = f"labels-{extra}.jsonl" if extra else "labels.jsonl"
     root.mkdir(parents=True, exist_ok=True)
     while True:
-        count, rows = sync(root)
+        count, rows = sync(root, remote, extra)
         print("receipts", count, "timeouts", len(rows), flush=True)
         a.write_json(root / "sample.json", rows)
         a.annotate(root, rows, Decimal("5"))
         labels = [dict(a.proposal(root, r), model=a.MODEL,
                        prompt_sha256=hashlib.sha256(a.PROMPT.encode()).hexdigest()) for r in rows]
-        name = "labels.jsonl" if count == 1000 else "partial.jsonl"
+        name = final if count == expected else "partial.jsonl"
         path = root / name
         temp = root / ".next"
         temp.write_text("".join(json.dumps(r, allow_nan=False)+"\n" for r in labels))
-        if path.exists() and count == 1000 and temp.read_bytes() != path.read_bytes():
+        if path.exists() and count == expected and temp.read_bytes() != path.read_bytes():
             raise ValueError("immutable final labels differ")
         temp.replace(path)
-        subprocess.run(["ssh", "bumbershoot1", "mkdir -p ~/cv-task3-moderate/outputs/annotations"], check=True)
-        subprocess.run(["rsync", "-a", path, REMOTE+"annotations/"], check=True)
-        if count == 1000:
-            a.export(root, rows, labels=labels)
+        subprocess.run(["ssh", "bumbershoot1", "mkdir -p "+remote.split(":")[1]+"annotations"], check=True)
+        subprocess.run(["rsync", "-a", path, remote+"annotations/"], check=True)
+        if count == expected:
+            review = root
+            if extra:
+                review = root/f"review-{extra}"
+                review.mkdir(exist_ok=True)
+                if not (review/"raw").exists():
+                    (review/"raw").symlink_to("../raw",target_is_directory=True)
+            a.export(review, rows, labels=labels)
             return
         time.sleep(45)
 
@@ -78,4 +89,6 @@ def run(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    run(parser.parse_args().root)
+    parser.add_argument("--extra", type=int, choices=(50,140))
+    args = parser.parse_args()
+    run(args.root,args.extra)
