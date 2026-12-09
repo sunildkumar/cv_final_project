@@ -23,6 +23,7 @@ LABEL_OFFSET = 40
 SPLIT_SEED = 2026
 ROLES = {"development": ("train", "validation"), "test": ("test",)}
 SIZE = 256
+CAMERA = "agentview canonical RGB 256x256"
 
 
 def write_json(path, value):
@@ -71,12 +72,11 @@ def _validate_row(row):
     path = Path(row["video_path"])
     if path.is_absolute() or ".." in path.parts:
         raise ValueError(f"expected relative video path: {path}")
-    if row["fps"] != FPS or row["camera"] != "agentview":
-        raise ValueError("expected 20 Hz agentview")
-    if not isinstance(row["video_sha256"], str) or not re.fullmatch(
-        r"[a-f0-9]{64}", row["video_sha256"]
-    ):
-        raise ValueError("expected video_sha256")
+    if row["fps"] != FPS or row["camera"] != CAMERA:
+        raise ValueError(f"expected 20 Hz {CAMERA}")
+    for key in ("video_sha256", "initial_state_sha256", "plan_sha256"):
+        if not isinstance(row[key], str) or not re.fullmatch(r"[a-f0-9]{64}", row[key]):
+            raise ValueError(f"expected {key}")
     for key in ("first_frame", "last_frame", "frames_total"):
         if type(row[key]) is not int or row[key] < 0:
             raise ValueError(f"invalid {key}")
@@ -102,7 +102,17 @@ def plan_membership(rows):
     for key in ("episode_id", "video_path"):
         if len({row[key] for row in rows}) != len(rows):
             raise ValueError(f"duplicate {key}")
-    groups = group_splits(row["group_id"] for row in rows)
+    geometry_by_group = {}
+    for row in rows:
+        scene = geometry_by_group.setdefault(row["group_id"], row["initial_state_sha256"])
+        if scene != row["initial_state_sha256"]:
+            raise ValueError(f"inconsistent initial state within {row['group_id']}")
+    if len(set(geometry_by_group.values())) != len(geometry_by_group):
+        raise ValueError("duplicate initial state in distinct scene groups")
+    source_versions = {row["plan_sha256"] for row in rows}
+    if len(source_versions) != 1:
+        raise ValueError("collection plan versions differ")
+    groups = group_splits(geometry_by_group)
     retained = []
     exclusions = Counter()
     for row in sorted(rows, key=lambda row: row["episode_id"]):
@@ -147,6 +157,7 @@ def plan_membership(rows):
         "groups": groups,
         "episodes": retained,
         "attempts_total": len(rows),
+        "collection_plan_sha256": source_versions.pop(),
         "exclusions": [
             {"split": split, "reason": reason, "count": count}
             for (split, reason), count in sorted(exclusions.items())

@@ -205,6 +205,8 @@ def _read_clips(video, ranges, frames_per_clip, *, intra_only=False):
                 time_base = Fraction(frame.time_base)
                 pts = frame.pts * time_base
                 if first_pts is None:
+                    if intra_only and pts != 0:
+                        raise ValueError(f"expected zero-based timestamp: {video.path}")
                     first_pts = pts
                 elif pts <= previous_pts or abs(pts - first_pts - index / video.fps) >= time_base:
                     raise ValueError(f"frame cadence mismatch at frame {index}: {video.path}")

@@ -9,7 +9,7 @@ from cv_final_project.bottle_oracle import (
     ARMS, average_precision, fit, scores, test as evaluate_test, validation_threshold,
 )
 from cv_final_project.video.bottle_oracle_cache import (
-    LEADS, ROLES, cache_role, clip_ranges, group_splits, load_cache, plan_membership, write_json,
+    CAMERA, LEADS, ROLES, cache_role, clip_ranges, group_splits, load_cache, plan_membership, write_json,
 )
 
 
@@ -25,7 +25,9 @@ def collection_rows():
             "video_path": f"v-{g:02d}-{label:d}.mp4",
             "video_sha256": "0" * 64,
             "fps": 20,
-            "camera": "agentview",
+            "camera": CAMERA,
+            "initial_state_sha256": f"{g:064x}",
+            "plan_sha256": "1" * 64,
             "release_frame": 60,
             "first_frame": 0,
             "last_frame": 100,
@@ -56,6 +58,10 @@ def test_cutoff_arithmetic_and_shared_intersection():
     ]
     for row in plan["episodes"]:
         assert row["split"] == plan["groups"][row["group_id"]]
+    rows[1]["initial_state_sha256"] = "f" * 64
+    with pytest.raises(ValueError, match="inconsistent initial state"):
+        plan_membership(rows)
+    rows[1]["initial_state_sha256"] = rows[0]["initial_state_sha256"]
     rows[0]["last_frame"], rows[0]["frames_total"] = 90, 91
     rows[0]["release_frame"] = 60
     with pytest.raises(ValueError, match="without footage"):
@@ -67,7 +73,10 @@ def write_video(path, *, intra_only):
         stream = container.add_stream("libx264", rate=20)
         stream.width = stream.height = 256
         stream.pix_fmt = "yuv420p"
-        stream.options = {"g": "1" if intra_only else "250", "sc_threshold": "0", "bf": "0"}
+        stream.options = {
+            "g": "1" if intra_only else "250", "sc_threshold": "0", "bf": "0",
+            "tune": "zerolatency", "qp": "18",
+        }
         for i in range(101):
             pixels = np.full((256, 256, 3), 16 + 2 * i, dtype=np.uint8)
             for packet in stream.encode(av.VideoFrame.from_ndarray(pixels, format="rgb24")):
