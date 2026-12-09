@@ -29,13 +29,17 @@ The 30 scenes contain 145 eligible attempts. The 3,331 complete pairs contribute
 |---|---:|---:|---:|---:|
 | Copy | 6.7560 | .6504 | 59.08% | 0 |
 | [λ=1, epoch 8](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2g4o8kxt) | 4.4278 | .7280 | 66.56% | 1 |
+| [λ=100, epoch 24](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/vxyd1wth) | 3.9977 | .7578 | 70.08% | 0 |
 
 | Method | High-change MSE | High-change cosine | Low-change MSE | Low-change cosine |
 |---|---:|---:|---:|---:|
 | Copy | 10.8532 | .4210 | 5.4870 | .7215 |
 | λ=1 | 6.1068 | .5960 | 3.9078 | .7689 |
+| λ=100 | 5.4215 | .6476 | 3.5567 | .7919 |
 
 The λ=1 forecast reduces squared error by 34.46% overall and 43.73% on visibly changing patches. It identifies the correct future among matched alternatives 7.48 percentage points more often than copying. Copying itself substantially beats chance. Improvement is evidence of predictive information, including on changing regions. This does not establish physical understanding, causal failure prediction or better warning decisions. Scores are descriptive, single-seed validation measurements on correlated windows and classification-selected checkpoints. The matched candidates also depend on which attempts lasted long enough to supply a future clip.
+
+The λ=100 checkpoint further improves all three future-embedding metrics and reduces full MSE by 40.83% relative to copying. It was selected later in training, so this single comparison cannot isolate the effect of loss weight from training duration. Its SHA-256 is b7088399de014ed18cb43f3bf5f15a2b3954fbe44c4dd895fcb206b48cf82cbb.
 
 Artifacts live under ~/cv-embedding-audit/outputs on shared storage. The λ=1 checkpoint SHA-256 is 2ab55c62775abb1ea83db3b09596c64110b86f73c94857f6ca98eb02abdc7812.
 
