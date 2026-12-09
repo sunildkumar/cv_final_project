@@ -91,3 +91,22 @@ def test_extra_cache_verification(tmp_path):
     meta.write_text("{}")
     with pytest.raises(ValueError):
         verify(row, tmp_path)
+
+
+def test_matched_smoothing():
+    import numpy as np
+    from cv_final_project.scene_smoothing import scales, targets
+
+    widths = scales([-1, 0, 1, 8])
+    assert widths["sd"] > widths["robust"] > 0
+    data = (
+        ["f", "f", "f", "s"],
+        np.array([15, 31, 47, 47]),
+        None,
+        [0, 1, 1, 0],
+        None,
+        None,
+        [False, False, False, True],
+    )
+    y = targets(data, {"f": 95}, 0.8)
+    np.testing.assert_allclose(y, [0.158655, 0.5, 0.841345, 0], atol=1e-6)

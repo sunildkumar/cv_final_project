@@ -122,7 +122,7 @@ def metrics(data, logits, calibrate=False):
     return out
 
 
-def fit(data, val, arm, seed, n, args):
+def fit(data, val, arm, seed, n, args, smoothing=None):
     import wandb
 
     chosen = scenes(seed, n)
@@ -131,7 +131,8 @@ def fit(data, val, arm, seed, n, args):
     require(
         len(set(r[0] for r in data if r[0] in chosen)) == n, "missing training scenes"
     )
-    dest = args.output / f"{arm}-{n}-{seed}"
+    tag = arm if smoothing is None else arm + "-" + smoothing[0]["scale_method"]
+    dest = args.output / f"{tag}-{n}-{seed}"
     if (dest / "best.json").exists():
         return
     dest.mkdir(parents=True, exist_ok=True)
@@ -155,11 +156,13 @@ def fit(data, val, arm, seed, n, args):
         manifest_sha256=digest(args.manifest),
         labels_sha256=digest(args.labels),
     )
+    if smoothing is not None:
+        config.update(smoothing[0])
     run = wandb.init(
         entity="cv-final-project",
         project="libero-forecasting",
         config=config,
-        name=f"curve-{arm}-moderate-n{n}-seed{seed}-{uuid.uuid4().hex[:8]}",
+        name=f"curve-{tag}-moderate-n{n}-seed{seed}-{uuid.uuid4().hex[:8]}",
         reinit=True,
     )
     torch.manual_seed(seed)
@@ -179,6 +182,8 @@ def fit(data, val, arm, seed, n, args):
     optimizer = torch.optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
     xx, yy = x[valid], torch.tensor(y[valid], dtype=torch.float32)
     w = torch.from_numpy(weights(ids[valid], y[valid]))
+    if smoothing is not None:
+        yy = smoothing[1](train)[valid]
     best = None
     for epoch in range(1, 61):
         model.train()
