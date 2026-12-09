@@ -31,3 +31,9 @@ hashes. They contain scene hashes and receipt hashes instead. Enforce image
 disjointness when present and rely on the data agent's separate receipt-level
 audit for this collection. Added local staged-versus-shared tensor equality
 coverage. All 23 focused tests passed.
+
+The first repeat contribution implemented and unit-tested paired first-alert
+agreement but omitted the helper from the CSV export. A missing-column check
+caught this. Added it to the export, exercised the full rescoring path and
+verified the counts against an independent direct calculation. All 11 tests
+in the raw-token module passed.

@@ -141,6 +141,12 @@ def test_three_arm_seal_and_held_out_replay(tmp_path, monkeypatch):
                                      "--freeze", str(tmp_path / "catalog.json"), "--pair",
                                      str(tmp_path / "raw"), str(tmp_path / "aux")])
     raw_compare.main()
+    from cv_final_project.raw_repeat import rescore
+    repeated = tmp_path / "repeat.jsonl"
+    repeated.write_text(json.dumps(next(r for r in labels if r["split"] == "val")) + "\n")
+    comparison = list(rescore(tmp_path / "aux", repeated))
+    assert len(comparison) == 4
+    assert all(r["first_primary_only"] == r["first_repeat_only"] == 0 for r in comparison)
     training.main([*test, "--catalog", str(tmp_path / "catalog.json")])
     metrics = json.loads((tmp_path / "aux-test/metrics.json").read_text())
     assert metrics["windows"] == 24 and metrics["active_windows"] == 32
