@@ -98,6 +98,9 @@ def analyze(root, labels, horizons=HORIZONS, draws=2000):
             reference = unique
         np.testing.assert_array_equal(reference, unique)
         weights = np.vstack((np.ones(n, int), np.random.default_rng(2026).multinomial(n, [1/n]*n, draws)))
+        validation = {k: json.loads((root / f"h{h}" / k / "metrics.json").read_text())["ap"]
+                      for k in scores if k != "clock"}
+        winner = max(validation, key=validation.get)
         result[h] = {}
         for i, (scope, mask) in enumerate((("overall", np.ones(len(y), bool)), ("pre", before))):
             if scope == "pre" and not h:
@@ -107,7 +110,7 @@ def analyze(root, labels, horizons=HORIZONS, draws=2000):
             estimates = {k: bootstrap_ap(y[mask], p[mask], indices[mask], weights) for k, p in scores.items()}
             for k, values in estimates.items():
                 np.testing.assert_allclose(values[0], published[k][i], atol=1e-8)
-            result[h][scope] = dict(windows=int(mask.sum()), positives=int(y[mask].sum()),
+            result[h][scope] = dict(winner=winner, validation_ap=validation[winner], windows=int(mask.sum()), positives=int(y[mask].sum()),
                 prevalence=float(y[mask].mean()), scenes=n,
                 ap={k: interval(v) for k, v in estimates.items()},
                 differences={f"{a} vs {b}": interval(estimates[a]-estimates[b]) for a,b in contrasts(h)})
@@ -182,6 +185,47 @@ def plot_effects(result, output):
     plt.close(fig)
 
 
+def plot_selected(result, output):
+    """Keep selection fixed by validation overall AP for both panels."""
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import PercentFormatter
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5))
+    fig.subplots_adjust(left=.08, right=.98, top=.86, bottom=.23, wspace=.14)
+    series = [("prevalence", "Positive share", "#92979d", ":"),
+              ("clock", "Elapsed time", "#343a40", "--"),
+              ("dino-mlp-0", "Latest image", "#8960b4", "-"),
+              ("winner", "Validation-selected model", "#027f76", "-")]
+    for ax, scope, title in zip(axes, ("overall", "pre"), ("All eligible observations", "Before onset, plus successes")):
+        hs = sorted(h for h in result if scope in result[h])
+        x = np.asarray(hs)/20
+        rows = [result[h][scope] for h in hs]
+        for key, label, color, style in series:
+            if key == "prevalence":
+                y = [r[key] for r in rows]
+            else:
+                stats = [r["ap"][r["winner"] if key == "winner" else key] for r in rows]
+                y = [s["value"] for s in stats]
+                if key == "winner" and stats:
+                    lo, hi = np.asarray([s["interval"] for s in stats]).T
+                    ax.fill_between(x, lo, hi, color=color, alpha=.12)
+            ax.plot(x, y, marker="o", ms=5, color=color, ls=style, lw=2, label=label)
+        ax.set_title(title, loc="left", weight="bold")
+        ax.set(xlabel="Forecast horizon (seconds)", xlim=(-.12, 4.95), ylim=(0, 1.03),
+               xticks=np.asarray(HORIZONS)/20)
+        ax.yaxis.set_major_formatter(PercentFormatter(1))
+        ax.grid(axis="y", alpha=.2)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("Average precision")
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=4, frameon=False,
+               bbox_to_anchor=(.5,.045))
+    fig.text(.5, .025, "Shading shows 95% scene bootstrap intervals. Eligible observations change with horizon.",
+             ha="center")
+    for suffix in ("png", "pdf"):
+        fig.savefig(output / f"selected.{suffix}", dpi=180)
+    plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("root", "labels", "output"):
@@ -191,6 +235,7 @@ def main():
     result = analyze(args.root, args.labels, args.frames)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "summary.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n")
+    plot_selected(result, args.output)
     plot_effects(result, args.output)
     for auxiliary in (False, True):
         plot(result, args.output, auxiliary)

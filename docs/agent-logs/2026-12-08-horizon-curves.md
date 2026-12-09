@@ -21,3 +21,11 @@ The user requested the horizon sweep. No human verification is recorded.
 
 CPU fixtures check ties, scene multiplicity, undefined bootstrap samples
 and omission of zero-horizon auxiliary variants. Results pending.
+
+[PR #59](https://github.com/sunildkumar/cv_final_project/pull/59) includes
+the [analysis report](../experiments/horizon-curves.md). The first post-test
+audits encountered a stale coverage field in the training agent's print
+statement. The agent fixed the display at cd6dfad. Codex reran both audits
+from a separate checkout, preserving the pinned fit revision and original
+failure logs. Both 3.2-second and zero-second cohorts passed. Two extra CPU
+queues helped finish the original 3.2-second tests during a staggered freeze.
