@@ -98,3 +98,32 @@ for architecture comparisons. These models operate causally on cached clips
 from decoded videos. The source videos can use inter-frame compression
 across observation boundaries. Equivalence to raw live camera input has
 not been established. No effect size from compression has been measured.
+
+## Priority result at 3.2 seconds
+
+The [per-run table](task3-horizon-results.csv) records every operating point,
+checkpoint epoch, AP, balanced accuracy, alert counts, auxiliary error and
+W&B link. The validation winners use the residual objective. On the original
+collection, RNN validation AP was 0.9623. On moderate, GRU validation AP was
+0.9860. Test comparisons keep those choices fixed.
+
+| Collection | Model | Pooled AP | Pre-onset AP | Timely first alerts | Success alarms |
+|---|---|---:|---:|---:|---:|
+| Original | Clock | .877 | .190 | 4/46 | 4/100 |
+| Original | Latest DINO | .953 | .390 | 8/46 | 2/100 |
+| Original | RNN + auxiliary | .966 | .483 | 17/46 | 3/100 |
+| Moderate | Clock | .948 | .362 | 0/98 | 3/44 |
+| Moderate | Latest DINO | .969 | .490 | 16/98 | 6/44 |
+| Moderate | GRU + auxiliary | .970 | .530 | 46/98 | 7/44 |
+
+Original pooled AP covers 2,336 windows, with 1,056 positives. Removing
+already-failed observations leaves 178 positives among 1,458 windows.
+Moderate goes from 2,263/3,257 to 389/1,383. The shift in prevalence alone
+can change AP. Compare models within each column and collection.
+
+Of 46 original failures the selected RNN alerted too early on six, at or
+after onset on 22, and missed one. Of 98 moderate failures the GRU alerted
+too early on 14 and at or after onset on 38. Its test false-alarm rate of
+15.9% exceeds the validation target substantially. The selected models show
+anticipatory ranking signal, with limited timely coverage and imperfect
+threshold transfer. This does not establish an auxiliary-loss advantage.
