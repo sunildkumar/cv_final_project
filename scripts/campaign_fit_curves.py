@@ -118,7 +118,11 @@ def verify_wandb(items, out, provisional):
         )
         if run.state != "finished":
             raise ValueError((s["run"], run.state))
-        history = list(run.scan_history(keys=["epoch", *KEYS], page_size=100))
+        # The initialization probe can appear as an all-null row.
+        history = [
+            row for row in run.scan_history(keys=["epoch", *KEYS], page_size=100)
+            if any(row.get(k) is not None for k in ["epoch", *KEYS])
+        ]
         if len(history) != len(rows):
             raise ValueError((s["run"], len(history), len(rows)))
         for a, b in zip(history, rows):
