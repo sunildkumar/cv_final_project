@@ -40,9 +40,9 @@ Post-native continuation follows the original release-relative rules. All
 completed attempts are retained regardless of outcome. The group is the
 independent unit within this neighborhood of the simulator.
 
-The execution revision is `cba539d138c46835e4521054a3569ffbe01ccadb`. Its
+The execution revision is `e6c3ca3a77a8b73d985bdc427e8f3ba0975dbd88`. Its
 scale dispatch SHA-256 is
-`a8821a9f6e25a00b1722a7a354690290c218c443b4d1000dd8887ad0391ac7e8`
+`e5053460758804af155ae1145cc0b79f68237825f35fa935c2ca248c394e579a`
 (raw file bytes). The Linux environment and `server/uv.lock` match the
 original collection, using Python 3.12, the pinned CUDA/LeRobot environment,
 and `uv run --locked --no-sync`. The runtime looks up the pinned model and
@@ -88,4 +88,29 @@ qualification starts are checked for overlap only.
 
 ## Verification and results
 
-Collection results are pending.
+The first two hardware smokes replayed the original protocol at revision
+`63b6b1c09849daa85cbabdc11f4297ff9aa304ff` under the original dispatch
+SHA-256 `a8821a9f6e25a00b1722a7a354690290c218c443b4d1000dd8887ad0391ac7e8`.
+Their first launch stopped before runtime admission because the agent forced
+Hugging Face offline mode. The retry restored the original pinned lookup.
+See `failed-smoke-offline/` for the failed commands and logs.
+
+| Smoke board | Scene | Attempts | Native success by 300 actions | Eligible stable releases | Admitted seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BS1 GPU 0 RTX 3090 | 910 | 5 | 3 | 3 | 69.89 |
+| BS2 GPU 0 RTX 4090 | 911 | 5 | 1 | 1 | 71.50 |
+
+The remaining six smoke attempts missed the lifted grasp. The independent raw
+geometry audit reproduced all ten labels and action perturbations. Reset
+verification reconstructed 203 distinct reference starts from the original
+manifests and compared the smoke's realized resets against them. The paired
+audit summary is `audit-kit/smoke-paired.json` (SHA-256
+`3747c694e55dc9e6225a981c3b36ee7cab099960025aa01816c27c17cc105a2b`).
+The sealer additionally replayed scene 910 at the production source in
+`audit-kit/hardlink-fixture/`. All five videos resolved inside the manifest
+root, referred to the original file content, and preserved the original
+manifest hash.
+
+The added BS2 GPU 1 is being smoke-tested with scene 912. Training collection
+is in progress on four other qualified boards. Fresh held-out collection
+and evaluation are pending.

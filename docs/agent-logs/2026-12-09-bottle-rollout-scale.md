@@ -27,14 +27,18 @@ No human code review or implementation is recorded for this PR.
 
 ## Verification and evidence
 
-- `make test PYTEST_ARGS=-q` reported 216 passed and 27 skipped locally.
+- `make test PYTEST_ARGS=-q` reported 221 passed and 27 skipped locally.
 - Python bytecode compilation, shell syntax and `git diff --check` passed.
 - Shared runtime lock and source checks completed. The approved five physical
   GPUs matched the original UUIDs and were idle at preflight.
+- Original physical reset audit verified all 203 original references.
+- Two hardware smokes completed and passed all ten raw telemetry,
+  video and label checks. A hardlink replay verified all five sample
+  paths remained inside the consumer manifest root.
 - [Experiment plan, runtime and evidence](../experiments/goal2-bottle-scale.md)
 
 ## Remaining limitations
 
-GPU smoke, scaled collection, raw artifact audits, and release receipts are
-pending. The simulator neighborhood and hardware-dependent rollout limitations
+The additional board smoke, scaled collection, final split audits, and release
+receipts are pending. The simulator neighborhood and hardware-dependent rollout limitations
 remain those of the original collection.
