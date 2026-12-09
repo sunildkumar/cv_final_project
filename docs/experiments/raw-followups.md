@@ -101,3 +101,22 @@ The original raw head reached training pre-onset AP .795 and validation
 one-block control, keeping width, initialization seed, optimizer and
 selection unchanged. Removing the second block reduces capacity and also
 changes the computation available to the CLS token.
+
+### Nested data comparison
+
+Preserve 140 original training scenes, then 190 and 280 nested scenes.
+The validation and test sets stay unchanged. Before seeing either expanded
+result, prioritize matched raw and pooled fits at all three sizes. Repeat
+unit auxiliary fits as resources permit. Use seed 2026, the original arm
+settings and full training sets. Compare observed and active validation
+pre-onset AP and deployment alarm sensitivity against same-hardware controls.
+A larger set also gives more optimizer updates per epoch, and annotation
+missingness can differ. This comparison does not isolate those mechanisms.
+
+Use the intermediate manifest and labels as a required prefix when staging
+the largest set. Reuse identical arrays by content hash in private local
+storage, cap local staging to leave host disk headroom, and read overflow
+from verified shared arrays. This changes storage placement only. Preserve
+the shuffled sample order. The two GPU types showed different CUDA RNG
+digests despite matching initial weights and sample order, motivating
+additional same-host controls for architecture and loss comparisons.

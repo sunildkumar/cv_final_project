@@ -348,6 +348,10 @@ def run(args):
         for row in rows:
             if row["scene_id"] >= 200:
                 path = Path(args.local_extra) / (row["sha256"] + ".npy")
+                if args.allow_shared_extra and not path.exists():
+                    if digest(row["path"]) != row["sha256"]:
+                        raise ValueError("changed shared extension array")
+                    continue
                 if digest(path) != row["sha256"]:
                     raise ValueError(f"changed local stage {path}")
                 release_pages(path)
@@ -453,6 +457,7 @@ def main(argv=None):
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--labels", type=Path)
     parser.add_argument("--catalog")
+    parser.add_argument("--allow-shared-extra", action="store_true")
     parser.add_argument("--local-extra")
     parser.add_argument("--base-manifest")
     parser.add_argument("--base-labels")
