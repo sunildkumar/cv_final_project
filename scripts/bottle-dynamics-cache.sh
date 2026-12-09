@@ -16,13 +16,17 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$root"
 [[ "$role" == development || "$role" == test ]]
 [[ "$shard" =~ ^[0-3]$ && "$index" =~ ^[0-3]$ ]]
-[[ "$(hostname -s)" == bumbershoot1 && "$(git rev-parse HEAD)" == "$source" ]]
+host=$(hostname -s)
+[[ "$(git rev-parse HEAD)" == "$source" ]]
 [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
-case "$index" in
-    0) uuid=GPU-9d7d0333-b823-a27a-69fc-70ce1a017cb4 ;;
-    1) uuid=GPU-d6f4515f-7164-b3ca-620a-ac9b718e9219 ;;
-    2) uuid=GPU-f5853a3d-11f2-4eb8-a689-e62bc471e8dc ;;
-    3) uuid=GPU-f7e4ab6a-cbae-86d5-300c-d0acd872e784 ;;
+case "$host:$index" in
+    bumbershoot1:0) uuid=GPU-9d7d0333-b823-a27a-69fc-70ce1a017cb4 ;;
+    bumbershoot1:1) uuid=GPU-d6f4515f-7164-b3ca-620a-ac9b718e9219 ;;
+    bumbershoot1:2) uuid=GPU-f5853a3d-11f2-4eb8-a689-e62bc471e8dc ;;
+    bumbershoot1:3) uuid=GPU-f7e4ab6a-cbae-86d5-300c-d0acd872e784 ;;
+    bumbershoot2:0) uuid=GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6 ;;
+    bumbershoot2:1) uuid=GPU-78f61f97-3526-216d-f682-95adf299afe8 ;;
+    *) exit 2 ;;
 esac
 [[ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["role"])' "$plan")" == "$role" ]]
 if [[ "$role" == test ]]; then
@@ -49,7 +53,8 @@ used=$(nvidia-smi -i "$uuid" --query-gpu=memory.used --format=csv,noheader,nouni
         "host_lock=$host_lock" "project_lock=$project_lock" "source=$source" "utc=$(date -u -Is)" \
         "plan=$plan" "footage=$footage" "stage=$stage" "shard=$shard" "batch_size=4" > "$admission"
 )
-sha256sum "$plan" "$root/encoder-cu128/uv.lock" >> "$admission"
+sha256sum "$plan" "$root/encoder-cu128/uv.lock" \
+    "$root/src/cv_final_project/video/"{bottle_dynamics_cache,bottle_oracle_cache,encoder,folder_cache}.py >> "$admission"
 nvidia-smi -i "$uuid" --query-gpu=name,driver_version,memory.used,memory.total --format=csv,noheader >> "$admission"
 finish() {
     rc=$?
