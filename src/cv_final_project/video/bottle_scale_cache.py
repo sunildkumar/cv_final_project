@@ -247,7 +247,7 @@ def main():
     temporary = args.output.with_suffix(".tmp.json")
     write_json(temporary, result)
     try:
-        temporary.link(args.output)
+        args.output.hardlink_to(temporary)
     finally:
         temporary.unlink()
 
