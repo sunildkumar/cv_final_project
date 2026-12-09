@@ -72,6 +72,7 @@ def rescore(fit, repeat_path):
         for source, times in (("primary", common), ("repeat", repeat)):
             yield dict(fit=str(fit), mode=mode, reference=source, excluded=len(primary) - len(common),
                        repeat_sha256=digest(repeat_path), **score(group, times, threshold),
+                       **agreement(group, common, repeat, threshold),
                        **common_pre(group, common, repeat, times))
 
 
