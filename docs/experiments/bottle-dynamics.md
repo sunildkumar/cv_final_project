@@ -230,8 +230,12 @@ both frozen dynamics states. Its SHA-256 is
 The read-only `selection-freeze.sha256` in the run directory has SHA-256
 `e97b7f3805b2e99bca722efd8eab94d5e7f543215f3f491fda2889d657c7796c` and
 binds the selections, checkpoints, curves, development predictions and
-cache audit before any new test cache was opened.
-
+cache audit before any new test cache was opened. The independent
+development check verified both checkpoint choices and all 20 probe
+selections and their saved threshold metrics. It independently refit
+the four primary-lead probes. The receipt is
+`independent-audit/development.log`, SHA-256
+`136b7d68f67c06005598a1f97054c434c5ccacef57c1289adae2edaddea975b0`.
 
 ## Held-out results
 
