@@ -52,6 +52,15 @@ No human diagnosis, code, or review recorded.
   independently matched the dispatch and split-level eligibility checks and
   froze 462 eligible attempts. Development encoding began on the qualified
   physical GPU while the test feature cache was absent.
+- After the tracking correction, all 45 development candidates ran. The
+  independent audit checked scaling, histories, chosen states and validation
+  thresholds, and sealed all 15 checkpoints before test encoding.
+- The held-out score covered 60 attempts from 24 scenes. At the primary
+  lead, balanced accuracy gained 25.1 percentage points with a paired
+  95% interval of +9.1 to +40.9. An independent audit reloaded the sealed
+  weights, checked test logits, and verified the metrics and bootstrap.
+  Both GPU leases were released, and the final PNG and PDF were inspected.
+  [Results and reproduction](../experiments/libero-bottle-oracle.md#held-out-results).
 
 ## Remaining limitations
 

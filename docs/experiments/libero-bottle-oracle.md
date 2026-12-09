@@ -124,8 +124,11 @@ The development cache has 402 planned attempts, including 321 train
 (218 positive and 103 negative) and 81 validation (57 positive and 24 negative).
 [Collection PR](https://github.com/sunildkumar/cv_final_project/pull/72).
 
-The experiment runs on `bumbershoot2` from `~/cv-bottle-oracle` at
-`f370d37be360e3de82867212cdbba2f1b8b2a389`. The run artifacts are at
+Both encodes ran on `bumbershoot2` from `~/cv-bottle-oracle` at
+`f370d37be360e3de82867212cdbba2f1b8b2a389`. The successful fit and score
+used `~/cv-bottle-oracle-fitting` at
+`90ac4652892413a235e4dfe9621424fed53aa42f`. The encoder files and lockfiles
+were byte-identical across those revisions. The run artifacts are at
 `/millcreek/home/sunil/cv-bottle-oracle/outputs/production-f370d37.JWsvHZ`.
 Use the repository's locked training and encoder runtimes. The encoder
 used uv 0.11.17 and encoder lock SHA-256
@@ -134,19 +137,152 @@ The GPU wrappers verify the physical device and both lock conventions.
 The CPU wrapper uses the project W&B team `cv-final-project`. Environment
 paths and the exact stage order are in `outputs/RECOVERY.md` on the host.
 
+## Reproduction
+
+The raw manifests, output checksums, clips, fitted states, W&B logs and held-out
+predictions are available in the recorded server directories. From the two
+pinned checkouts on `bumbershoot2`, use a fresh run directory and preserve the
+role gates and physical GPU lease checks. The commands reuse the frozen data
+and dataset verification scripts on the server.
+
 ```bash
 cd ~/cv-bottle-oracle
-stage="$PWD/outputs/production-f370d37.JWsvHZ"
+encoder="$PWD"
 producer=/millcreek/home/sunil/cv-bottle-data/outputs/production
+stage=$(mktemp -d "$encoder/outputs/oracle-reproduction.XXXXXX")
 head=f370d37be360e3de82867212cdbba2f1b8b2a389
-sha256sum -c "$stage/production-freeze.sha256"
+uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
+export BOTTLE_ORACLE_FIT_ROOT="$HOME/cv-bottle-oracle-fitting"
+CUDA_VISIBLE_DEVICES='' PYTHONPATH="$encoder/src" \
+  UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/s5-encoder-parallel-cu128" \
+  "$uv" run --project encoder-cu128 --locked --no-sync python \
+  outputs/production_freeze.py "$producer/manifest.jsonl" \
+  outputs/goal2-bottle-dispatch.json "$stage/plan.json"
+mkdir "$stage/development"
 bash outputs/gpu_stage.sh development "$stage/plan.json" "$producer" \
   "$stage/development" "$head"
 test ! -e "$stage/test/cache"
 bash outputs/cpu_stage.sh fit "$stage/plan.json" "$stage/development/cache" \
-  "$stage/fitted" --wandb online
+  "$stage/fitted-retry1" --wandb online
+mkdir "$stage/test"
+audit() (
+  cd "$BOTTLE_ORACLE_FIT_ROOT"
+  export CUDA_VISIBLE_DEVICES='' OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+  export UV_PROJECT_ENVIRONMENT="$HOME/cv-task3-horizons/training/.venv"
+  "$uv" run --project training --locked --no-sync python "$encoder/outputs/audit_selection.py" \
+    "$stage/plan.json" "$stage/development/cache" "$stage/fitted-retry1/selection.json" \
+    "$stage/test/selection-freeze.sha256" "$@"
+)
+audit
+bash outputs/gpu_stage.sh test "$stage/plan.json" "$producer" "$stage/test" "$head"
+sha256sum -c "$stage/test/selection-freeze.sha256"
+bash outputs/cpu_stage.sh test "$stage/plan.json" "$stage/development/cache" \
+  "$stage/test/cache" "$stage/fitted-retry1/selection.json" "$stage/scored" --wandb online
+audit "$stage/scored" "$stage/test/cache"
+uv run --no-project --python 3.12 --with matplotlib==3.10.7 python \
+  scripts/plot-bottle-oracle.py "$stage/scored/results.json" "$stage/scored/bottle-oracle-results"
 ```
 
-These commands use fresh stage directories for a reproduction. The held-out
-encode requires the selection checksum receipt. The receipt is generated only
-after independent verification of the fitted states and validation results.
+## Fitting and selection evidence
+
+The development encode produced `[402, 2, 5, 1024]` float32 features with
+SHA-256 `e83e5639505d42f63a79ebde9a8ce186ecda9ded2250d9bd3f90f4211f886903`.
+The first fit stopped after logging the first arm and lead because the
+installed W&B client uses `Run.url`. It left no saved checkpoint or selection.
+The fresh retry used NumPy 2.5.5 and W&B 0.31.2 and completed all 45 candidate
+fits at the same settings. [Incomplete W&B run](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/fweq17qq).
+
+An independent audit recomputed train-only scaling, all 15 validation
+scores, and the selected update, L2 and decision threshold for every
+arm and lead. It verified the 45 loss histories and hashed all fitted
+states and histories before the held-out cache was created. The SHA-256
+of `fitted-retry1/selection.json` is
+`1464781106cc424ce33353324f0ccf8e00c651328209949913a67956c73057d5` and the
+SHA-256 of `test/selection-freeze.sha256` is
+`aed5c3a12b668aa492631b45287a1b437c7253084b7282df96063b0940f9a551`.
+All arms had 2,049 trainable parameters and centered training rank 320 at
+all leads. The current-only head at 2.0 s selected the zero-initialized
+state. [W&B curves](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle).
+
+| Arm at 0.8 s | Selected L2 | Updates | Validation balanced accuracy | Validation loss curve |
+| --- | ---: | ---: | ---: | --- |
+| Current only | 1.0 | 63 | 62.7% | [W&B](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/w8nmkn2p) |
+| Current + actual future | 0.1 | 42 | 85.0% | [W&B](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/og35r78p) |
+| Actual future only | 0.1 | 33 | 89.7% | [W&B](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/qeseaoga) |
+
+
+## Held-out results
+
+At the prespecified 0.8 s cutoff, adding actual future frames increased
+balanced accuracy from **59.2% to 84.3%**. The paired gain was
+**25.1 percentage points** (95% scene-bootstrap interval **+9.1 to +40.9**).
+Average precision rose from 77.2% to 95.8%, a paired gain of 18.5 points
+(95% interval +4.6 to +27.5). The actual-future-only diagnostic reached
+84.3% balanced accuracy and 94.8% average precision at this cutoff.
+[Held-out W&B run](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/og5yzltf).
+
+| Split | Assigned scenes | Eligible scenes | Eligible attempts | Positive | Negative | Unobserved release | Incomplete clip intersection |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Train | 140 | 109 | 321 | 218 | 103 | 378 | 1 |
+| Validation | 30 | 27 | 81 | 57 | 24 | 69 | 0 |
+| Test | 30 | 24 | 60 | 38 | 22 | 90 | 0 |
+
+The test no-information baselines were 50.0% balanced accuracy and 63.3%
+average precision. Scores and gains below use the same 60 test attempts
+from 24 scenes. Gains are in percentage points. Brackets show 95% scene
+bootstrap intervals. All 2,000 draws contained both labels.
+
+### Balanced accuracy
+
+| Lead before release | Current only | Current + actual future | Actual future only | Paired oracle gain (pp) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.2 s | 64.2% [52.1, 76.9] | 90.2% [81.7, 96.8] | 83.6% [71.6, 93.9] | +26.0 [+8.3, +41.2] |
+| 0.4 s | 63.4% [48.7, 76.5] | 82.3% [72.9, 90.8] | 82.4% [74.7, 93.0] | +18.9 [+3.4, +35.3] |
+| 0.8 s | 59.2% [45.4, 72.1] | 84.3% [74.3, 94.0] | 84.3% [74.3, 96.5] | +25.1 [+9.1, +40.9] |
+| 1.6 s | 55.5% [44.1, 67.9] | 63.9% [49.8, 76.8] | 69.4% [55.7, 81.6] | +8.4 [-4.3, +19.9] |
+| 2.0 s | 50.0% [50.0, 50.0] | 65.4% [52.2, 78.6] | 57.1% [45.4, 69.5] | +15.4 [+2.2, +28.6] |
+
+### Average precision
+
+| Lead before release | Current only | Current + actual future | Actual future only | Paired oracle gain (pp) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.2 s | 76.9% [65.6, 90.7] | 97.6% [94.7, 99.6] | 96.2% [90.1, 99.4] | +20.7 [+7.3, +31.5] |
+| 0.4 s | 82.1% [69.3, 93.0] | 93.1% [85.1, 99.5] | 89.9% [80.9, 99.2] | +11.0 [+0.9, +22.6] |
+| 0.8 s | 77.2% [67.9, 90.6] | 95.8% [89.4, 99.7] | 94.8% [86.8, 99.9] | +18.5 [+4.6, +27.5] |
+| 1.6 s | 74.8% [64.3, 89.0] | 79.8% [65.5, 92.1] | 84.0% [74.5, 94.8] | +5.0 [-8.4, +16.3] |
+| 2.0 s | 63.3% [48.6, 77.4] | 78.5% [62.8, 91.7] | 72.8% [58.5, 88.2] | +15.1 [+4.3, +27.4] |
+
+### Audit and artifacts
+
+The held-out cache had shape `[60, 2, 5, 1024]` and payload SHA-256
+`313a8372718394da5075f928bc3c0f449453d81510ae6b6e400ef07d8b74a85a`.
+Both GPU leases were released after each encode. The fixed test score
+completed after reading back all sealed checkpoint hashes. The independent
+audit checked test/cache ancestry, zero development/test clip fingerprint
+overlap, the held-out membership, and logits reconstructed from every
+sealed checkpoint. It independently recalculated all point metrics, the
+paired differences and confidence intervals, checked the full resample
+indices, and recomputed metrics for 16 sampled draws.
+
+In the recorded run directory, `scored/results.json` has SHA-256
+`57876162f7e4815ba31fd37d00a6020322fe00e360bc8864c9231e85645de222`.
+`scored/predictions-and-bootstrap.npz` has SHA-256
+`1bb1a191e211b1bb891b9e5a0a082d3b6987371d57de61d0020fa9fed980a38b`.
+`scored/independent-audit.log`, `scored/bottle-oracle-results.png`,
+`scored/bottle-oracle-results.pdf` and the figure checksums are in the
+same directory. The PNG and rendered vector PDF were inspected.
+
+### Limits
+
+Eligibility conditions the result on a measured release with enough history.
+Only 462 of 1,000 attempts qualify, including 60 of 150 designated test
+attempts. The 0.2 s and 0.4 s oracle clips overlap the endpoint's stability
+window. The primary lead uses actual post-release frames that end before
+that window. The matched design equalizes parameter count and nominal
+regularization, and the duplicated baseline slots change the penalty on
+an effective single-vector coefficient.
+
+At 1.6 s the paired intervals crossed zero for both metrics. The other lead
+estimates are secondary and use pointwise intervals. This single-fit protocol measures
+sampling variation for fixed heads on these simulated scenes. Its scope
+is one task, one data collection and observed actual future video.
