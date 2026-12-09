@@ -24,3 +24,9 @@ lead variants. The four paired mean differences also matched. The training
 agent supplied the bootstrap intervals. Three CPU boundary tests passed.
 
 Codex inspected the single-slide comparison against the 12 sealed test rows.
+
+The separately released scaling catalog authorized seven pooled scores
+and one raw score. Codex reconstructed the seven pooled exports and
+independently reproduced all 72 paired scene intervals, including the
+narrow control. The scaling chart and AP companion were visually checked.
+The raw job was queued separately.

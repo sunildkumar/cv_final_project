@@ -107,3 +107,40 @@ For a single slide comparing timely and false alarms at the common
 `uv run --locked --with matplotlib==3.11.2 python scripts/plot_pooled_alarm_tradeoff.py /tmp/test-horizons.csv outputs/warnings/test`.
 The chart shows each seed and its group mean. Thresholds remain frozen
 from validation.
+
+## Sealed scene-count comparison
+
+The separate scaling release uses the same 98 timed failures and 44
+successes. For pooled heads trained and scored at 3.2 seconds, the mean
+of seeds 2026–2028 changed as follows. AP uses all active clips or its
+pre-onset subset. Each run retains its own fixed validation threshold.
+
+| Train scenes | Timely | Successful alarms | All AP | Pre-onset AP |
+|---:|---:|---:|---:|---:|
+| 140 | 8.8% | 10.6% | .9695 | .4353 |
+| 190 | 17.3% | 10.6% | .9760 | .4738 |
+| 280 | 20.1% | 9.8% | .9769 | .4883 |
+
+Doubling scenes improved timely warnings by 11.22 percentage points
+(paired 95% scene interval 5.90 to 17.32). Requiring at least 0.8 seconds
+of lead reduced the difference to 2.72 points (0.00 to 5.80). More data
+helped near onset, with weaker evidence for additional reaction time.
+Actual successful-rollout alarms changed by −0.76 points (−3.47 to 1.71).
+These intervals condition on the three seeds and thresholds.
+
+The seven new pooled checks include six scaling fits and one narrow
+control. Scoring used revision 76124bf, the RTX 3090 and
+`seals/scaling-narrow.json`, whose SHA256 is
+`0d406a734ce444cff184802b377c49b4f1a43b4f0dbcb8053ec409e99829c4eb`.
+Use the previous test commands with this catalog and restrict the loop
+to pooled entries. For each expansion n in 50 and 140, use the archived
+`~/cv-moderate-extra/outputs/merged-$n/{tokens,labels}.jsonl` and stage
+`$root/pooled-test-$n.npz`. Both restaged archives matched the base
+means. Narrow uses the original paths. Run links and the selection
+protocol are in the training campaign tables.
+
+```sh
+uv run --no-project python scripts/audit_scaling_holdout.py "$root" "$manifest" "$labels" "$five" /tmp/test-scaled-pooled.csv
+uv run --locked python scripts/audit_scaling_intervals.py "$root" "$manifest" "$labels" "$five" /tmp/test-pooled-intervals.csv
+uv run --locked --with matplotlib==3.11.2 python scripts/plot_pooled_alarm_tradeoff.py /tmp/test-horizons.csv outputs/warnings/test --scaling /tmp/test-scaled-pooled.csv
+```
