@@ -210,6 +210,13 @@ def audit(root, data, h):
                 for mode in ("observed", "fixed", "active"):
                     labels = support(episodes, h, mode)
                     row, boundary = summary(episodes, h, labels, full[source], threshold)
+                    row.update(static_ap_delta=0., static_flips=0)
+                    if name.startswith("reset-") and source == "model":
+                        canonical = {k: full[source][k[0],15] for k in labels}
+                        check(max(abs(canonical[k]-full[source][k]) for k in labels) <= 1.2e-7, folder)
+                        row["static_ap_delta"] = abs(row["ap"]-ap((canonical[k], y) for k,y in labels.items()))
+                        row["static_flips"] = sum((canonical[k]>=threshold) != (full[source][k]>=threshold)
+                                                  for k in labels)
                     if mode == "observed":
                         if split == "val":
                             check(boundary == threshold, folder)
