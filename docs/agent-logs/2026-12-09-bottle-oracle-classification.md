@@ -35,7 +35,10 @@ No human diagnosis, code, or review recorded.
 - The pinned encoder on `bumbershoot2` GPU 1 produced the two-attempt cache
   with shape `[2, 2, 5, 1024]`. Cache receipt, shape, finiteness and distinct
   clip fingerprints passed. Both GPU locks were released after exit.
-- The production run is pending the sealed collection manifest.
+- The collection audit accepted 200 starts and 1,000 attempts. The oracle
+  independently matched the dispatch and split-level eligibility checks and
+  froze 462 eligible attempts. Development encoding began on the qualified
+  physical GPU while the test feature cache was absent.
 
 ## Remaining limitations
 

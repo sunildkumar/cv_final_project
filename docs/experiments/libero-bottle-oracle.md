@@ -105,3 +105,48 @@ python -m cv_final_project.video.bottle_oracle_cache encode \
   outputs/smoke-audit-replay/fixture-plan.json ../cv-bottle-data/outputs/smoke \
   outputs/smoke-audit-replay/cache --role development --batch-size 4
 ```
+
+## Production freeze
+
+The [collection study](https://github.com/sunildkumar/cv_final_project/pulls?q=is%3Apr+goal2+bottle)
+accepted 1,000 attempts from 200 independently generated starts. Its audited
+manifest SHA-256 is
+`1add7bc382e4d35a5913178346004ed52ecbd209f25245aaa194c4a94978e6db` and the
+acceptance receipt SHA-256 is
+`12b60a5b228ded2b5a6c534aa582d59747856ea4db98800227a6193267add164`.
+The frozen dispatch allocated 28 train, six validation and six test scenes
+on each collection worker. The oracle independently checked all 1,000
+attempt IDs, original device assignments, split membership, and eligibility
+counts against the collection audit. The cross-arm intersection contains
+462 attempts. The 140/30/30 designated scene split and eligible episode
+membership are in `plan.json`, frozen before encoding with SHA-256
+`409b9a47753531bc94b3946867924bb42f67eabc3d1e2db8468bae46c965ce7d`.
+The development cache has 402 planned attempts, including 321 train
+(218 positive and 103 negative) and 81 validation (57 positive and 24 negative).
+
+The experiment runs on `bumbershoot2` from `~/cv-bottle-oracle` at
+`f370d37be360e3de82867212cdbba2f1b8b2a389`. The run artifacts are at
+`/millcreek/home/sunil/cv-bottle-oracle/outputs/production-f370d37.JWsvHZ`.
+Use the repository's locked training and encoder runtimes. The encoder
+used uv 0.11.17 and encoder lock SHA-256
+`f6e60c32fcc744dc69b499b242f151e9c9090842bb99a846ce1f8d1944433fc7`.
+The GPU wrappers verify the physical device and both lock conventions.
+The CPU wrapper uses the project W&B team `cv-final-project`. Environment
+paths and the exact stage order are in `outputs/RECOVERY.md` on the host.
+
+```bash
+cd ~/cv-bottle-oracle
+stage="$PWD/outputs/production-f370d37.JWsvHZ"
+producer=/millcreek/home/sunil/cv-bottle-data/outputs/production
+head=f370d37be360e3de82867212cdbba2f1b8b2a389
+sha256sum -c "$stage/production-freeze.sha256"
+bash outputs/gpu_stage.sh development "$stage/plan.json" "$producer" \
+  "$stage/development" "$head"
+test ! -e "$stage/test/cache"
+bash outputs/cpu_stage.sh fit "$stage/plan.json" "$stage/development/cache" \
+  "$stage/fitted" --wandb online
+```
+
+These commands use fresh stage directories for a reproduction. The held-out
+encode requires the selection checksum receipt. The receipt is generated only
+after independent verification of the fitted states and validation results.
