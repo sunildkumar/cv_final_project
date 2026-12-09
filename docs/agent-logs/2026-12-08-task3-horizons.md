@@ -47,3 +47,11 @@ f60afe3 permits at most float32 epsilon difference from the first score
 and still requires identical threshold decisions. The repeated audit passed.
 No fits, thresholds or raw exports changed. Added regression coverage for
 both a tiny crossing and a larger drift with no crossing.
+
+## Completed campaign
+
+All 112 fits, 12 group seals, 112 tests and 12 post-test audits completed.
+Verified 224 W&B sync messages and distinct run links. All GPU leases were
+released. The expanded local CPU suite passed 16 tests. The sensitivity
+agent found the observed-only false-alarm count substantially understated
+alarms over complete active trajectories. The report calls this out.

@@ -138,3 +138,43 @@ within float32 epsilon and identical decisions. Published primary metrics
 use the original exported probabilities. Replaying all active cutoffs can
 also change sigmoid rounding. Sensitivity comparisons reuse the primary
 scores wherever the same observation appears.
+
+## Full sweep
+
+Each row uses the highest pooled validation AP within its collection and
+horizon. Suffix 1 means auxiliary prediction. Pre-onset prevalence and AP
+include successes. Timely counts require strictly positive lead no greater
+than H. At zero there is no such interval. Alarm counts use observed support.
+The original denominators are 46 failures and 100 successes. Moderate has
+98 failures and 44 successes.
+
+| Cohort | H (s) | Selected | Test AP | Pre-onset prevalence | Pre-onset AP | Clock pre-onset AP | Timely | Success alarms |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| original | 0.0 | vjepa-gru-0 | 0.979 | 0.000 | — | — | — | 4 |
+| original | 0.8 | vjepa-gru-0 | 0.976 | 0.026 | 0.188 | 0.044 | 11 | 3 |
+| original | 1.6 | vjepa-transformer-1 | 0.971 | 0.054 | 0.344 | 0.090 | 16 | 5 |
+| original | 2.4 | vjepa-rnn-1 | 0.970 | 0.086 | 0.457 | 0.138 | 16 | 3 |
+| original | 3.2 | vjepa-rnn-1 | 0.966 | 0.122 | 0.483 | 0.190 | 17 | 3 |
+| original | 4.8 | vjepa-transformer-1 | 0.953 | 0.204 | 0.557 | 0.303 | 24 | 4 |
+| moderate | 0.0 | vjepa-gru-0 | 0.984 | 0.000 | — | — | — | 4 |
+| moderate | 0.8 | vjepa-gru-1 | 0.983 | 0.065 | 0.199 | 0.097 | 1 | 4 |
+| moderate | 1.6 | vjepa-gru-0 | 0.982 | 0.133 | 0.375 | 0.188 | 18 | 3 |
+| moderate | 2.4 | vjepa-gru-1 | 0.978 | 0.205 | 0.462 | 0.277 | 37 | 8 |
+| moderate | 3.2 | vjepa-gru-1 | 0.970 | 0.281 | 0.530 | 0.362 | 46 | 7 |
+| moderate | 4.8 | vjepa-gru-1 | 0.971 | 0.439 | 0.666 | 0.516 | 65 | 7 |
+
+At every positive horizon the validation winner ranks pre-onset windows
+better than the clock on both collections. Increasing H widens the positive
+interval and changes which observations survive censoring. Higher AP at
+longer horizons therefore does not demonstrate better long-range skill.
+For example, moderate pre-onset prevalence rises from 6.5% to 43.9%.
+The single-seed comparisons cannot resolve small architecture differences.
+The zero-horizon rerun selected the plain GRU in both cases. Moderate AP
+matched the previous 0.9844. Original AP was 0.9791 versus 0.9798 previously
+on a different GPU. The same seed did not reproduce identical results.
+
+For deployment the observed-only alarm counts are optimistic. Following
+each still-active episode until termination at the unchanged 3.2 s thresholds
+gives 13/100 original and 19/44 moderate successful episodes with alarms.
+The primary evaluation drops late inputs when the prediction target falls
+past the recording. A live monitor cannot know that exclusion in advance.
