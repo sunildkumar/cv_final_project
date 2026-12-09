@@ -33,3 +33,7 @@ The raw job was queued separately.
 
 The eighth authorized fit, the +50 raw head, subsequently completed
 on the RTX 4090. The independent audit matched all eight exported rows.
+
+Codex added paired seed lines and checked the rendered scene, horizon
+and hardware-specific weight panels. The full 33-run renderer marks
+unfinished fits. The W&B audit checks actual per-epoch remote records.

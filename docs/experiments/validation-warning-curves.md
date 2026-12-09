@@ -148,3 +148,21 @@ uv run --locked --with matplotlib==3.11.2 python scripts/plot_pooled_alarm_trade
 The eighth catalog entry used the +50 manifest and labels with arm raw,
 two workers, an RTX 4090 and no pooled cache. To include it in the audit,
 replace the first CSV path above with `/tmp/test-scaling.csv --include-raw`.
+
+## Fit diagnostics and presentation trends
+
+Use `scripts/campaign_fit_curves.py ROOT OUTPUT` with matplotlib to compare
+all 33 fits. ROOT is the shared token-training outputs directory above.
+The selected CSV includes the first peak validation pre-onset AP, train
+and validation AP/BCE at that epoch and the final epoch, W&B links and
+completion flags. The PDF groups histories by input, scene count,
+horizon and capacity. Use `--provisional` while any fit is active.
+Run the same command in the authenticated training environment with
+`--verify-wandb` to compare every completed epoch's eight AP/BCE values
+against W&B. Live fits remain outside this check until they finish.
+
+For paired seed lines, use matplotlib and run
+`python scripts/plot_campaign_trends.py /tmp/test-horizons.csv /tmp/test-scaled-pooled.csv OUTPUT/selected.csv OUTPUT/trends`.
+The scene and horizon charts use the sealed test rows. The auxiliary
+weight chart uses validation only and separates GPU types because
+dropout random-state histories differed between GPU families.
