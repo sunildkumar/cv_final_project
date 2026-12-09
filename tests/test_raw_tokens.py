@@ -197,3 +197,19 @@ def test_local_extension_reads_identical_pairs(tmp_path):
     for i in range(len(records)):
         for name in ("x", "future"):
             torch.testing.assert_close(shared[i][name], local[i][name])
+
+
+def test_shift_keeps_success_and_threshold_fixed():
+    from cv_final_project.raw_sensitivity import shifted, score
+
+    rows = [dict(episode_id="s", frames=200, onset=None), dict(episode_id="f", frames=521, onset=.5),
+            dict(episode_id="g", frames=521, onset=4.)]
+    shifted_onsets, clipped = shifted(rows, -.8)
+    assert shifted_onsets == {"s": None, "f": 0., "g": 3.2}
+    assert clipped == 1
+    predictions = [dict(episode_id=e, cutoff_frame=15, score=s) for e, s in
+                   (("s", .2), ("f", .8), ("g", .7))]
+    metrics = score(predictions, shifted_onsets, .7)
+    assert metrics["timely"] == metrics["late"] == 1
+    assert metrics["false_alarms"] == 0
+    assert metrics["preonset_windows"] == 2

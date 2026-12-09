@@ -69,3 +69,19 @@ checks SHA-256 and builds a merged compact mean archive. It preserves
 base order and immutable validation and test identities. Raw training
 rechecks staged payload hashes and releases disposable local pages after
 copying each sample to retain shared base cache residency.
+
+### Initial gradient decision and annotation sensitivity
+
+On the first production probe, the shared classification gradient norm
+was 45.01 and the unit auxiliary norm was 0.0974 (ratio 0.00216,
+cosine 0.0223). This triggered the prespecified 10 and 100 comparisons.
+No model scores on test inform that choice.
+
+After freezing all choices, independently recompute warning lead and
+pre-onset AP after shifting every timed failure onset by −0.8 and +0.8 s.
+Keep scores, thresholds, successes, membership and input support unchanged.
+Clip shifted times to the recording boundaries and report the count. This
+is a descriptive perturbation. It cannot reproduce disagreement about
+which breakdown mattered, inconsistent shifts or missing annotations.
+In the separate repeatability check, seven of 40 training timestamps moved
+by more than 3.2 s. Uniform shifts do not capture that uncertainty.
