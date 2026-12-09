@@ -55,6 +55,17 @@ def load(row, manifest, videos):
         rgb = np.stack(
             [f.to_ndarray(format="rgb24") for f in container.decode(video=0)]
         )
+    # Pinned V-JEPA2 processor resizes even square 256px inputs before center cropping.
+    require(rgb.shape[1:] == (256, 256, 3), "source geometry")
+    for batch in torch.from_numpy(rgb).split(16):
+        resized = F.interpolate(
+            batch.permute(0, 3, 1, 2),
+            size=(292, 292),
+            mode="bilinear",
+            align_corners=False,
+            antialias=True,
+        )
+        batch.copy_(resized[:, :, 18:274, 18:274].permute(0, 2, 3, 1))
     n = row["frames"] // 16
     require(len(rgb) == row["frames"] and n > 4, video)
     import io
