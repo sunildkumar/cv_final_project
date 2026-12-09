@@ -1,23 +1,29 @@
 # Does more moderate training data improve warning?
 
+The pooled MLP improved most before 190 training scenes. Additional scenes produced little change in its validation ranking. Timing disagreement is substantial. Trajectory-specific soft targets improved probability fit, while the apparent warning benefit depended on the scoring distribution. Prioritize independent human timing calibration and check whether richer heads still benefit before another large collection.
+
 ## Frozen before fitting
 
 Use prior moderate V-JEPA 2 float32 mean embeddings, scene splits and provisional Gemini labels. Discard unresolved timeouts. Only train and validation payloads are opened. At 20 Hz use active complete 16-frame clips, forecasting persistent state 64 frames ahead. Train on observed targets including post-onset. Use equal class weight, then equal episode weight within class. Compare linear logistic and two-layer width-384 GELU MLP with 0.1 dropout. AdamW learning rate 0.001, weight decay 0.01, batch 256, up to 60 epochs with patience eight. Select first maximum observed validation pre-onset AP including successes. Also report all-active pre-onset AP carrying terminal state forward, and successful alarms under the observed validation 5% threshold. This is exploratory validation performance.
 
 For seeds 2026–2028 take nested 35, 70 and 140 training scenes from a seeded permutation. Each seed changes both initialization and scene order. Validation remains fixed. If headroom warrants collection, append 50 fresh training scenes and repeat against the same validation. Consider up to 140 additional scenes after reviewing evidence. No new test evaluation or label corrections.
 
-## Initial scaling evidence
+## Scaling evidence
 
-Revision a0f6370, CPU on Bumbershoot2. [Per-run metrics and W&B links](moderate-learning-runs.csv). The 30 fixed validation scenes include 44 successes, 101 timed failures and five unresolved timeouts. Pre-onset evaluation includes all successes. The observed support has 1,422 pre-onset windows. Including all active cutoffs gives 1,594. Values are mean pre-onset AP ± sample standard deviation across three seeds.
+Initial revision a0f6370, 190-scene fits 36734e6, 280-scene fits 313be04, CPU on Bumbershoot2. [Per-run metrics and W&B links](moderate-learning-runs.csv). The 30 fixed validation scenes include 44 successes, 101 timed failures and five unresolved timeouts. Pre-onset evaluation includes all successes. The observed support has 1,422 pre-onset windows. Including all active cutoffs gives 1,594. Values are mean pre-onset AP ± sample standard deviation across three seeds.
 
 | Head | Train scenes | Observed validation | Active validation |
 |---|---:|---:|---:|
 | Linear | 35 | .545 ± .014 | .432 ± .017 |
 | Linear | 70 | .564 ± .008 | .455 ± .009 |
 | Linear | 140 | .568 ± .007 | .457 ± .007 |
+| Linear | 190 | .595 ± .006 | .495 ± .010 |
+| Linear | 280 | .601 ± .009 | .507 ± .012 |
 | MLP | 35 | .619 ± .006 | .522 ± .011 |
 | MLP | 70 | .645 ± .007 | .543 ± .015 |
 | MLP | 140 | .662 ± .008 | .557 ± .007 |
+| MLP | 190 | .669 ± .008 | .589 ± .024 |
+| MLP | 280 | .668 ± .004 | .591 ± .012 |
 
 Resampling validation scenes 2,000 times with replacement, paired across sizes and fixed training seeds (seed 781), gives a 70→140 MLP gain of .0174 with percentile interval [.0006,.0332] observed and .0136 [−.0134,.0366] active. The corresponding linear gains are .0040 [−.0045,.0131] and .0015 [−.0065,.0105]. These intervals omit training-set sampling and selection uncertainty. Validation is also used for checkpoint selection. The first seed improved on both supports and triggered the authorized +50 trial. The full seed set supports testing this increment but leaves the operational gain uncertain.
 
@@ -107,6 +113,14 @@ All 250 attempts passed rollout verification. There were 65 successes and 185 ti
 
 The first expansion added 6,957 complete clips. Merge checked every new file and separated the 50 scenes from the prior receipt identities. The release hashes are recorded under ~/cv-moderate-extra/outputs/merge.log.
 
+### Full expansion
+
+All 700 new attempts passed the audit. The 140 new scenes include 92 with mixed outcomes. Of 480 timeouts, Gemini returned 459 times and 21 success contradictions, left unresolved in review-140/manual.html. These and 220 simulator successes yield 679 additional eligible episodes. Annotation cost across both expansion stages was $1.95048150. No held-out examples were added.
+
+The final 90 scenes ran on Bumbershoot1 GPU 3 (250–294 and 325–339) and GPU 0 (295–324). Bumbershoot2 GPU 0 began encoding under a 45-minute allocation. Bumbershoot1 GPU 3 resumed the same command and verified existing outputs. The merge reproduced every +50 prefix and added 18,859 clips relative to the original 1,000 episodes. Use merged-140/{tokens,pooled,labels}.jsonl under the shared output root, SHA-256 prefixes aa391b5962f3, ee383f66c7bf and 2d836b982df4 respectively. The original merge log mistakenly printed label inventory counts. Direct counts from both feature manifests agree, and the console bug was fixed at 69f78cf.
+
+From 190 to 280 scenes the paired MLP change was −.0010 [−.0166,.0143] observed and +.0025 [−.0183,.0277] all active. Linear changed +.0060 [−.0015,.0167] and +.0115 [.0034,.0214]. This supports diminishing returns for this MLP under the fixed recipe. The number of optimizer updates per epoch grows with data, and these results do not establish a data ceiling for other architectures.
+
 ### Frozen-label sensitivity
 
 Separately, rerun the identical prompt on every previously timed validation timeout. The request contains the video and fixed prompt, with no first-pass decisions. Retain the original labels and model selections. To reproduce on the annotation host with the same input layout and shared accounting ledger, run
@@ -192,3 +206,13 @@ Means over the same three seeds and original 140 training scenes. The table uses
 On the 3,331 observed windows, hard versus trajectory MLP gave hard pre-AP .662 versus .661, Gaussian squared error .0463 versus .0432 and empirical squared error .0494 versus .0470. Observed Gaussian warning was .267 versus .284 and empirical warning .252 versus .275. The robust global arm appeared strongest for observed warning (.303 Gaussian), but transferring its original threshold to all active times produced 12.7 false alarms on average versus 8.0 for hard and 7.0 for trajectory, all out of 44 successful trajectories. Matched operating points remove that apparent advantage.
 
 Trajectory targets improved mean probability fit under both distributional references. The first-warning result is inconclusive. The sign changes between Gaussian and empirical full-active scoring, and the three Gaussian scores for trajectory training span .064–.210. A 44-success calibration sample makes the alarm budget sensitive to individual trajectories. These are descriptive validation comparisons.
+
+### Independent score reconstruction
+
+At 934d9f6 a second implementation reproduced all 60 compact distributional rows, all nine paired smoothing comparisons and all 36 raw distributional rows from [the companion experiment](https://github.com/sunildkumar/cv_final_project/blob/85f30b1f3aa761de71db3f0fec33953ea4abd369/docs/experiments/raw-validation-soft.csv). It uses Python NormalDist, direct interval membership for point and empirical references, strict exceedance of the third-highest success peak, and independent tied-score AP. It reads saved validation scores. It does not rerun feature extraction or optimization. Save the linked CSV as raw-validation-soft.csv under the expansion output root, then run from the repository with NumPy installed and assertions enabled.
+
+```sh
+python scripts/audit-moderate-soft.py "$m" "$ann/five-v1.jsonl" "$curves" \
+  docs/experiments/moderate-uncertainty.csv ~/cv-task3-token-training/outputs \
+  ~/cv-moderate-extra/outputs/raw-validation-soft.csv
+```
