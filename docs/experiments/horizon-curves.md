@@ -56,4 +56,18 @@ figure compares this model with the latest image, elapsed time and positive
 share. Model identity can change across horizons. Suffix 1 denotes auxiliary
 prediction. At zero horizon there are no pre-onset positives.
 
-### Original\n\n| Seconds | Scope | Positive / eligible | Validation choice | Selected AP [95% interval] | Latest AP | Clock AP |\n|---:|---|---:|---|---:|---:|---:|\n| 0 | overall | 1062 / 2910 | vjepa-gru-0 | 0.979 [0.961, 0.992] | 0.967 | 0.878 |\n| 3.2 | overall | 1056 / 2336 | vjepa-rnn-1 | 0.966 [0.944, 0.980] | 0.953 | 0.877 |\n| 3.2 | pre | 178 / 1458 | vjepa-rnn-1 | 0.483 [0.332, 0.639] | 0.390 | 0.190 |\n\n### Moderate\n\n| Seconds | Scope | Positive / eligible | Validation choice | Selected AP [95% interval] | Latest AP | Clock AP |\n|---:|---|---:|---|---:|---:|---:|\n| 0 | overall | 2266 / 3822 | vjepa-gru-0 | 0.984 [0.974, 0.992] | 0.975 | 0.948 |\n| 3.2 | overall | 2263 / 3257 | vjepa-gru-1 | 0.970 [0.944, 0.987] | 0.969 | 0.948 |\n| 3.2 | pre | 389 / 1383 | vjepa-gru-1 | 0.530 [0.441, 0.657] | 0.490 | 0.362 |\n\n\n
+### Original
+
+| Seconds | Scope | Positive / eligible | Validation choice | Selected AP [95% interval] | Latest AP | Clock AP |
+|---:|---|---:|---|---:|---:|---:|
+| 0 | overall | 1062 / 2910 | vjepa-gru-0 | 0.979 [0.961, 0.992] | 0.967 | 0.878 |
+| 3.2 | overall | 1056 / 2336 | vjepa-rnn-1 | 0.966 [0.944, 0.980] | 0.953 | 0.877 |
+| 3.2 | pre | 178 / 1458 | vjepa-rnn-1 | 0.483 [0.332, 0.639] | 0.390 | 0.190 |
+
+### Moderate
+
+| Seconds | Scope | Positive / eligible | Validation choice | Selected AP [95% interval] | Latest AP | Clock AP |
+|---:|---|---:|---|---:|---:|---:|
+| 0 | overall | 2266 / 3822 | vjepa-gru-0 | 0.984 [0.974, 0.992] | 0.975 | 0.948 |
+| 3.2 | overall | 2263 / 3257 | vjepa-gru-1 | 0.970 [0.944, 0.987] | 0.969 | 0.948 |
+| 3.2 | pre | 389 / 1383 | vjepa-gru-1 | 0.530 [0.441, 0.657] | 0.490 | 0.362 |
