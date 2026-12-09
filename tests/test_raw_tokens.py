@@ -213,3 +213,36 @@ def test_shift_keeps_success_and_threshold_fixed():
     assert metrics["timely"] == metrics["late"] == 1
     assert metrics["false_alarms"] == 0
     assert metrics["preonset_windows"] == 2
+
+
+def test_nested_staging_enforces_disk_cap_and_prefix(tmp_path, monkeypatch):
+    import sys
+    from cv_final_project import raw_extension
+    from cv_final_project.raw_stage import load_means
+    from cv_final_project.video.collection import digest
+
+    rows = []
+    for scene, split in ((0, "train"), (140, "val"), (170, "test"), (200, "train"), (250, "train")):
+        path = tmp_path / f"{scene}.npy"
+        np.save(path, np.full((1, 2048, 1024), scene, dtype=np.float16))
+        rows.append(dict(episode_id=f"task3-moderate-extra/scene-{scene:04d}/attempt-0",
+                         scene_id=scene, split=split, frames=16, fps=20, first_success_frame=15,
+                         path=path.name, sha256=digest(path), scene_sha256=str(scene), revision="fixed"))
+    for name, n in (("base", 3), ("prefix", 4), ("all", 5)):
+        (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in rows[:n]))
+    labels = tmp_path / "labels"
+    labels.write_text("")
+    archive = tmp_path / "means.npz"
+    np.savez(archive, **{r["episode_id"]: np.zeros((1, 1024), dtype=np.float32) for r in rows[:2]})
+    archive.with_suffix(".json").write_text(json.dumps(dict(
+        sha256=digest(archive), manifest_sha256=digest(tmp_path / "base"))))
+    output = tmp_path / "merged.npz"
+    monkeypatch.setattr(sys, "argv", ["stage", "--manifest", str(tmp_path / "all"), "--labels", str(labels),
+        "--base-manifest", str(tmp_path / "base"), "--base-labels", str(labels),
+        "--prefix-manifest", str(tmp_path / "prefix"), "--prefix-labels", str(labels),
+        "--base-pooled", str(archive), "--output", str(output), "--local-extra", str(tmp_path / "local"),
+        "--local-limit-gib", ".005"])
+    raw_extension.main()
+    info = json.loads(output.with_suffix(".json").read_text())
+    assert info["local"] == info["shared"] == 1
+    assert load_means(output, tmp_path / "all")[rows[-1]["episode_id"]].mean() == 250
