@@ -27,4 +27,20 @@ Verification reopens each episode, checks source digests, recomputes the stored 
 
 ## Results
 
-The first GPU batch returned [4,2048,1024] float32. The first episode had 32 clips, with maximum relative pooled discrepancy 0.00000999. Collection-wide verification is in progress.
+The first GPU batch returned [4,2048,1024] float32. The first episode had 32 clips, with maximum relative pooled discrepancy 0.00000999. All 1,000 files were reopened and passed checksum, source alignment, geometry, split and pooled checks. The arrays occupy 113,422,496,768 bytes. The final manifest SHA-256 is 6bf2ad09790f1d85409c7b5e8eb62c1fffd976e1ba46c2633ea6ecb074bac991.
+
+| Split | Scenes | Episodes | Complete clips | Maximum relative pooled L2 |
+|---|---:|---:|---:|---:|
+| Train | 140 | 700 | 18,890 | 0.00001859 |
+| Validation | 30 | 150 | 4,071 | 0.00002414 |
+| Test | 30 | 150 | 4,081 | 0.00002046 |
+
+These are all 27,042 complete clips before downstream censoring or exclusion of unresolved onset labels. Agreement of means alone cannot establish token order.
+
+### Independent positional replay
+
+At 3227563, the verification hook independently indexed the projection tensor by explicit coordinates at all 2,048 positions before contextualization. The mapping matched exactly. Running the final encoder directly on a second GPU (RTX 4090, batch four) for scene 0 attempt 0 clip 0 gave mean per-token relative L2 of 0.000210 and maximum 0.000623 against the RTX 3090 FP16 cache. Pooled discrepancy was 0.00000887. Rounded values were not bitwise identical across GPUs. On the original RTX 3090, the independent replay matched every stored FP16 value exactly after rounding. Before rounding, the maximum per-token relative difference from storage was 0.000268. This independent replay covers one clip only.
+
+An earlier CPU replay failed the same 0.001 per-token tolerance. Mean relative L2 was 0.01684, maximum 0.28627 and pooled relative L2 0.001896. This persisted at batch sizes one and four with identical processed input bytes to CUDA and float32 weights. We did not isolate the numerical mechanism. Do not assume CPU and GPU embeddings are interchangeable. The full collection uses CUDA. The encoded-video compression caveat from the horizon audit still applies.
+
+The running verifier used c4daec3. The reporting checkout consolidates publication in task3_token_audit and checks the original scene map explicitly. Logs are under ~/cv-task3-tokens/outputs/{qual,shard0,shard1,shard2,shard3,shard4}.log and ~/token-audit.log on the shared home.
