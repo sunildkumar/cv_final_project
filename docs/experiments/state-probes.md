@@ -123,3 +123,21 @@ Refitting the decoder on predicted embeddings reduces pooled error by 1.16 cm ve
 ### Matched transform diagnostic declared after λ=1 refit
 
 Before any hidden-state extraction or held-out scoring, add the seed-2026 classification-selected no-auxiliary model and extract visual hidden states from it and both auxiliary checkpoints. Use the output of the final LayerNorm after the two transformer blocks, discarding the CLS token. Write this as Z. The actual forecast is X + WZ + b, where X denotes real current tokens. Z alone is neither the projected residual nor the forecast. Keep the original comparisons intact. For each of the three frozen checkpoints, repeat exactly the matched future-coordinate ridge protocol on pooled Z and grid Z, alone and concatenated with the corresponding X summaries. Compare to direct ridge, λ=0 hidden with the same feature option, and, where available, the corresponding actual forecast with the same concatenation choice. Use identical paired scene intervals. Include all these models and maps in the pre-test seal. This better controls architecture and input access, though different classification-selected epochs, single seeds and upstream training overlap remain limitations.
+
+### Hidden-state reproduction
+
+Use the same frozen release and W&B environment as above. The no-auxiliary run has no residual predictor despite its generic config's unused coefficient field. The first invocation scans the original training and validation tokens once for both λ=0 and λ=1. The second scans λ=100 and materializes its training forecasts, replacing the separate training-feature extraction step for that arm. Every hidden ridge uses the same sample support and selection rule as direct regression.
+
+```sh
+bash scripts/state-hidden-cache.sh 1 "$out"
+# After the frozen hundred base extraction
+bash scripts/state-hidden-cache.sh 1 "$out" --hundred
+for arm in zero one hundred; do
+  CUDA_VISIBLE_DEVICES= uv run --locked --no-sync --project training \
+    --env-file "$HOME/cv_final_project/.env" python -m cv_final_project.state_hidden "$out" fit "$arm"
+done
+python -m cv_final_project.state_compare "$out" zero one hundred
+python scripts/check-state-device.py "$out"
+```
+
+The λ=1 original validation forecasts used a 4090, whereas the later hidden extraction and λ=1 forecast training summaries used a 3090. A strict equality guard interrupted the first hidden pass at the first validation example. Keep the original 4090 projections unchanged. Under a separate filename, retain the 3090 replay for a device sensitivity check. On the recorded run, extraction revision 1f7a78f completed all training features and verified the auxiliary residual outputs against the same-device cache. Revision c899a5e resumed with --resume-train, validating shapes, finiteness and hashes and processing validation separately. A fresh run can omit this recovery flag.
