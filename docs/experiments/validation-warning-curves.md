@@ -50,3 +50,16 @@ uv run --project training --locked --extra cpu --with matplotlib==3.11.2 python 
 The output directory contains the sweep, operating-point counts, episode
 leads and PNG/PDF figures. See [training results](raw-token-forecast.md)
 and [five-label reference](raw-validation-soft.csv). No new W&B runs.
+
+## Training-horizon figures
+
+The companion renderer consumes the native and common-window validation
+tables and paired intervals produced by the training campaign. It displays
+available seed counts so partial exports remain interpretable. Native
+scores vary with the target prevalence and the amount of warning time
+that counts as timely. Use the fixed 3.2-second row for a common question.
+With the tables exported by the campaign, run
+
+```sh
+uv run --locked --with matplotlib==3.11.2 python scripts/plot_warning_horizons.py /tmp/validation-horizons.csv outputs/warnings --intervals /tmp/horizon-intervals.csv
+```

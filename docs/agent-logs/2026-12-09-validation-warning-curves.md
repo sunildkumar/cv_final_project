@@ -10,3 +10,8 @@ informed the correction in PR #63. The selected example retained its lead.
 Two CPU tests passed in both environments. Codex inspected the rendered
 curves and 10% histogram and checked the 5% auxiliary result against the
 existing export. See [report](../experiments/validation-warning-curves.md).
+
+All three 5% thresholds and Gaussian credits matched the independent
+campaign export. Codex added plots of the training agent's horizon
+tables and inspected the native/common and paired figures on interim
+exports. The training agent owns the underlying estimates and protocol.
