@@ -76,3 +76,5 @@ Parent verified and released only the second eight-entry catalog. Added shared s
 The execution agent independently reconstructed all seven second-release pooled tests. In an interim message I misstated original seed-2026 test active AP as .442. Checking the actual row gave .4536179 and I immediately corrected the message. The report uses .454. Scene intervals preserve paired trajectories and seeds.
 
 The eighth second-release test ran on its matching 4090. Independent verification covered all eight rows and 72 pooled paired intervals. Reported the standalone 190-scene raw result while retaining the original raw comparison gate.
+
+The short pair and shallow control completed. Copied and rehashed their separate whole-family catalogs. Awaiting review before any further held-out scoring.

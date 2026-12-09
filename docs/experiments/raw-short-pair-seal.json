@@ -1,0 +1,58 @@
+{
+  "/millcreek/home/sunil/cv-task3-token-training/outputs/horizons/h32-seed2026/aux": {
+    "deployment_threshold": 0.99991512298584,
+    "epoch": 24,
+    "family": "raw_horizon",
+    "observed_threshold": 0.999060094356537,
+    "protocol": {
+      "arm": "aux",
+      "batch_size": 8,
+      "coefficient": 1.0,
+      "depth": 2,
+      "dropout": 0.1,
+      "epochs": 40,
+      "hardware": "NVIDIA GeForce RTX 4090",
+      "hidden": 4528,
+      "horizon_frames": 32,
+      "labels_sha256": "b454a9a3538b494919f3f64c12819e72879243115007e7ea9a1ed581f20b0711",
+      "lr": 0.0001,
+      "manifest_sha256": "6bf2ad09790f1d85409c7b5e8eb62c1fffd976e1ba46c2633ea6ecb074bac991",
+      "patience": 8,
+      "precision": "bf16-mixed",
+      "seed": 2026,
+      "tokens": 2048,
+      "weight_decay": 0.01
+    },
+    "revision": "ad55607082612eb8d8b5fe6545898432e874f535",
+    "selection": "07fdaf172d2a408ece4bd43aec9d467fc5881805716726f17adb0d9cdefdf223",
+    "validation_pre_ap": 0.511141108353777
+  },
+  "/millcreek/home/sunil/cv-task3-token-training/outputs/horizons/h32-seed2026/raw": {
+    "deployment_threshold": 0.9991958737373353,
+    "epoch": 16,
+    "family": "raw_horizon",
+    "observed_threshold": 0.9991958737373353,
+    "protocol": {
+      "arm": "raw",
+      "batch_size": 8,
+      "coefficient": 1.0,
+      "depth": 2,
+      "dropout": 0.1,
+      "epochs": 40,
+      "hardware": "NVIDIA GeForce RTX 4090",
+      "hidden": 4528,
+      "horizon_frames": 32,
+      "labels_sha256": "b454a9a3538b494919f3f64c12819e72879243115007e7ea9a1ed581f20b0711",
+      "lr": 0.0001,
+      "manifest_sha256": "6bf2ad09790f1d85409c7b5e8eb62c1fffd976e1ba46c2633ea6ecb074bac991",
+      "patience": 8,
+      "precision": "bf16-mixed",
+      "seed": 2026,
+      "tokens": 2048,
+      "weight_decay": 0.01
+    },
+    "revision": "ad55607082612eb8d8b5fe6545898432e874f535",
+    "selection": "ff2f199598c8ef24cbf5f648c5246151ddfea5ce59519b8f3b69425433d5db7b",
+    "validation_pre_ap": 0.48509849518146747
+  }
+}

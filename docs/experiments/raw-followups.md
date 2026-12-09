@@ -478,3 +478,20 @@ where applicable, with their documented hardware and horizon comparators.
 
 [Held-out scaling and narrow-head results](raw-held-out-scaling.md) cover
 the seven pooled fits in the second release.
+
+### Shorter raw horizon and depth controls
+
+The [short pair](raw-short-pair-seal.json) passed the shared initialization,
+minibatch and CUDA RNG checks. At 1.6 s the original 4090 raw model selected
+epoch 16 with observed / active validation pre AP .485 / .454. Adding
+aligned residual prediction selected epoch 24 with .511 / .481. Use
+ad55607, the raw and auxiliary fit commands with `--horizon-frames 32
+--tag h32-seed2026 --workers 2` and output
+`horizons/h32-seed2026/{raw,aux}`. Both use seed 2026.
+
+The [one-block control](raw-shallow-seal.json) has 12,600,321 parameters.
+At 3.2 s, validation observed / active pre AP was .654 / .547 compared
+with .679 / .592 for the original two-block raw classifier. The smaller
+model still reached training pre AP .956 at its final epoch while validation
+fell to .646. Use bcca281, original raw settings and `--depth 1 --tag shallow
+--workers 2`, output `followups/shallow/raw`. Both controls are single seed.
