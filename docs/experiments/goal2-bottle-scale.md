@@ -111,6 +111,19 @@ The sealer additionally replayed scene 910 at the production source in
 root, referred to the original file content, and preserved the original
 manifest hash.
 
-The added BS2 GPU 1 is being smoke-tested with scene 912. Training collection
-is in progress on four other qualified boards. Fresh held-out collection
-and evaluation are pending.
+BS2 GPU 1 completed the same checks at the production revision on scene 912
+after the cache diagnostic released both leases. All five attempts reached
+the native limit without a confirmed lifted grasp. The earlier BS2 GPU 0
+smoke exercised a confirmed release on the same GPU family. The BS2 GPU 1
+smoke manifest SHA-256 is
+`6ebfe754651dd7f1eee83e26ff738e41f53c16ca9da1fe756c7ccef2a1747b43`.
+All five training workers have started. They use logical rollout plan
+`8f2a2b5b87a5ab8a47a72da616c50b6aeb8deb343ec0a60648160dfe8da76188`.
+Fresh held-out collection and evaluation are pending.
+
+The original-role audit verified exact memberships and attempts against both
+the pinned original manifest and dispatch. The original train contributes
+321 eligible episodes (218 stable, 103 non-stable) and fixed validation
+contributes 81 (57 stable, 24 non-stable). The original test inventory is
+quarantined. See `audit-kit/original-roles.json` (SHA-256
+`044a16fc38f9e34229a936c29513cda4a8d37aa56c15c98ce0dff0b02a2e10a7`).

@@ -32,13 +32,12 @@ No human code review or implementation is recorded for this PR.
 - Shared runtime lock and source checks completed. The approved five physical
   GPUs matched the original UUIDs and were idle at preflight.
 - Original physical reset audit verified all 203 original references.
-- Two hardware smokes completed and passed all ten raw telemetry,
+- Three hardware smokes completed and passed all 15 raw telemetry,
   video and label checks. A hardlink replay verified all five sample
   paths remained inside the consumer manifest root.
 - [Experiment plan, runtime and evidence](../experiments/goal2-bottle-scale.md)
 
 ## Remaining limitations
 
-The additional board smoke, scaled collection, final split audits, and release
-receipts are pending. The simulator neighborhood and hardware-dependent rollout limitations
+Scaled collection, final split audits, and release receipts are pending. The simulator neighborhood and hardware-dependent rollout limitations
 remain those of the original collection.
