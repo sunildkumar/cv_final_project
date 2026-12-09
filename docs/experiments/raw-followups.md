@@ -363,3 +363,13 @@ test. Record pending candidates at the same time and seal them separately
 after completion with no test-driven changes. Test scoring remains on hold.
 The five-label analysis covers validation only. Test onset-shift sensitivity
 reuses the fixed decisions. Earlier campaigns saw this test set.
+
+The [machine-readable registry](../../src/cv_final_project/raw_campaign.py)
+fixes 33 candidate identities, including pending fits, hardware and exact
+cohort hashes. Print status without opening test predictions via
+`"$py" -m cv_final_project.raw_campaign "$root"`. To create an immutable
+catalog, append `--families` with the completed family names and
+`--seal NEW_FILE`. This checks each configuration, best epoch, selected
+checkpoint and validation predictions. Auxiliary arms must match their raw
+control on initialization, order and CUDA RNG at every shared epoch.
+A catalog is a record of selection. Test release is a separate decision.

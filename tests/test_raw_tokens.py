@@ -318,3 +318,14 @@ def test_horizon_bootstrap_ties_and_zero_weight_scenes():
     counts = np.array([[1, 1, 1], [0, 2, 1], [1, 0, 2]])
     actual = weighted_ap([0, 1, 1], [.9, .8, .8], [0, 1, 2], counts)
     np.testing.assert_allclose(actual, [2 / 3, 1., 2 / 3])
+
+
+def test_bounded_campaign_registry():
+    from cv_final_project.raw_campaign import registry
+
+    runs = registry()
+    assert len(runs) == 33
+    assert sum(family == "primary" for family, _ in runs.values()) == 6
+    assert runs["followups/narrow/pooled"][1]["hidden"] == 512
+    assert runs["horizons/h32-seed2026/aux"][1]["horizon_frames"] == 32
+    assert runs["followups/extra140/raw"][1]["labels_sha256"] != runs["production/raw"][1]["labels_sha256"]

@@ -51,3 +51,5 @@ Added native and common scoring with explicit support checks. Twenty-nine focuse
 Matched BS2 raw expansion finished. Added reproduction commands and refreshed all three aggregate tables to include this fit. The independent execution audit confirmed the observed and active AP changes.
 
 The data agent independently reconstructed all 36 five-label rows including credit at the inclusive 0.8 s boundary. Added W&B links, tie-aware scene intervals and horizon commands. Parent approved a bounded freeze review, preserving original replication. No test release.
+
+Encoded the 33 identities, cohort hashes and exact whole-family seal checks. Registry coverage fixture passed. No seal created.
