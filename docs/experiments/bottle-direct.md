@@ -87,3 +87,59 @@ Each job requires the host and project locks and a fresh exclusive lease
 check for the assigned RTX 4090 UUID. The fit launch receives only the
 development cache path. Ten candidate fits are planned. No retries or
 additional tuning are planned unless needed to recover from an execution failure.
+
+The development job used source
+`a9790ce9c71695421375a5fa132c7ce819410c98` and run directory
+`/millcreek/home/sunil/cv-bottle-direct-fit/outputs/production-a9790ce.AFcJsd`.
+Both GPU admissions recorded physical UUID, boot ID, process identity,
+training lock digest and exact parameters. Development source was fixed
+in a detached checkout for the entire fit and scoring procedure.
+
+### Reproduction
+
+On `bumbershoot2`, use a dedicated normal clone and a fresh output
+directory. The immutable reference arrays and cache locations below were
+also used in #74. Execute the two fit commands in separate tmux sessions.
+
+```bash
+cd ~/cv-bottle-direct-fit
+head=a9790ce9c71695421375a5fa132c7ce819410c98
+git checkout --detach "$head"
+cache_root=/millcreek/home/sunil/cv-bottle-dynamics-cache/outputs/development-a4a47ef.xpIUgI
+dev="$cache_root/development"
+oracle=/millcreek/home/sunil/cv-bottle-oracle/outputs/production-f370d37.JWsvHZ
+original=/millcreek/home/sunil/cv-bottle-dynamics-fit/outputs/production-003e81e.WDqWCz
+run=$(mktemp -d "$PWD/outputs/reproduction.XXXXXX")
+sha256sum -c "$dev/cache-freeze.sha256"
+scripts/bottle-dynamics-stage.sh 0 "$head" "$run/admit-fit-0" bottle_direct fit \
+  "$dev" "$dev/plan.json" "$oracle" "$run" --wandb online --leads 16 4 8
+scripts/bottle-dynamics-stage.sh 1 "$head" "$run/admit-fit-1" bottle_direct fit \
+  "$dev" "$dev/plan.json" "$oracle" "$run" --wandb online --leads 32 40
+```
+
+After both processes exit successfully, seal all five selections. Request
+independent review of the full aggregate digest, all referenced checkpoints,
+validation predictions and training curves before accessing the test cache.
+The launcher uses a fresh device admission for the scoring step.
+
+```bash
+uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
+runtime="$HOME/.local/share/cv_final_project/s5-lightning-cu128"
+UV_PROJECT_ENVIRONMENT="$runtime" PYTHONPATH="$PWD/src" \
+  "$uv" run --project training --locked --no-sync python -m cv_final_project.bottle_direct \
+  seal "$run"
+sha256sum "$run/selection.json"
+
+# Set reviewed_digest to the independently reviewed aggregate selection digest.
+test_cache="$cache_root/test"
+sha256sum -c "$test_cache/cache-freeze.sha256"
+scripts/bottle-dynamics-stage.sh 0 "$head" "$run/admit-score" bottle_direct score \
+  "$test_cache" "$test_cache/plan.json" "$oracle" "$run/scored" --wandb online \
+  --selection "$run" --reviewed-digest "$reviewed_digest" \
+  --reference "$original/scored/predictions-and-bootstrap.npz"
+```
+
+Use the [plotting script](../../scripts/plot-bottle-direct.py) from PR #75
+with Matplotlib 3.10.7. Save it as `"$run/plot-bottle-direct.py"` and run
+`"$uv" run --no-project --python 3.12 --with matplotlib==3.10.7 python
+"$run/plot-bottle-direct.py" "$run" "$run/figures" --results "$run/scored/results.json"`.
