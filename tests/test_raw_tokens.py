@@ -246,3 +246,14 @@ def test_nested_staging_enforces_disk_cap_and_prefix(tmp_path, monkeypatch):
     info = json.loads(output.with_suffix(".json").read_text())
     assert info["local"] == info["shared"] == 1
     assert load_means(output, tmp_path / "all")[rows[-1]["episode_id"]].mean() == 250
+
+
+def test_repeat_common_pre_uses_intersection_and_reference_labels():
+    from cv_final_project.raw_repeat import common_pre
+
+    rows = [dict(episode_id=e, cutoff_frame=f, score=.8) for e in ("s", "f") for f in (15, 47)]
+    first, second = {"s": None, "f": 2.}, {"s": None, "f": 5.}
+    a, b = [common_pre(rows, first, second, ref) for ref in (first, second)]
+    assert a["common_pre_windows"] == b["common_pre_windows"] == 3
+    assert a["common_pre_positives"] == 1
+    assert b["common_pre_positives"] == 0 and b["common_pre_ap"] == ""

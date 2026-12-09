@@ -120,3 +120,14 @@ from verified shared arrays. This changes storage placement only. Preserve
 the shuffled sample order. The two GPU types showed different CUDA RNG
 digests despite matching initial weights and sample order, motivating
 additional same-host controls for architecture and loss comparisons.
+
+### Independent repeat sensitivity
+
+Freeze predictions, selected epochs and both thresholds from primary labels.
+The independent repeat covers initially timed validation failures. Exclude
+episodes unresolved on repeat from both sides of this comparison, and retain
+all validation successes. Recompute targets and leads separately for each
+reference. Report both reference-specific pre-onset AP and AP on the stricter
+intersection where the input precedes both onset times. The latter holds
+input membership fixed even when positive labels change. No repeated label
+is used for fitting, checkpoint selection or threshold calibration.

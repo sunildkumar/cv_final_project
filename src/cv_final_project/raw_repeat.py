@@ -1,0 +1,60 @@
+"""Rescore frozen validation predictions against an independent repeat annotation."""
+import argparse
+import csv
+from pathlib import Path
+
+import numpy as np
+
+from .libero_train import average_precision
+from .raw_compare import check, deployment_threshold
+from .raw_sensitivity import score, shifted
+from .raw_train import write_csv
+from .task3_data import inventory
+from .task3_monitor import monitor_rows
+from .video.collection import digest
+
+
+def common_pre(predictions, primary, repeat, reference):
+    labels, scores = [], []
+    for row in predictions:
+        e, f = row["episode_id"], int(row["cutoff_frame"])
+        if any(times[e] is not None and f / 20 >= times[e] for times in (primary, repeat)):
+            continue
+        labels.append(int(reference[e] is not None and (f + 64) / 20 >= reference[e]))
+        scores.append(float(row["score"]))
+    return dict(common_pre_windows=len(labels), common_pre_positives=sum(labels),
+                common_pre_ap=average_precision(np.asarray(labels), np.asarray(scores)) if any(labels) else "")
+
+
+def rescore(fit, repeat_path):
+    config, _, best = check(fit)
+    if digest(Path(config["labels"])) != config["labels_sha256"]:
+        raise ValueError("changed primary annotation file")
+    rows = monitor_rows(inventory(config["manifest"]), config["labels"])
+    val = [r for r in rows if r["split"] == "val"]
+    repeated = monitor_rows(val, repeat_path)
+    primary, _ = shifted(val, 0.)
+    repeat, _ = shifted(repeated, 0.)
+    common = {e: primary[e] for e in repeat}
+    with (fit / "predictions.csv").open() as stream:
+        predictions = [r for r in csv.DictReader(stream) if r["episode_id"] in common]
+    observed = [r for r in predictions if r["valid"] == "True"]
+    for mode, group, threshold in (("observed", observed, best["val_threshold"]),
+                                   ("active_calibrated", predictions, deployment_threshold(fit))):
+        for source, times in (("primary", common), ("repeat", repeat)):
+            yield dict(fit=str(fit), mode=mode, reference=source, excluded=len(primary) - len(common),
+                       repeat_sha256=digest(repeat_path), **score(group, times, threshold),
+                       **common_pre(group, common, repeat, times))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repeat", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("fits", nargs="+", type=Path)
+    args = parser.parse_args()
+    write_csv(args.output, [row for fit in args.fits for row in rescore(fit, args.repeat)])
+
+
+if __name__ == "__main__":
+    main()
