@@ -29,3 +29,6 @@ All four passed. The original cache passed the three-way identity check.
 The agent overlooked the progress counter when adding single-image inputs.
 A log-only correction now prints one for reset. Stored shapes were correct.
 See the [report](../experiments/moderate-cache.md).
+
+All three moderate merges and cross-manifest alignment checks passed.
+The training agent received the validated paths. No extraction jobs remain.

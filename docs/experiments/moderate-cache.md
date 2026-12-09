@@ -56,3 +56,21 @@ its five attempts. The original reset manifest SHA-256 is
 At the execution revision the progress log printed available complete
 video clips even for reset. Each reset NPZ actually stores exactly one
 embedding. A later reporting fix prints one for reset.
+
+## Moderate collection
+
+All three merges completed at `ac9e6f2`. The manifests agreed on all
+1,000 episode IDs, scene and split assignments, timing, video and receipt
+digests. The 200 distinct scene hashes correspond to 700 train, 150 validation
+and 150 test attempts. Every reset matched the recorded raw pixel hash and
+each scene had exactly one distinct reset embedding across its five attempts.
+The temporal counts include all complete clips before monitor eligibility
+masking. These are integrity checks and say nothing about predictive accuracy.
+
+| Input | Episodes | Feature rows | Manifest SHA-256 |
+|---|---:|---:|---|
+| V-JEPA 2 | 1,000 | 27,042 | `f27d3414a7d1a55b5d28889704899b625811a6e13ae0b8ffbe872458c79c7262` |
+| Latest DINO | 1,000 | 27,042 | `cf9cd206045ff844c64e0d6cb9ae44770ea1cb7647f24041dcfd10f046b4e1e0` |
+| Reset DINO | 1,000 | 1,000 | `045578969b9066377618d727e1aea32e9eb01a3aa10af2a462f14db3ce4bb6b0` |
+
+V-JEPA 2 revision was `b3c1679b7c34d3255ef3547f27c7b226aefab26f`.
