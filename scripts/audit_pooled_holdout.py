@@ -94,10 +94,7 @@ def reconstruct(scores, onsets, repeats, t, h):
     return r
 
 
-def audit(root, manifest, labels, five, table, intervals):
-    seal = root / "seals/pooled-horizons.json"
-    if digest(seal) != SEAL:
-        raise ValueError("unreleased catalog")
+def cohort(manifest, labels, five):
     m, l, v = map(indexed, [manifest, labels, five])
     onsets = {}
     repeats = {}
@@ -120,6 +117,14 @@ def audit(root, manifest, labels, five, table, intervals):
         else:
             onsets[e] = None
         keys.update((e, f) for f in range(15, r["frames"] - 1, 16))
+    return m, onsets, repeats, keys
+
+
+def audit(root, manifest, labels, five, table, intervals):
+    seal = root / "seals/pooled-horizons.json"
+    if digest(seal) != SEAL:
+        raise ValueError("unreleased catalog")
+    m, onsets, repeats, keys = cohort(manifest, labels, five)
     with table.open() as stream:
         ref = {
             (int(r["seed"]), float(r["train_seconds"]), float(r["score_seconds"])): r
