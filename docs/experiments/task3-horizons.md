@@ -178,3 +178,30 @@ each still-active episode until termination at the unchanged 3.2 s thresholds
 gives 13/100 original and 19/44 moderate successful episodes with alarms.
 The primary evaluation drops late inputs when the prediction target falls
 past the recording. A live monitor cannot know that exclusion in advance.
+
+### What warning time was actually achieved?
+
+The independent audit compared the same 3.2 s validation winners on three
+sets of inputs. Fixed support keeps only observations with 4.8 s of recorded
+follow-up. Active support carries terminal state forward. Neither sensitivity
+refits a model or recalibrates a threshold.
+
+| Cohort | Pre-onset AP observed / fixed / active | Success alarms observed / fixed / active |
+|---|---:|---:|
+| Original | .483 / .517 / .373 | 3 / 3 / 13 of 100 |
+| Moderate | .530 / .556 / .447 | 7 / 6 / 19 of 44 |
+
+Among positive pre-onset windows, threshold recall falls with actual lead.
+Bins exclude their lower endpoint and include their upper endpoint.
+
+| Cohort | 0–0.8 s | 0.8–1.6 s | 1.6–2.4 s | 2.4–3.2 s |
+|---|---:|---:|---:|---:|
+| Original | 23/45 | 14/45 | 10/44 | 8/44 |
+| Moderate | 60/98 | 36/97 | 28/97 | 24/97 |
+
+At the episode level, requiring at least 1.6 s of lead while staying within
+the 3.2 s interval leaves 4/46 original and 14/98 moderate first alerts.
+A useful warning signal exists, but a dependable multi-second alarm remains
+an open problem. Across the sweep, sensitivity replay changed no threshold
+decisions. Maximum absolute score drift was 2.39e-6. Using the first static
+score throughout changed pooled AP by at most 0.00147 through altered ties.
