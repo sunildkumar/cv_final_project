@@ -72,3 +72,5 @@ Reported all nine nested pooled validation fits without changing the pending que
 Verified and copied the next eight-fit catalog, including six expanded pooled runs, the narrow pooled head and the expanded 190-scene raw head. Test scoring still requires parent release for this catalog.
 
 Parent verified and released only the second eight-entry catalog. Added shared scene resampling across fixed families. The first fixture compared floating interval endpoints exactly, failing at 7e−17. It now checks both against the known value with numerical tolerance. All 32 focused tests passed.
+
+The execution agent independently reconstructed all seven second-release pooled tests. In an interim message I misstated original seed-2026 test active AP as .442. Checking the actual row gave .4536179 and I immediately corrected the message. The report uses .454. Scene intervals preserve paired trajectories and seeds.

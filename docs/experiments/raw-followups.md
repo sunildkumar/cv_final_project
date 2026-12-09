@@ -475,3 +475,6 @@ shared scene draws, seed 2026. Report the raw contrast only when its
 original comparator is also released. No new annotation or selection.
 The remaining fixed families will use this same secondary diagnostic
 where applicable, with their documented hardware and horizon comparators.
+
+[Held-out scaling and narrow-head results](raw-held-out-scaling.md) cover
+the seven pooled fits in the second release.
