@@ -80,3 +80,5 @@ The eighth second-release test ran on its matching 4090. Independent verificatio
 The short pair and shallow control completed. Copied and rehashed their separate whole-family catalogs. Awaiting review before any further held-out scoring.
 
 Parent verified both catalogs and released these three fits. The execution agent independently reconstructed all native/common scores and eight short-pair intervals. Recorded the reversal in native ranking and conditional warning improvement. The primary family remains held.
+
+Both higher-weight validation screens completed. The matched 3090 control passed per-step order and RNG checks. Recorded clipping and hardware caveats. No new tuning was introduced.

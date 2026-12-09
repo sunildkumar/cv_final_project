@@ -497,3 +497,43 @@ fell to .646. Use bcca281, original raw settings and `--depth 1 --tag shallow
 --workers 2`, output `followups/shallow/raw`. Both controls are single seed.
 
 [Held-out attention controls](raw-held-out-attention.md) cover the released short pair and one-block baseline.
+
+### Auxiliary weighting and matching controls
+
+The coefficient screens used the same seed-2026 initialization and order
+as the 4090 pair, but CUDA RNG digests differ between GPU types. Compare
+them with a separate 3090 raw fit whose order and per-step RNG match.
+Only the unit coefficient belongs to the replicated 4090 comparison.
+The 100-weight result is single-seed exploratory. The bounded registry
+closed further tuning before the first test release.
+
+| 3090 arm | Best epoch | Observed pre AP | Active pre AP | Token skill | Weighted auxiliary / classification gradient norm |
+|---|---:|---:|---:|---:|---:|
+| Raw | 8 | .665 | .540 | — | — |
+| Weight 10 | 8 | .659 | .539 | .361 | 2.12 |
+| Weight 100 | 24 | .682 | .597 | .408 | 9.13 |
+
+Gradient ratios compare auxiliary and binary classification losses on one
+fixed first-block probe. Both weighted runs clipped every optimizer step
+in the selected epoch. Probe cosines were −.037 and −.009. The larger
+weight increased token reconstruction skill and also improved validation
+ranking in this one comparison. No same-host unit coefficient was run.
+Do not interpret this as an isolated dose response.
+
+Use bcca281 on RTX 3090 for the matched original and weight screens. On
+4090 use the same original settings for raw and auxiliary replicates,
+changing seed to 2027 and 2028, workers to two, tag to replicate, and
+output to `followups/seed$seed/$arm`. Use the paths and variables above.
+
+```bash
+for tag in bs1match lambda10 lambda100; do
+  arm=aux; coefficient=${tag#lambda}
+  if [[ $tag == bs1match ]]; then arm=raw; coefficient=1; fi
+  "$py" -m cv_final_project.raw_train fit --manifest "$base" --labels "$labels" \
+    --arm "$arm" --coefficient "$coefficient" --tag "$tag" --workers 1 \
+    --seed 2026 --device gpu --wandb online --output "$root/followups/$tag/$arm"
+done
+```
+
+For the 280-scene raw scaling fit at 63003ff, use one worker on RTX 3090
+with the 280-scene path substitutions and local staging described above.
