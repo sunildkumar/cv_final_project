@@ -80,3 +80,21 @@ From the reporting revision run
 `python3 scripts/task3_horizon_report.py ~/cv-task3-horizons/outputs horizons.csv`.
 The CSV links each fit and test W&B run. Epoch numbers start at one.
 Auxiliary skill is one minus prediction MSE divided by persistence MSE.
+
+For post-test auditing, use the corrected script from cd6dfad or later
+in a second checkout while keeping training and matrix scoring at a19cc6c.
+The initial post-test console output requested a legacy coverage field
+and stopped. The correction only changes the printed summary.
+
+## Reading the results
+
+A 3.2 s forecast predicts state at a deadline. A positive example may
+already have failed or may fail just before that deadline. Neither pooled
+AP nor a timely first alert establishes 3.2 seconds of warning. Use
+[the independent lead and censoring analysis](https://github.com/sunildkumar/cv_final_project/pull/58)
+for actual lead distributions and
+[the horizon curves](https://github.com/sunildkumar/cv_final_project/pull/59)
+for architecture comparisons. These models operate causally on cached clips
+from decoded videos. The source videos can use inter-frame compression
+across observation boundaries. Equivalence to raw live camera input has
+not been established. No effect size from compression has been measured.

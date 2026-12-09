@@ -164,7 +164,7 @@ def test_monitor_tied_threshold_and_misses():
 
 
 @pytest.mark.parametrize("horizon", [None, 32])
-def test_monitor_fit_and_label_binding(tmp_path, horizon):
+def test_monitor_fit_and_label_binding(tmp_path, horizon, monkeypatch):
     manifest = cache(tmp_path)
     rows = [json.loads(line) for line in manifest.read_text().splitlines()]
     labels = []
@@ -178,12 +178,29 @@ def test_monitor_fit_and_label_binding(tmp_path, horizon):
     common = ["--manifest", str(manifest), "--wandb", "disabled", "--labels", str(annotations)]
     if horizon is not None:
         common.extend(["--horizon-frames", str(horizon)])
-    fit, test = tmp_path / "fit", tmp_path / "test"
+    import sys
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import task3_monitor_audit as audit
+
+    fit, test = tmp_path / "vjepa-gru-1", tmp_path / "vjepa-gru-1-test"
     main(["fit", *common, "--output", str(fit), "--device", "cpu", "--encoder", "vjepa2",
-          "--backbone", "gru", "--weight", "1", "--width", "8", "--epochs", "1",
+          "--backbone", "gru", "--weight", "1", "--width", "8", "--epochs", "1", "--depth", "2",
           "--target", "monitor"])
     selected = json.loads((fit / "selection.json").read_text())
+    config = selected["config"]
+    plan = dict(target="monitor", monitor_smoke=False, horizon_frames=horizon,
+                git=config["git_commit"], vjepa=dict(sha256=config["manifest_hash"]),
+                labels_sha256=config["labels_sha256"], widths={"gru": 8})
+    (tmp_path / "plan.json").write_text(json.dumps(plan))
+    monkeypatch.setattr(audit, "variants", lambda *_: [("vjepa", "gru", 1)])
+    argv = ["audit", str(tmp_path), str(manifest), str(annotations)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--freeze-selections"])
+    audit.main()
     main(["test", *common, "--output", str(test), "--fit", str(fit)])
+    monkeypatch.setattr(sys, "argv", argv)
+    audit.main()
     metrics = json.loads((test / "metrics.json").read_text())
     assert metrics["threshold"] == selected["thresholds"]["model"]
     assert metrics["successes"] == metrics["failures"] == 1
