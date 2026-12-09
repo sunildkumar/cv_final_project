@@ -48,3 +48,7 @@ validation support and metrics, checked stop and checkpoint selection,
 verified checkpoint hashes on the server and inspected the pre-onset
 figure. The report records the overfitting and uncertainty. No test
 selection seal or test scoring was requested for this stage.
+
+Codex rendered and inspected both presentation figures. The timeline
+uses a deliberately selected timely validation example. The renderer
+verified the video hash against the annotation before extracting frames.

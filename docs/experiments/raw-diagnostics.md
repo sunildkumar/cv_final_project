@@ -184,3 +184,17 @@ for generated PNG/PDF curves and `summary.json`. Start with
 `auxiliary.png` and `optimizer.png`. The reproduction commands above
 regenerate the figures. Larger-data and additional-seed comparisons are
 separate follow-ups.
+
+### Presentation figures
+
+The warning timeline deliberately illustrates a timely warning from the
+selected auxiliary checkpoint. Scene 147 attempt 0 crossed the validation
+threshold at 7.95 s, 2.05 s before the Gemini annotation. This selected
+case does not estimate typical performance. The threshold and annotation
+are both uncertain. With ffmpeg available, reproduce both figures using
+
+```sh
+video=~/cv-task3-moderate/outputs/production/scene-0147/attempt-0/episode.mp4
+fig=outputs/raw-diagnostics/production
+uv run --locked --with matplotlib==3.11.2 python scripts/raw_validation_slides.py "$fig/summary.json" "$runs/production/aux" "$labels" "$video" "$fig"
+```
