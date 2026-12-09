@@ -150,3 +150,29 @@ Keep the same 461 training and 101 validation failures with an original numeric 
 At cutoff t in seconds, evaluate squared error between predicted probability and F(t+3.2) on observed and all active windows. Report mean first-warning credit across failures, F(t+3.2)−F(t) at the first threshold crossing, zero when absent. Reuse each checkpoint's threshold from the original observed validation success budget and report actual successful trajectory alarms separately on each support. Rescore existing 140-scene linear, hard and globally smoothed MLP fits. Then fit three matched trajectory-Gaussian MLP runs using only training distributions as targets, keeping hard weights, seeds, validation selection and all controls unchanged. No selection on the new metrics and no test access.
 
 After the frozen-controls analysis showed that applying observed thresholds across all active times exceeded the alarm budget, we added a matched all-active comparison before fitting trajectory-specific targets. Set the active threshold immediately above the third largest successful validation trajectory peak over all active times. This caps alarms at two of 44, with fewer possible under ties. Keep the frozen observed-threshold transfer as a secondary diagnostic. Neither threshold is estimated out of sample.
+
+### Distributional reproduction
+
+On the local annotation host keep the original moderate labels, videos and prior repeat ledger. Reuse original prompts and responses from the same pinned campaign. The five-draw collector at b8244bc uses separate receipts under five-v1/responses, ten concurrent requests, a $25 cap for this phase and live credit checks. Existing output files are immutable. Never run this against the test split. Mirror the resulting JSONL files to the shared annotations directory. On the research host, revision be36b6b adds matched all-active scoring.
+
+```sh
+# Annotation host
+uv run --locked --env-file .env python -m cv_final_project.five_labels \
+  outputs/moderate-annotations outputs/extra-annotations
+# Shared host with the training environment, same thread limits and W&B as above
+curves=$HOME/cv-moderate-learning/outputs/curves
+ann=$HOME/cv-moderate-extra/outputs/annotations
+run scene_uncertainty "$m" "$l" "$curves" "$ann/five-val-v1.jsonl"
+run scene_uncertainty "$m" "$l" "$curves" "$ann/five-v1.jsonl" --fit
+```
+
+For hard validation metrics each cutoff is positive from the first frame at or after the original numeric timestamp shifted back 64 frames. For distributional metrics, timestamps remain continuous seconds. A point exactly at the cutoff earns zero warning credit. A point exactly at the horizon earns full credit. The squared error is against a soft probability and excludes irreducible Bernoulli variance. Class-weighted logits are passed through sigmoid without probability recalibration. Untruncated Gaussian tails can put mass outside the recording. Empirical scoring avoids that assumption but has only a few draws. The original annotation is one draw, so this diagnostic is not independent validation of its correctness.
+
+Five-draw release SHA-256 1d30c74780636cab034f0f22860a22786a42f9006d65ba111880afc5afdec1c4. Of 2,810 slots, 562 reuse original times, 141 reuse prior blinded requests, and 2,107 are new attempts. Of these new attempts, 2,106 reported $8.665467 total and one returned an incomplete response with unknown cost. Reserve $0.05 and leave it null. Including expansion and the earlier repeats, tracked charges are $11.20434225 plus that unknown. Receipts are under annotations/{responses,five-responses} on shared storage. No primary labels changed.
+
+| Split | Five numeric | Four | Three | Two | One | Exact zero SD with ≥2 | Median effective SD |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Train | 425 | 22 | 9 | 2 | 3 | 39 | 0.631 s |
+| Validation | 95 | 3 | 0 | 3 | 0 | 9 | 1.095 s |
+
+The effective width treats the three singletons as point masses. No eligible episode lost all labels because the original time was required. The original 33 unresolved training and five unresolved validation failures remain outside this comparison. Missingness may correlate with ambiguity.

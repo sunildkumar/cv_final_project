@@ -6,6 +6,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, ROUND_CEILING
 import fcntl
+from http.client import HTTPException
 import json
 import math
 import os
@@ -146,7 +147,7 @@ def request(root, row):
             raise
         # A failed attempt remains visible for manual review. Never rebill it.
         write_json(receipt, dict(error=f"HTTP {error.code}"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, HTTPException):
         print(key, "unknown request outcome, retaining budget reservation", flush=True)
         return
     pending.unlink()
