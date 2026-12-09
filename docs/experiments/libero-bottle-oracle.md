@@ -63,3 +63,40 @@ time to construct. Oracle inference uses actual future RGB.
   selected heads. It does not quantify fitting or simulator variation.
 
 Protocol established before production receipt or test-score access.
+
+## Hardware and clip qualification
+
+The collection agent sealed the 15-attempt, three-scene RTX 3090 smoke manifest
+with SHA-256 `7079ae2f631dc413f19b55338bdf5df3cd7e8f086ebc38d5a0eb935c020f480c`.
+An independent audit reconstructed the grasp onset, release onset and +2 s
+endpoint from the raw observables for all 15 attempts. It verified the receipt,
+RGB geometry, exact zero-based 20 Hz timestamps, all-I-frame encoding, and
+video and observables hashes. Seven attempts qualified for the shared clip
+intersection (3 positive, 4 negative). For one positive and one negative
+attempt, all five current clips matched pixel for pixel after remuxing their
+MP4s to remove all frames after each current cutoff.
+
+The encoder at source `f370d37be360e3de82867212cdbba2f1b8b2a389` processed both
+attempts on the RTX 4090 at `bumbershoot2` GPU 1 (driver 560.35.05). PyAV
+15.1.0, NumPy 2.5.5, PyTorch 2.11.0+cu128 and Transformers 5.22.2 produced 20
+finite nonconstant 1,024-dimensional clip embeddings. The float32 cache shape
+was `[2, 2, 5, 1024]`. All ten clip fingerprints per attempt were distinct and
+the cache round-trip checks passed. Both GPU locks were released after exit.
+These two attempts belong to the separate smoke collection and supplied no
+production fit or test scores.
+
+To reproduce the qualification on the project servers, run the independent
+raw-data audit and then call the same encoder used for development. The smoke
+fixture uses one verified attempt per label and does not apply the production
+scene split, which requires both labels in each partition. The audit script
+and evidence are in `/millcreek/home/sunil/cv-bottle-oracle/outputs/` on
+`bumbershoot2`. `smoke-audit-f370d37/cache/features.npz` has SHA-256
+`b4c7e90e439d6302ecbc368727b02ade5768dbd1516dc0a4e4a22da24954eab9`.
+
+```bash
+python outputs/audit_smoke.py \
+  ../cv-bottle-data/outputs/smoke/manifest.jsonl outputs/smoke-audit-replay
+python -m cv_final_project.video.bottle_oracle_cache encode \
+  outputs/smoke-audit-replay/fixture-plan.json ../cv-bottle-data/outputs/smoke \
+  outputs/smoke-audit-replay/cache --role development --batch-size 4
+```

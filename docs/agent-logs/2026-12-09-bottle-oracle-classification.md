@@ -15,13 +15,27 @@ embeddings. Before fitting, Codex adopted separate current and future slots,
 with a duplicated current slot in the baseline and the same model dimensions
 and regularization grid in both arms.
 
+The original Codex worker was interrupted before starting an oracle GPU job.
+The recovery agent checked the remote sessions and both GPU lock conventions,
+then resumed from the exact committed source. The default GitHub SSH route
+failed public-key authentication. The authenticated HTTPS Git credential
+helper pushed and fetched the same source.
+
 ## Human diagnosis and implementation
 
 No human diagnosis, code, or review recorded.
 
 ## Verification and evidence
 
-Pending.
+- CPU verification at `f370d37` passed with 173 tests and 20 skips.
+- Independent smoke reconstruction matched all 15 raw grasp, release and
+  endpoint records. The source videos passed exact cadence, frame count,
+  geometry and intra-only checks. All ten representative current clips matched
+  independently decoded physical video prefixes pixel for pixel.
+- The pinned encoder on `bumbershoot2` GPU 1 produced the two-attempt cache
+  with shape `[2, 2, 5, 1024]`. Cache receipt, shape, finiteness and distinct
+  clip fingerprints passed. Both GPU locks were released after exit.
+- The production run is pending the sealed collection manifest.
 
 ## Remaining limitations
 
