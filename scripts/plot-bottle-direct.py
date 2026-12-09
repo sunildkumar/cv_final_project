@@ -44,7 +44,7 @@ def fit_curves(run, out, staged=False):
         for path, color in zip(sorted(selection_path.parent.glob("lr*-curves.json")), ("#0b766e", "#7953a1")):
             curve = json.loads(path.read_text())
             epochs = [row["epoch"] for row in curve]
-            rate = path.name.split("-")[0][2:]
+            rate = path.name.removeprefix("lr").removesuffix("-curves.json")
             for split, line in (("train", "--"), ("validation", "-")):
                 lr_label = "backbone LR" if staged else "LR"
                 ax.plot(epochs, [row[f"{split}_bce"] for row in curve], line,
