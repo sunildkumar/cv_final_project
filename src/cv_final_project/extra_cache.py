@@ -93,7 +93,7 @@ def collect(a):
     todo = {
         a.root / f"production/scene-{i:04d}/attempt-{j}/receipt.json"
         for i in range(200, 200 + a.extra)
-        if i % a.shards == a.shard
+        if i >= 200 + a.skip_verified and i % a.shards == a.shard
         for j in range(5)
     }
     while todo:
@@ -125,6 +125,7 @@ def merge(a):
     ]
     rows = [r for _, r in inventory(paths, "vjepa")]
     extra = [verify(r, a.root / "cache") for r in rows]
+    combined = {}
     for index, (name, path) in enumerate(
         (("pooled", a.base_pooled), ("tokens", a.base_tokens))
     ):
@@ -134,7 +135,7 @@ def merge(a):
         require(len(base) == 1000, path)
         for key in ("episode_id", "scene_id", "scene_sha256", "video_sha256"):
             require(not {r[key] for r in base}.intersection(r[key] for r in rows), key)
-        publish(out / f"{name}.jsonl", base + [pair[index] for pair in extra])
+        combined[name] = base + [pair[index] for pair in extra]
     labels = read(a.root / f"annotations/labels-{a.extra}.jsonl")
     expected = {
         r["episode_id"]: r["video_sha256"]
@@ -147,7 +148,13 @@ def merge(a):
         and {r["episode_id"]: r["video_sha256"] for r in labels} == expected,
         "timeout coverage",
     )
-    publish(out / "labels.jsonl", read(a.base_labels) + labels)
+    combined["labels"] = read(a.base_labels) + labels
+    if a.extra == 140:
+        for name, rows in combined.items():
+            prior = read(a.root / "merged-50" / f"{name}.jsonl")
+            require(rows[: len(prior)] == prior, f"changed +50 prefix in {name}")
+    for name, rows in combined.items():
+        publish(out / f"{name}.jsonl", rows)
     print(
         "new episodes",
         len(rows),
@@ -167,6 +174,13 @@ def main():
     p.add_argument("--extra", type=int, choices=(50, 140), required=True)
     sub = p.add_subparsers(dest="mode", required=True)
     c = sub.add_parser("collect")
+    c.add_argument(
+        "--skip-verified",
+        type=int,
+        choices=(0, 50),
+        default=0,
+        help="Skip the already audited first 50 scenes during encoding. Merge still verifies them.",
+    )
     c.add_argument("--shard", type=int, default=0)
     c.add_argument("--shards", type=int, default=1)
     m = sub.add_parser("merge")
@@ -176,6 +190,11 @@ def main():
     a = p.parse_args()
     if a.mode == "collect":
         require(0 <= a.shard < a.shards, "shard")
+        if a.skip_verified:
+            require(
+                a.extra == 140 and (a.root / "merged-50" / "labels.jsonl").is_file(),
+                "missing +50 release",
+            )
         collect(a)
     else:
         merge(a)

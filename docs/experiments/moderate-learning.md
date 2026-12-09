@@ -71,3 +71,7 @@ Reproduce the combined figure with:
 ```sh
 uv run --no-project --with matplotlib==3.11.2 python scripts/plot-moderate-learning.py docs/experiments/moderate-learning-runs.csv outputs/extra-annotations/repeat-only.jsonl learning.png
 ```
+
+### Updated collection decision
+
+While the +50 cache was still being built and before any +50 model score was available, Sunil prioritized measuring the larger scale directly. Proceed to +140 after verifying +50 unless a material quality or capacity problem appears. Preserve every +50 manifest and label row as an exact prefix, append scenes 250–339, and compare 190 and 280 training scenes on the same validation set. This supersedes the conditional resource rule above. No validation or test scenes are added.
