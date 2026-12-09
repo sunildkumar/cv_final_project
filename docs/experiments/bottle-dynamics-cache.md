@@ -124,6 +124,30 @@ The five-file `development/cache-freeze.sha256` manifest has SHA-256
 `a5ebf8d3dfe5440963ebc4a23a746ae55642c5f000651eb21eecc85adae174cf`.
 The test plan and cache were absent when the development gate was released.
 
+## Held-out test
+
+The test stage began after the parent approval and verification of fixed
+checkpoints and probes. The selection SHA-256 manifest
+`e97b7f3805b2e99bca722efd8eab94d5e7f543215f3f491fda2889d657c7796c`
+verified again after all four test workers exited. Test planning preserved 60
+exact oracle attempts and 300 event pairs. Its plan SHA-256 is
+`c9747397ec7c39c328d1061eb4eb82e9836491eca3ce11956d866210854713c1`.
+The workers started at 20:21:56 UTC and all exited zero between 20:22:46 and
+20:22:48 UTC. All four RTX 3090s released both locks and returned to idle.
+
+The test audit rehashed all token and pooled feature payloads and matched all
+600 exact oracle RGB clip fingerprints. Ten representative current clips also
+matched after removing every frame beyond the cutoff. Oracle pool comparison
+gave a maximum absolute component error of `3.814697e-6` and minimum cosine
+`0.99999982`. Recomputing current means from stored FP16 tokens on the two
+representative positive and negative attempts gave maximum absolute error
+`0.000175476`. The audit SHA-256 is
+`363e9b9be133652224260e569dbe3e3ac39515449116c3ff6e5574c2f55a4b38`.
+The five-file `test/cache-freeze.sha256` manifest has SHA-256
+`3ffe783493694d2055a398d50a92e7b2342dfaec7f3dabd49653a5551ab27167`.
+The verified checksum manifest was published at 20:23 UTC and handed to the
+scorer for the fixed-selection evaluation.
+
 ## Reproduction
 
 Use a separate clean checkout from the pinned encoder source on
@@ -175,5 +199,28 @@ done
 After all four workers finish, pass `"$stage/development/plan.json"`,
 `"$stage/development"`, `"$oracle/plan.json"`, `"$oracle/development/cache"`
 and `"$stage/development/audit.json"` to the same audit, with
-`--hash-tokens`. Require a SHA-256 receipt for fixed model and probe selections
-before creating the test plan or acquiring a test encoder lease.
+`--hash-tokens`. After independent approval of the fixed model and probe
+selections, verify their absolute-path SHA-256 receipt and repeat for test.
+
+```bash
+selection_freeze=/path/to/approved/selection-freeze.sha256
+sha256sum -c "$selection_freeze"
+mkdir "$stage/test"
+install -m 0444 "$selection_freeze" "$stage/test/selection-freeze.sha256"
+cache_cli plan "$producer/manifest.jsonl" "$oracle/plan.json" \
+    "$stage/test/plan.json" --role test --shards 4
+for index in 0 1 2 3; do
+    tmux new-session -d -s "bottle-replay-test-$index" \
+        "bash scripts/bottle-dynamics-cache.sh test '$stage/test/plan.json' '$producer' '$stage/test' '$index' '$index' '$source' > '$stage/test/shard-0$index.log' 2>&1"
+done
+```
+
+After all test workers exit successfully, verify the selection receipt again
+and audit the fixed test cache.
+
+```bash
+sha256sum -c "$stage/test/selection-freeze.sha256"
+"$uv" run --project "$encoder/encoder-cu128" --locked --no-sync python "$audit_script" \
+    "$stage/test/plan.json" "$stage/test" "$oracle/plan.json" \
+    "$oracle/test/cache" "$stage/test/audit.json" --footage "$producer" --hash-tokens
+```
