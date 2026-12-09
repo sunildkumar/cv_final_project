@@ -169,3 +169,23 @@ zero and one use only matched, completed RTX 4090 seeds. The separate
 RTX 3090 weight-zero control is retained in the full fit diagnostics.
 Weights 10 and 100 each use one RTX 3090 fit when complete. Dropout random-state histories differed across
 GPU families. These means cannot isolate a hardware-independent dose response.
+
+### Additional authorized checks
+
+For the short token pair and shallow control, use the same 76124bf
+scoring command on RTX 4090, two workers, original manifest and labels,
+the arm named by each catalog path and no pooled archive. Reconstruct
+the native and common exports with the same holdout audit command,
+replacing the CSV and adding these explicit release arguments.
+
+| CSV | Catalog | SHA256 |
+|---|---|---|
+| /tmp/test-short-pair.csv | short-pair | 2e4c07740d6b020d87ab1e9380fcd61ad485821253c05e92da021176899f50da |
+| /tmp/test-shallow.csv | shallow | dc4bf90946314e6eee4ca5a9953891a338a6b52540ac15994ab0e4c1934eba1a |
+
+Pass the catalog name with `--catalog` and its digest with `--sha256`.
+All three exports matched independent reconstruction. For the short
+pair trained at 1.6 seconds and scored at 3.2 seconds, auxiliary minus
+raw pre-onset AP was −0.0097 (paired interval −0.0396 to +0.0117).
+Timely credit increased by 8.16 percentage points (0 to 16.16).
+These are single-seed test comparisons at fixed validation thresholds.

@@ -45,3 +45,10 @@ remain explicit in methods. Interim points are refreshed as fits finish.
 The orchestration reviewer identified an ambiguous label position and
 requested completed matched seeds only. Codex added leader lines, removed
 the extra control from the weight chart and marked pending fits.
+
+The additional explicit short-pair and shallow releases were scored at
+76124bf on BS2 GPU1 with two workers. Independent native and common
+metrics matched. A first attempt to reuse the pooled interval helper
+read the pooled sibling for both token arms and failed its assertion.
+The helper now derives the export directory from the arm name. All
+eight short auxiliary-minus-raw intervals matched after correction.
