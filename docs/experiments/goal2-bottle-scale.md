@@ -15,7 +15,7 @@ all new starts, physical GPUs, and streamed shard sizes before collection.
 | Fixed validation | 30 | 150 | Original dispatch validation partition |
 | Fresh held-out | 150 | 750 | Scene IDs 760–909 |
 | Quarantined original test | 30 | 150 | Original dispatch test partition |
-| New hardware smoke | 2 | 10 | Scene IDs 910–911 |
+| New hardware smoke | 3 | 15 | Scene IDs 910–912 |
 
 All counts above are planned inventory before filtering and include five
 attempts per scene. The forecasting eligibility rule requires a confirmed release
@@ -52,8 +52,13 @@ The dedicated shared Linux checkout and output root are
 `/millcreek/home/sunil/cv-bottle-scale-data` and its `outputs/scale-v1`.
 
 Each physical GPU processes an ordered, round-robin slice of each split.
-Five workers collect train in parts of 14 groups. Four BS1 workers collect
-the held-out split. Both BS1 and BS2 get a separate hardware smoke start.
+Five workers collect train in parts of 14 groups. Three BS1 workers collect
+the held-out split in parts of 14, 14, 14 and eight groups. Each of the two
+BS2 physical boards and BS1 GPU 0 gets a separate hardware smoke start. The
+owner moved training worker 3 to BS2 GPU 1 before production so BS1 GPU 3
+could cache frozen visual features. This preserved every training and test
+group ID and increased the RTX 4090 share among new training starts to 40%.
+The fresh held-out starts are collected on the RTX 3090 boards.
 A CPU-only sealer follows each worker's atomically committed attempts and starts
 an audit after the final attempt from every assigned group in a part is present.
 Run these in separate durable tmux sessions from the pinned checkout after

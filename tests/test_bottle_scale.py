@@ -15,7 +15,7 @@ def scale(monkeypatch):
 
 def test_frozen_dispatch_covers_each_new_scene_once(scale):
     dispatch = scale["read"](scale["PLAN_FILE"])
-    sizes = {"train": (5, 8, 560), "test": (4, 3, 150), "smoke": (2, 1, 2)}
+    sizes = {"train": (5, 8, 560), "test": (3, 4, 150), "smoke": (3, 1, 3)}
     legacy = make_plan(False)
     expanded = make_plan(False, scene_count=dispatch["scene_count"])
     identity = set(expected_identity(legacy, scene, 0)["scene_seed"] for scene in range(200))

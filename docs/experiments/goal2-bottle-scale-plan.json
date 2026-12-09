@@ -1,6 +1,6 @@
 {
   "protocol": "goal2-bottle-scale-v1",
-  "scene_count": 912,
+  "scene_count": 913,
   "allocation": {
     "train": [
       200,
@@ -20,17 +20,17 @@
       [
         0,
         1,
-        2,
-        3
+        2
       ],
       14
     ],
     "smoke": [
       910,
-      912,
+      913,
       [
         0,
-        4
+        4,
+        3
       ],
       1
     ]
@@ -52,9 +52,9 @@
       "uuid": "GPU-f5853a3d-11f2-4eb8-a689-e62bc471e8dc"
     },
     {
-      "host": "bumbershoot1",
-      "index": 3,
-      "uuid": "GPU-f7e4ab6a-cbae-86d5-300c-d0acd872e784"
+      "host": "bumbershoot2",
+      "index": 1,
+      "uuid": "GPU-78f61f97-3526-216d-f682-95adf299afe8"
     },
     {
       "host": "bumbershoot2",

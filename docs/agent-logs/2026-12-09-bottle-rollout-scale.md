@@ -16,6 +16,10 @@ forced Hugging Face offline mode. The pinned LeRobot asset lookup needs the
 Hub revision API despite the cached model and assets. The retry removes the
 extra offline override and retains the same immutable data and model pins.
 Failure receipts and logs are retained under `failed-smoke-offline/`.
+The initial sealer used symlinked scene directories. The cache implementation
+resolves paths before enforcing its manifest-root boundary. Production seals
+materialize hardlinked files inside the manifest tree so that audited rows work
+through that boundary.
 
 ## Human diagnosis and implementation
 
