@@ -81,3 +81,11 @@ def test_paired_lightning_and_training_only_normalization(tmp_path, monkeypatch)
         history = json.loads((out / "metrics.jsonl").read_text())
         results.append((config["shared_sha256"], history["order_sha256"], history["rng_sha256"]))
     assert results[0] == results[1]
+
+    from cv_final_project.physical_audit import verify
+
+    checked = verify(tmp_path)
+    assert checked["aux_minus_direct"]["mean"]["windows"] == 64
+    (tmp_path / "aux/predictions.csv").write_text("changed")
+    with pytest.raises(ValueError, match="artifact changed"):
+        verify(tmp_path)

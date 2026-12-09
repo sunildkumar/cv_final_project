@@ -62,3 +62,21 @@ for arm in direct aux; do
     --arm "$arm" --tiny --workers 0 --device gpu --wandb online --output "outputs/tiny/$arm"
 done
 ```
+
+## Verified targets and comparator
+
+The independent data extraction matched all 19,561 current and future
+vectors exactly. The privileged copy-current-state baseline on validation
+has bowl/gripper/drawer errors 3.763/9.337/1.959 cm (mean 5.020 cm).
+Moving counts are 982/2,404/643 of 3,471 windows. These groups overlap.
+
+Run `"$py" -m cv_final_project.physical_audit outputs/tiny outputs/tiny-audit.json`
+to check selected hashes, support, metrics, matching initialization, order
+and CUDA RNG throughout overlapping epochs. For a full comparison use
+the production pair directory instead. Before large fits, specify a paired
+percentile interval on auxiliary minus direct cm error. Resample the 30
+validation scenes with replacement, retaining all their windows. Use
+2,000 shared draws with seed 2026. Report the equal-group mean, each object
+and movement strata. Omit draws lacking a stratum and report valid counts.
+This interval conditions on the selected models and ignores retraining and
+selection uncertainty.

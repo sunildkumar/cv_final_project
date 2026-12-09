@@ -14,3 +14,8 @@ normalization, paired initialization and order, exact future alignment,
 motion boundaries, receipt tampering and original forecast regression tests.
 No human label verification was involved. See the
 [experiment report](../experiments/physical-pair.md).
+
+The data agent independently matched all staged coordinates. Added the
+paired selection audit and scene bootstrap. The first integration run
+caught an incorrect import path for normalization. After fixing it,
+35 focused tests passed, including tamper rejection and old forecast tests.
