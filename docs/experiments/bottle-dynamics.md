@@ -81,8 +81,12 @@ The production development cache plan has SHA-256
 `977583d61305ce9334932d73b6d1419766e3790539f8ae2dfe9cc4ade3717c13`.
 It calls for 7,309 training and 1,485 validation dynamics pairs, plus five
 exact evaluation anchors each for 321 training and 81 validation episodes.
-An anchor can also occur among the dense pairs. The production collection,
-scene split and intervention outcome are described in the oracle report.
+An anchor can also occur among the dense pairs. Missed-grasp attempts
+contribute 4,914 training pairs from 378 attempts and 897 validation pairs
+from 69 attempts. These attempts have no observed release or measured
+placement label. Dense regression metrics weight pairs equally, so longer
+attempts contribute more windows. The production collection, scene split
+and intervention outcome are described in the oracle report.
 
 The training and scoring checkout on `bumbershoot2` is
 `/millcreek/home/sunil/cv-bottle-dynamics-fit` at
@@ -119,7 +123,7 @@ cache_root=/millcreek/home/sunil/cv-bottle-dynamics-cache/outputs/development-a4
 dev="$cache_root/development"
 oracle=/millcreek/home/sunil/cv-bottle-oracle/outputs/production-f370d37.JWsvHZ
 run=$(mktemp -d "$PWD/outputs/reproduction.XXXXXX")
-test -f "$dev/audit.json"
+sha256sum -c "$dev/cache-freeze.sha256"
 
 scripts/bottle-dynamics-stage.sh 0 "$head" "$run/admit-mlp" bottle_dynamics \
   "$dev" "$dev/plan.json" mlp "$run/mlp" --wandb online
@@ -142,7 +146,9 @@ scripts/bottle-dynamics-stage.sh 0 "$head" "$run/admit-test" bottle_dynamics_pro
   "$test_cache" "$test_cache/plan.json" "$oracle" "$run/mlp" "$run/transformer" \
   "$run/probes" "$seal" "$run/scored" --wandb online
 
-uv run --no-project --python 3.12 --with matplotlib==3.10.7 python \
-  scripts/plot-bottle-dynamics.py "$run/mlp" "$run/transformer" "$run/figures" \
+git show bcd9c66:scripts/plot-bottle-dynamics.py > "$run/plot-bottle-dynamics.py"
+uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
+"$uv" run --no-project --python 3.12 --with matplotlib==3.10.7 python \
+  "$run/plot-bottle-dynamics.py" "$run/mlp" "$run/transformer" "$run/figures" \
   --results "$run/scored/results.json"
 ```
