@@ -47,6 +47,11 @@ def audit_split(output, expected, onsets, clock, thresholds, *, validation):
     windows = [(r["episode_id"], int(r["cutoff_frame"]), int(r["label"]), float(r["score"])) for r in rows]
     if len(windows) != len(expected) or {(e, f): y for e, f, y, _ in windows} != expected:
         raise ValueError(f"zero-shift label or cutoff mismatch in {output}")
+    if output.name.startswith("reset-"):
+        first = {}
+        for episode, _, _, score in windows:
+            if first.setdefault(episode, score) != score:
+                raise ValueError("reset score changed within episode")
     baseline = [float(r["clock_score"]) for r in rows]
     np.testing.assert_allclose(baseline, [clock.get(frame, 0.5) for _, frame, _, _ in windows], atol=1e-7)
     metrics = read(output / "metrics.json")
@@ -86,7 +91,7 @@ def main():
     clock = {frame: (positives[frame] + 1) / (n + 2) for frame, n in counts.items()}
     expected, onsets, _, _ = split_data(rows, "val")
     hashes = {}
-    for encoder, model, weight in variants():
+    for encoder, model, weight in variants(plan.get("reset_mode", "off")):
         name = f"{encoder}-{model}-{weight}"
         fit = args.output / name
         selection = fit / "selection.json"

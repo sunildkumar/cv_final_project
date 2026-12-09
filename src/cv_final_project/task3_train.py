@@ -23,7 +23,7 @@ from .video.collection import digest
 
 
 class Forecaster(pl.LightningModule):
-    def __init__(self, model_options, pos_weight, weight, lr, target="completion"):
+    def __init__(self, model_options, pos_weight, weight, lr, target="completion", static=False):
         super().__init__()
         self.save_hyperparameters()
         self.model = StreamingForecaster(**model_options)
@@ -37,7 +37,12 @@ class Forecaster(pl.LightningModule):
     def step(self, batch, epoch):
         early_only = self.hparams.target == "timeout"
         observed = batch["x"][:, :TIMEOUT_STEPS] if early_only else batch["x"]
-        logits, future, _ = self.model(observed)
+        if self.hparams.static:
+            # One forward pass per episode, including a single dropout draw in training.
+            logits, future, _ = self.model(observed[:, :1])
+            logits = logits.expand(-1, observed.shape[1])
+        else:
+            logits, future, _ = self.model(observed)
         return epoch.step(batch, logits, future, self.pos_weight, self.hparams.weight, early_only=early_only)
 
     def log_epoch(self, prefix, epoch):
@@ -136,6 +141,10 @@ def loggers(args, config):
             variant = "timeout-" + variant
         elif config.get("target") == "monitor":
             variant = "monitor-" + variant
+            if config.get("static"):
+                variant = "reset-" + variant
+            if config.get("moderate"):
+                variant = "moderate-" + variant
         name = (f"{args.command}-{config['backbone']}-task3-{config['encoder']}-{variant}"
                 f"-seed{config['seed']}-{uuid4().hex[:8]}")
         result.append(WandbLogger(entity="cv-final-project", project="libero-forecasting",
@@ -177,7 +186,13 @@ def fit(args, rows, identity):
     options = dict(backbone=args.backbone, hidden_dim=args.width, depth=args.depth,
                    dropout=args.dropout, memory_tokens=args.memory_tokens, num_heads=args.heads,
                    num_future_offsets=len(OFFSETS) if args.weight else 0)
-    model = Forecaster(options, pos_weight, args.weight, args.lr, args.target)
+    static = rows[0].get("frame_source") == "reset"
+    if any((r.get("frame_source") == "reset") != static for r in rows):
+        raise ValueError("mixed reset and streaming inputs")
+    if static and (args.encoder != "dinov2" or not monitoring):
+        raise ValueError("reset requires DINO monitor")
+    identity.update(static=static, moderate=rows[0]["episode_id"].startswith("task3-moderate/"))
+    model = Forecaster(options, pos_weight, args.weight, args.lr, args.target, static)
     config = dict(vars(args), manifest=str(args.manifest), output=str(args.output), **identity,
                   train_hash=train_hash, val_hash=val_hash, pos_weight=pos_weight, model=options,
                   parameters=sum(p.numel() for p in model.parameters()), future_offsets=OFFSETS,

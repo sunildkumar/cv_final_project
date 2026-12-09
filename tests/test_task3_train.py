@@ -203,3 +203,30 @@ def test_monitor_excludes_unresolved_and_preserves_decimal_frame_ties(tmp_path):
     assert monitor_rows(rows, path) == [dict(rows[0], onset=4.15, onset_frame=83)]
     with pytest.raises(ValueError, match="identity"):
         monitor_rows([dict(rows[0], video_sha256="wrong"), rows[1]], path)
+
+
+def test_reset_monitor_reuses_one_score_even_with_dropout(tmp_path):
+    from cv_final_project.task3_train import Forecaster
+
+    rows = inventory(cache(tmp_path))
+    for r in rows:
+        r.update(frame_source="reset", onset_frame=None if r["ever_success"] else 31)
+        np.savez(r["path"], embeddings=np.ones((1, 1024), dtype=np.float32))
+    sequences, _ = load_split(rows, "train", "monitor")
+    assert [len(s["x"]) for s in sequences] == [5, 6]
+    model = Forecaster(dict(backbone="mlp", hidden_dim=16, dropout=.5), 1, 0, .001,
+                       target="monitor", static=True).cpu()
+
+    class Capture:
+        def step(self, batch, logits, future, *args, **kwargs):
+            assert future is None
+            return logits
+
+    torch.manual_seed(2026)
+    x = torch.randn(3, 6, 1024, device="cpu")
+    scores = model.step({"x": x}, Capture())
+    assert scores.shape == (3, 6)
+    assert torch.equal(scores, scores[:, :1].expand_as(scores))
+    np.savez(rows[0]["path"], embeddings=x[0].numpy())
+    with pytest.raises(ValueError, match="one reset"):
+        load_split(rows, "train", "monitor")
