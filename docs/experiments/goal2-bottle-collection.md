@@ -78,9 +78,9 @@ the assigned physical CUDA UUID and EGL device, and writes admitted and complete
 receipts in the output directory.
 
 ```sh
-uv run --project server --locked --no-sync python -u -m cv_final_project.video.bottle_data \
+"$HOME/.local/bin/uv" run --project server --locked --no-sync python -u -m cv_final_project.video.bottle_data \
   collect --gpu "$UUID" --scenes $SCENE_IDS --output outputs/production
-uv run --project server --locked --no-sync python -u -m cv_final_project.video.bottle_data \
+"$HOME/.local/bin/uv" run --project server --locked --no-sync python -u -m cv_final_project.video.bottle_data \
   audit --output outputs/production
 ```
 
@@ -147,8 +147,52 @@ device provenance. No qualification episode enters production or model fitting.
 
 ## Production results
 
-Five workers were dispatched at 17:49:47–48 UTC on December 9, 2026 after
-qualification and independent review. The reviewed dispatch record is also
-stored next to the outputs at `outputs/production/dispatch.json`.
-Admission, collection, and final production audits are reported separately.
-Production measurements are pending.
+All 200 independent production starts and 1,000 paired attempts completed on the five pinned GPUs.
+The native score is success by the native stopping boundary (up to 300 actions), and the placement
+categories are measured two seconds after a confirmed release. Counts are attempted episodes,
+not independent observations when comparing perturbations. The zero-noise stratum has two draws
+per start. Qualification attempts are excluded.
+
+| Arm-noise SD (normalized) | Starts | Attempts | Native successes | Stable | Tip | Off-target drop | Other unstable | Missed grasp | Release censored | Assessment censored | Eligible |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.0 | 200 | 400 | 189 | 151 | 46 | 2 | 1 | 200 | 0 | 0 | 200 |
+| 0.05 | 200 | 200 | 103 | 80 | 21 | 1 | 2 | 96 | 0 | 0 | 104 |
+| 0.12 | 200 | 200 | 79 | 55 | 24 | 6 | 3 | 112 | 0 | 0 | 87 |
+| 0.2 | 200 | 200 | 56 | 27 | 34 | 7 | 3 | 129 | 0 | 0 | 71 |
+| All | 200 | 1000 | 427 | 313 | 125 | 16 | 9 | 537 | 0 | 0 | 462 |
+
+462 attempts met the forecast data eligibility rule. They came from 160 groups and included
+313 stable and 149 non-stable labels. Both eligible label classes occurred within 68 groups,
+and both native outcomes occurred within 144 groups. The scene sampler rejected 19 proposals
+before collecting the 200 starts. This is an in-simulator dataset result, not policy quality on unseen placements or
+accuracy from a model trained on the video.
+
+| Host / index | Admitted (UTC) | Completed (UTC) | Minutes between receipts |
+| --- | --- | --- | ---: |
+| bumbershoot1 GPU 0 | 17:53:28 | 18:42:53 | 49.42 |
+| bumbershoot1 GPU 1 | 17:53:25 | 18:43:52 | 50.44 |
+| bumbershoot1 GPU 2 | 17:53:29 | 18:44:25 | 50.94 |
+| bumbershoot1 GPU 3 | 17:53:28 | 18:44:23 | 50.92 |
+| bumbershoot2 GPU 0 | 17:53:16 | 18:33:52 | 40.59 |
+
+The sum across workers is 4.04 admitted GPU-hours on the approved shared fleet. There were no
+paid service calls or production worker retries. Timings are elapsed wall minutes after runtime
+admission and omit startup and offline audit. The RTX 3090 and RTX 4090 ran Linux CUDA with driver
+580.178.04 and 560.35.05 respectively, Python 3.12.9, Torch 2.11.0+cu128, CUDA runtime 12.8,
+LeRobot 0.7.1 at `e5be0c16be1df4ae004abb4167842a7456c4cd54`, hf-libero 0.1.5,
+NumPy 2.2.6 and PyAV 15.1.0. The policy and asset revisions are given above.
+
+The sealed audit passed complete inventory, native-prefix parity, all-intra frames/timestamps,
+hashes, and outcome recomputation. The separate raw geometry audit verified every episode's
+contact ancestry, label, footage, and noise perturbation. A third audit re-derived all
+selected/rejected proposals from the pinned seeds, verified the exact per-board dispatch and
+balanced split assignments against admitted/finished process receipts, and found 200 unique
+reset hashes with no exact overlap with qualification starts. No fit, held-out classifier
+score, or W&B run was produced by this collection.
+
+The shared root is `/millcreek/home/sunil/cv-bottle-data/outputs/production`.
+The sealed `manifest.jsonl` SHA-256 is `1add7bc382e4d35a5913178346004ed52ecbd209f25245aaa194c4a94978e6db`.
+The audit pack is `audit-kit/` with `SHA256SUMS` and `final-audit.log`.
+`acceptance.json` was written atomically only after all audits passed. Its SHA-256 is
+`12b60a5b228ded2b5a6c534aa582d59747856ea4db98800227a6193267add164`. The final supplementary audit
+can be replayed from the shared checkout with `"$UV_PROJECT_ENVIRONMENT/bin/python" outputs/production/audit-kit/acceptance.py`.
