@@ -13,3 +13,5 @@ An exploratory simulator import tried automatic asset discovery. Subsequent chec
 Four additional schedule and proposal tests passed. The instrumentation agent checked all nine fields in the first real receipt. The sampling agent independently verified native equivalence. The qualification audit passed all six receipts. Six detached workers launched only after qualification and fresh GPU checks.
 
 The full local CPU suite passed 193 tests with 27 skipped. All 300 pilot receipts passed the replay and artifact audit at 168659e. No collection worker failed. The separate analysis agent reviewed the paired outcomes.
+
+The sampler agent initially inspected Transformers, then verified the pinned LeRobot implementation before coding. CPU fixtures passed. The qualification videos and both NPZ files were byte-identical for native and explicit scale 1. See the [paired analysis](../experiments/task3-diversity-analysis.md).
