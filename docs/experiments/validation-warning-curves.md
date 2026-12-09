@@ -189,3 +189,68 @@ pair trained at 1.6 seconds and scored at 3.2 seconds, auxiliary minus
 raw pre-onset AP was −0.0097 (paired interval −0.0396 to +0.0117).
 Timely credit increased by 8.16 percentage points (0 to 16.16).
 These are single-seed test comparisons at fixed validation thresholds.
+
+## Final fit diagnostics
+
+All 33 selected checkpoints had higher train than validation pre-onset
+AP. In 24 runs, train pre-onset AP increased and validation pre-onset
+BCE worsened between selection and the last epoch. This supports late
+overfitting in many configurations. Selection maximizes validation AP,
+so a later decline in that same metric alone is weak evidence. The runs
+share scenes and include several different horizons. Counts describe
+this campaign and are not independent replicates.
+
+The server directory `~/cv-task3-token-training/outputs/diagnostics/campaign`
+contains `all-fit-curves.pdf`, `selected.csv`, and `wandb-audit.csv`.
+The verification option on the curve command matched all eight train
+and validation AP/BCE fields for all 907 epochs against finished W&B
+runs. Below, each pair gives train / validation on pre-onset examples.
+Run names are relative to the outputs directory. Follow the links for
+configurations and histories.
+
+| Fit | Selected / total epochs | AP | BCE |
+|---|---:|---:|---:|
+| [production/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/xxtbn0e2) | 36 / 40 | 0.789 / 0.678 | 0.381 / 0.536 |
+| [followups/seed2027/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/fpfkdk25) | 13 / 21 | 0.665 / 0.649 | 0.491 / 0.552 |
+| [followups/seed2028/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/oqygkj6k) | 39 / 40 | 0.796 / 0.673 | 0.412 / 0.514 |
+| [followups/extra50/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/kc5dsvlf) | 9 / 17 | 0.658 / 0.651 | 0.519 / 0.526 |
+| [followups/extra50-seed2027/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2nusvbf4) | 38 / 40 | 0.790 / 0.701 | 0.384 / 0.465 |
+| [followups/extra50-seed2028/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/ynb07tp0) | 31 / 39 | 0.762 / 0.679 | 0.418 / 0.511 |
+| [followups/extra140/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/udy2uo0g) | 34 / 40 | 0.743 / 0.693 | 0.406 / 0.481 |
+| [followups/extra140-seed2027/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/uypy30gm) | 39 / 40 | 0.774 / 0.680 | 0.382 / 0.484 |
+| [followups/extra140-seed2028/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/9yv2hzcn) | 20 / 28 | 0.679 / 0.677 | 0.495 / 0.517 |
+| [horizons/h16-seed2026/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/4cffa3jw) | 16 / 24 | 0.413 / 0.267 | 0.197 / 0.343 |
+| [horizons/h16-seed2027/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/tpryf75v) | 25 / 33 | 0.558 / 0.297 | 0.160 / 0.280 |
+| [horizons/h16-seed2028/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/6zs9r6j2) | 18 / 26 | 0.419 / 0.270 | 0.228 / 0.388 |
+| [horizons/h32-seed2026/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/n74j3l57) | 29 / 37 | 0.638 / 0.468 | 0.277 / 0.516 |
+| [horizons/h32-seed2027/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/bekqku35) | 13 / 21 | 0.528 / 0.461 | 0.307 / 0.402 |
+| [horizons/h32-seed2028/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/ng5m10x5) | 21 / 29 | 0.581 / 0.473 | 0.312 / 0.390 |
+| [horizons/h96-seed2026/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/bpi9l5k9) | 19 / 27 | 0.795 / 0.763 | 0.559 / 0.604 |
+| [horizons/h96-seed2027/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/7utxpk8l) | 33 / 40 | 0.833 / 0.773 | 0.532 / 0.620 |
+| [horizons/h96-seed2028/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/58giysnm) | 28 / 36 | 0.822 / 0.775 | 0.588 / 0.639 |
+| [horizons/h32-seed2026/raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/gk3tduje) | 16 / 24 | 0.970 / 0.485 | 0.070 / 0.604 |
+| [followups/bs1match/raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/6dz9g4v8) | 8 / 16 | 0.824 / 0.665 | 0.372 / 0.578 |
+| [production/raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/xyr52xxc) | 29 / 37 | 0.995 / 0.679 | 0.052 / 1.130 |
+| [followups/seed2027/raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/lndnzarb) | 5 / 13 | 0.746 / 0.664 | 0.436 / 0.515 |
+| [followups/seed2028/raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/5dpj3xar) | 6 / 14 | 0.778 / 0.661 | 0.479 / 0.627 |
+| [followups/extra50/raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2ypf5dxh) | 12 / 20 | 0.868 / 0.701 | 0.323 / 0.603 |
+| [followups/extra140/raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/8d6rhwj8) | 6 / 14 | 0.709 / 0.681 | 0.450 / 0.505 |
+| [horizons/h32-seed2026/aux](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/5q4xhymx) | 24 / 32 | 0.994 / 0.511 | 0.030 / 0.796 |
+| [production/aux](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2g4o8kxt) | 8 / 16 | 0.839 / 0.684 | 0.358 / 0.548 |
+| [followups/lambda10/aux](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/89xi405e) | 8 / 16 | 0.808 / 0.659 | 0.391 / 0.591 |
+| [followups/lambda100/aux](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/vxyd1wth) | 24 / 32 | 0.862 / 0.682 | 0.310 / 0.552 |
+| [followups/seed2027/aux](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/rq73cxlz) | 7 / 15 | 0.807 / 0.670 | 0.376 / 0.559 |
+| [followups/seed2028/aux](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2v83u23n) | 16 / 24 | 0.980 / 0.657 | 0.122 / 0.880 |
+| [followups/narrow/pooled](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/f1dixw37) | 34 / 40 | 0.737 / 0.664 | 0.428 / 0.527 |
+| [followups/shallow/raw](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/8bwyip78) | 8 / 16 | 0.840 / 0.654 | 0.363 / 0.691 |
+
+The final evaluations used revision `76124bf` with one worker on BS1
+and two workers on BS2. Substitute the following released catalogs and
+digests into the holdout audit above. The two weights and two raw scaling
+exports matched independent reconstruction.
+
+| CSV | Catalog | SHA256 |
+|---|---|---|
+| /tmp/test-weights.csv | weights | 47ab76bfae0c9ca32fb068394689741b98aa01b45f589e22aea92534b29dde77 |
+| /tmp/test-raw_280.csv | raw_280 | bbf415a492481defa39f458ffc9f7903f40caf41c2fd3b55fdff7c356ea29a4d |
+| /tmp/test-primary.csv | primary | b2d0b4c43eb35e49a0f4a024c1617947e8d0cc77d45c92b550a0489a42bce3ed |

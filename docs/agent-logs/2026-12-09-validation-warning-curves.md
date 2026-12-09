@@ -52,3 +52,11 @@ metrics matched. A first attempt to reuse the pooled interval helper
 read the pooled sibling for both token arms and failed its assertion.
 The helper now derives the export directory from the arm name. All
 eight short auxiliary-minus-raw intervals matched after correction.
+
+The final W&B check initially counted a null initialization probe as
+an epoch. I inspected its empty fields, excluded only rows with every
+requested field absent or null, and retained exact epoch counts and
+numeric comparisons. All 907 epochs then matched across 33 completed
+fits. The training agent supplied the final frozen catalogs after parent
+approval. I scored and independently reconstructed both weights and both
+raw scaling exports, then verified release of all four assigned BS1 GPUs.
