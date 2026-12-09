@@ -28,12 +28,13 @@ def weighted_ap(labels, scores, groups, counts):
     return np.asarray(result)
 
 
-def bootstrap(fit, annotations, counts, catalog=None):
+def bootstrap(fit, annotations, counts, catalog=None, *, include_observed=False):
     config, cohort, times, excluded, rows, threshold = inputs(fit, annotations, catalog)
     start = 140 if catalog is None else 170
     if excluded or sorted({r["scene_id"] for r in cohort.values()}) != list(range(start, start + 30)):
         raise ValueError("expected common 30-scene cohort")
     first, y, p, g = {}, [], [], []
+    observed_y, observed_p, observed_g = [], [], []
     for r in rows:
         e, f, value = r["episode_id"], int(r["cutoff_frame"]), float(r["score"])
         onset = cohort[e]["onset_frame"]
@@ -41,6 +42,10 @@ def bootstrap(fit, annotations, counts, catalog=None):
             y.append(int(onset is not None and onset <= f + 64))
             p.append(value)
             g.append(cohort[e]["scene_id"] - start)
+            if r["valid"] == "True":
+                observed_y.append(int(r["label"]))
+                observed_p.append(value)
+                observed_g.append(g[-1])
         if value >= threshold:
             first[e] = min(first.get(e, f), f)
     metrics = ("timely", "timely_ge_08", "gaussian_credit", "gaussian_ge_08",
@@ -62,6 +67,8 @@ def bootstrap(fit, annotations, counts, catalog=None):
     failures, successes, alarms, *credits = (counts @ totals).T
     result = dict(pre_ap=weighted_ap(y, p, g, counts), success_alarms=alarms / successes)
     result.update({k: x / failures for k, x in zip(metrics, credits, strict=True)})
+    if include_observed:
+        result["native_observed_pre_ap"] = weighted_ap(observed_y, observed_p, observed_g, counts)
     return (config["arm"], config["seed"], config["horizon_frames"]), result
 
 

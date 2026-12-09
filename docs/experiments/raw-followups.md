@@ -1,5 +1,28 @@
 # Validation-driven raw-token follow-ups
 
+## Reading guide
+
+All 33 fixed candidates completed training. The following reports separate
+three research questions and include held-out reproduction commands.
+
+* [Does a longer training horizon improve first-warning timing?](raw-held-out-horizons.md)
+* [Does training on more scenes help?](raw-held-out-scaling.md)
+* [Does predicting future tokens improve a raw attention head?](raw-held-out-attention.md)
+
+The primary validation comparison pairs seeds 2026–2028 on RTX 4090.
+Observed pre-onset AP was .668 ± .010 direct and .670 ± .014 with unit
+auxiliary weight. Active pre-onset AP was .570 ± .020 and .569 ± .005,
+respectively. Values are means ± sample SD. The small differences give
+little evidence for improved validation ranking. The independent execution
+audit matched all eight tracked AP/BCE series to W&B across 907 epochs.
+[All validation contrasts](raw-validation-family-intervals.csv) share scene
+draws and keep thresholds fixed.
+
+The remainder preserves the chronological decision process. References to
+pending work describe the stage when each protocol was fixed. All candidate
+identities were registered before the first test release. Later test releases
+were grouped by completion without changing the pending settings.
+
 ## Decision plan before validation results
 
 Keep the [first comparison](raw-token-forecast.md) intact. Only train and
@@ -132,14 +155,14 @@ intersection where the input precedes both onset times. The latter holds
 input membership fixed even when positive labels change. No repeated label
 is used for fitting, checkpoint selection or threshold calibration.
 
-## Interim validation evidence
+## Validation evidence
 
 The [per-fit table](raw-validation-table.csv) includes exact revisions,
 W&B links, checkpoints, optimization diagnostics and alarm counts. Paths
 are relative to `~/cv-task3-token-training/outputs` on Bumbershoot.
 The [repeat table](raw-validation-repeat.csv) contains only aggregate metrics.
 All results below use the same 30 validation scenes, 44 successes and 101
-initially timed failures. We have not run held-out inference for this campaign.
+initially timed failures. These initial analyses preceded the first test release.
 
 ### Does adding 50 training scenes help?
 

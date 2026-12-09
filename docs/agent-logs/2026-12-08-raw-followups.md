@@ -87,3 +87,13 @@ All 33 predeclared fits completed. The final catalogs cover six primary
 runs, two auxiliary weighting screens and two matched 280-scene scaling
 controls. Each retained its original settings and selection. Awaiting
 parent review before release.
+
+The final 10 selections passed parent review and were released under the
+fixed protocol. The execution agent independently verified all four 3090
+tests and matched eight AP/BCE traces over 907 epochs against W&B. All 33
+validation fits are represented in the refreshed tables.
+
+After scoring, added a descriptive paired scene interval for the original
+observed-support primary AP endpoint. Existing common-window contrasts
+remain unchanged. The added interval skips comparisons across different
+native horizons. No selection or threshold was changed.

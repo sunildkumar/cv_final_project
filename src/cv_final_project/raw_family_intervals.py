@@ -39,6 +39,8 @@ def summarize(metrics):
         if candidate not in metrics or reference not in metrics:
             continue
         for key, values in metrics[candidate].items():
+            if key == "native_observed_pre_ap" and name in ("short_raw", "short_aux"):
+                continue  # Differing native horizons change both support and labels.
             pairs[name, key].append((seed, values - metrics[reference][key]))
     for (name, key), entries in pairs.items():
         groups = [[e] for e in entries] + ([entries] if len(entries) > 1 else [])
@@ -71,7 +73,7 @@ def main():
     draws = np.random.default_rng(2026).multinomial(30, np.full(30, 1 / 30), size=2000)
     counts = np.vstack((np.ones(30, dtype=int), draws))
     used = {arm for _, _, a, b in comparisons() if a in paths and b in paths for arm in (a, b)}
-    metrics = {name: bootstrap(root / name, args.annotations, counts, paths[name])[1] for name in sorted(used)}
+    metrics = {name: bootstrap(root / name, args.annotations, counts, paths[name], include_observed=True)[1] for name in sorted(used)}
     write_csv(args.output, list(summarize(metrics)))
 
 
