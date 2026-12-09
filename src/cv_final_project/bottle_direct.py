@@ -12,7 +12,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import Dataset
 
-from .bottle_dynamics import TokenTransformer, _batches
+from .bottle_dynamics import BATCH, TokenTransformer, _batches
 from .bottle_dynamics_probe import (
     ARMS as DYNAMICS_ARMS, CONTROL_ARMS, METRICS, _load_evaluation,
 )
@@ -103,7 +103,7 @@ def _dataset(rows, current, windows, split, lead):
 def _epoch(model, batches, device, weights=None, optimizer=None):
     model.train(optimizer is not None)
     logits_all, labels_all = [], []
-    weighted_sum = grad_sum = 0.0
+    weighted_sum = grad_sum = projection_grad_sum = 0.0
     with torch.set_grad_enabled(optimizer is not None):
         for tokens, current, oracle_current, labels in batches:
             tokens, current, oracle_current, labels = (
@@ -119,6 +119,7 @@ def _epoch(model, batches, device, weights=None, optimizer=None):
                 norm = nn.utils.clip_grad_norm_(
                     model.parameters(), 1.0, error_if_nonfinite=True,
                 )
+                projection_grad_sum += float(model.backbone.input_projection.weight.grad.norm()) * len(labels)
                 optimizer.step()
                 weighted_sum += float(weighted.detach().sum())
                 grad_sum += float(norm) * len(labels)
@@ -130,7 +131,10 @@ def _epoch(model, batches, device, weights=None, optimizer=None):
         raise ValueError("nonfinite classifier logits")
     stats = {"bce": float(bce(labels, logits).mean()), "logit_std": float(logits.std())}
     if optimizer is not None:
-        stats.update(weighted_bce=weighted_sum / len(labels), gradient_norm=grad_sum / len(labels))
+        stats.update(
+            weighted_bce=weighted_sum / len(labels), gradient_norm=grad_sum / len(labels),
+            projection_gradient_norm=projection_grad_sum / len(labels),
+        )
     return stats, logits
 
 
@@ -170,6 +174,7 @@ def _candidate(train, validation, model, rate, device, workers, run):
         if epoch - best_key[1] == PATIENCE:
             break
     if (history[-1]["projection_change_l2"] == 0.0
+            or not any(row.get("train_projection_gradient_norm", 0.0) > 0 for row in history)
             or best_key[0] != history[best_key[1]]["validation_bce"]):
         raise ValueError("classifier backbone did not update or selection failed")
     return best_key, best_state, history, np.stack(all_logits)
@@ -194,7 +199,7 @@ def _fit_lead(rows, current, windows, identity, summaries, lead, output, mode, d
             **identity, "git_revision": git_revision(), "seed": SPLIT_SEED,
             "parameters": parameters, "lead_frames": lead, "max_epochs": MAX_EPOCHS,
             "patience": PATIENCE, "learning_rate": rate, "weight_decay": 0.01,
-            "batch": 32, "gradient_clip_norm": 1.0, "optimizer": "AdamW",
+            "batch": BATCH, "gradient_clip_norm": 1.0, "optimizer": "AdamW",
             "selection_metric": "unweighted validation BCE", "class_balanced_bce": True,
             "normalization": "train current mean and std for each slot, fixed",
             "provenance": summaries, "device": str(device), "workers": workers,
