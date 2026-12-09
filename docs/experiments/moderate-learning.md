@@ -142,3 +142,9 @@ ann=$HOME/cv-moderate-extra/outputs/annotations
 run scene_smoothing "$m" "$l" "$HOME/cv-moderate-learning/outputs/curves" \
   "$ann/repeat-only.jsonl" "$ann/validation-repeat-v1.jsonl"
 ```
+
+### Predeclared trajectory-specific uncertainty experiment
+
+Keep the same 461 training and 101 validation failures with an original numeric time. Include all eligible successes as constant zero. Obtain five blinded same-prompt decisions per eligible failure including prior equivalent responses. Exclude null draws from the per-trajectory mean and sample SD. A singleton or zero SD gives a point mass. Compare the untruncated Gaussian CDF with the empirical CDF of numeric decisions. This estimates annotator dispersion, conditional on an originally numeric label. It cannot measure human accuracy.
+
+At cutoff t in seconds, evaluate squared error between predicted probability and F(t+3.2) on observed and all active windows. Report mean first-warning credit across failures, F(t+3.2)−F(t) at the first threshold crossing, zero when absent. Reuse each checkpoint's threshold from the original observed validation success budget and report actual successful trajectory alarms separately on each support. Rescore existing 140-scene linear, hard and globally smoothed MLP fits. Then fit three matched trajectory-Gaussian MLP runs using only training distributions as targets, keeping hard weights, seeds, validation selection and all controls unchanged. No selection on the new metrics and no test access.
