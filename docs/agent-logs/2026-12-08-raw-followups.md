@@ -45,3 +45,5 @@ Added secondary five-annotation scoring before annotation handoff. CPU fixture v
 All 28 focused tests passed. The verified five-label handoff retained all 101 validation failures. Ran Gaussian and empirical sensitivity on eight completed fits, preserving thresholds and checking full active support and annotation identities.
 
 Added the requested horizon comparison to the same campaign. Bound auxiliary lookup, labels, masks and lead metrics to the configured number of frames. Keep the new output tree separate from legacy 64-frame aggregators.
+
+Added native and common scoring with explicit support checks. Twenty-nine focused tests passed, including unchanged first crossing and inclusive lower warning boundary.

@@ -26,21 +26,21 @@ def shifted(rows, seconds):
     return onsets, clipped
 
 
-def score(predictions, onsets, threshold):
+def score(predictions, onsets, threshold, horizon=64):
     windows = []
     for r in predictions:
         e, f = r["episode_id"], int(r["cutoff_frame"])
         t = onsets[e]
-        y = int(t is not None and Decimal(str(t)) * 20 <= f + 64)
+        y = int(t is not None and Decimal(str(t)) * 20 <= f + horizon)
         windows.append((e, f, y, float(r["score"])))
-    metrics, events, _ = forecast_metrics(windows, [w[-1] for w in windows], onsets, threshold, 64)
+    metrics, events, _ = forecast_metrics(windows, [w[-1] for w in windows], onsets, threshold, horizon)
     leads = [e["lead"] for e in events.values() if e["lead"] is not None]
     result = {k: metrics.get(k, "") for k in (
         "windows", "positives", "ap", "preonset_windows", "preonset_positives", "preonset_ap",
         "threshold", "successes", "false_alarms", "failures", "too_early", "timely", "late", "missed")}
     result["median_signed_lead_alerted_failures"] = median(leads) if leads else ""
     for frames in (16, 32, 48, 64):
-        result[f"timely_ge_{frames}_frames"] = sum(frames / 20 <= lead <= 3.2 for lead in leads)
+        result[f"timely_ge_{frames}_frames"] = sum(frames / 20 <= lead <= horizon / 20 for lead in leads)
     return result
 
 
@@ -64,7 +64,8 @@ def analyze(fit, entry, split):
                 ("active_historical", all_rows, selection["threshold"]),
                 ("active_calibrated", all_rows, entry["deployment_threshold"])):
             yield dict(fit=str(fit), split=split, mode=mode, shift_seconds=shift, clipped=clipped,
-                       **score(predictions, onsets, threshold))
+                       horizon_frames=config["horizon_frames"],
+                       **score(predictions, onsets, threshold, config["horizon_frames"]))
 
 
 def main():

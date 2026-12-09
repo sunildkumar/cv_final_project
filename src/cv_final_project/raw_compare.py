@@ -45,7 +45,7 @@ def paired(a, b):
     left, x, _ = check(a)
     right, y, _ = check(b)
     for key in ("shared_sha256", "seed", "manifest_sha256", "labels_sha256", "epochs", "batch_size",
-                "lr", "dropout", "weight_decay", "patience"):
+                "lr", "dropout", "weight_decay", "patience", "horizon_frames"):
         if left[key] != right[key]:
             raise ValueError(f"unmatched {key} for {a} and {b}")
     for i, j in zip(x, y):

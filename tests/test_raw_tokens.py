@@ -297,3 +297,16 @@ def test_soft_timing_keeps_boundary_mass_and_misses():
     assert out["timely_ge_08_credit"] == pytest.approx(.2)
     assert out["soft_mse"] == pytest.approx((.01 + 0 + .64 + .64) / 4)
     assert out["expected_binary_brier"] == pytest.approx(out["soft_mse"] + .16 / 4)
+
+
+def test_native_and_common_warning_credit_share_crossing():
+    from cv_final_project.raw_uncertainty import evaluate
+
+    labels = dict(success=None, failure=[1.55, 2.35])
+    rows = [dict(episode_id=e, cutoff_frame=15, score=.8) for e in labels]
+    short = evaluate(rows, labels, .8, True, 16)
+    long = evaluate(rows, labels, .8, True, 64)
+    assert short["false_alarms"] == long["false_alarms"] == 1
+    assert short["timely_credit"] == short["timely_ge_08_credit"] == .5
+    assert long["timely_credit"] == long["timely_ge_08_credit"] == 1
+    assert short["mean_target"] == .25 and long["mean_target"] == .5

@@ -19,7 +19,7 @@ def validation(fit):
     with (fit / "predictions.csv").open() as stream:
         predictions = list(csv.DictReader(stream))
     threshold = deployment_threshold(fit)
-    active = score(predictions, onsets, threshold)
+    active = score(predictions, onsets, threshold, config["horizon_frames"])
     result = summarize(fit)
     result.update(revision=config["git"], hardware=config["hardware"], arm=config["arm"],
                   depth=config.get("depth", 2), hidden=config.get("hidden", 4528) if config["arm"] == "pooled" else "",

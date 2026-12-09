@@ -23,7 +23,7 @@ def cdf(seconds, t, empirical=False):
     return NormalDist(fmean(values), stdev(values)).cdf(t)
 
 
-def evaluate(predictions, annotations, threshold, empirical):
+def evaluate(predictions, annotations, threshold, empirical, horizon=64):
     """None denotes a successful rollout. A list denotes a timed failure."""
     errors, noise, targets, first = [], [], [], {}
     for row in predictions:
@@ -33,7 +33,7 @@ def evaluate(predictions, annotations, threshold, empirical):
         if not 0 <= p <= 1:
             raise ValueError("invalid score")
         seconds = annotations[e]
-        q = 0. if seconds is None else cdf(seconds, (f + 64) / 20, empirical)
+        q = 0. if seconds is None else cdf(seconds, (f + horizon) / 20, empirical)
         targets.append(q)
         errors.append((p - q) ** 2)
         noise.append(q * (1 - q))
@@ -48,7 +48,7 @@ def evaluate(predictions, annotations, threshold, empirical):
             warning.append(0.)
         else:
             f = first[e]
-            upper = cdf(seconds, (f + 64) / 20, empirical)
+            upper = cdf(seconds, (f + horizon) / 20, empirical)
             credit.append(upper - cdf(seconds, f / 20, empirical))
             # Include mass exactly 0.8 s ahead for point and empirical distributions.
             lower = math.nextafter((f + 16) / 20, -math.inf)
@@ -61,7 +61,7 @@ def evaluate(predictions, annotations, threshold, empirical):
                 timely_credit=fmean(credit), timely_ge_08_credit=fmean(warning))
 
 
-def rescore(fit, path):
+def inputs(fit, path):
     config, _, _ = check(fit)
     for key in ("manifest", "labels"):
         if digest(Path(config[key])) != config[key + "_sha256"]:
@@ -90,7 +90,13 @@ def rescore(fit, path):
     expected = {(e, f) for e, row in cohort.items() for f in range(15, row["frames"] - 1, 16)}
     if keys != expected or len(keys) != len(predictions):
         raise ValueError("incorrect active validation support")
-    threshold = deployment_threshold(fit)
+    return config, cohort, annotations, excluded, predictions, deployment_threshold(fit)
+
+
+def rescore(fit, path):
+    config, _, annotations, excluded, predictions, threshold = inputs(fit, path)
+    if config["horizon_frames"] != 64:
+        raise ValueError("use raw_horizons for nonstandard horizons")
     for empirical in (False, True):
         for support in ("active", "observed"):
             subset = [r for r in predictions if support == "active" or r["valid"] == "True"]
