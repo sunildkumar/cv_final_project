@@ -102,3 +102,7 @@ All 33 tests finished under the seven reviewed catalogs. Independent checks
 matched all test W&B metrics and the original 200 paired interval rows.
 Failure GPU leases were released. The primary result and weight, scale and
 depth controls are reported in raw-held-out-attention.md.
+
+The independent reviewer also matched the 23 descriptive native observed
+intervals. All 223 final rows now have independent reconstruction. Local
+report links and git diff whitespace checks passed.

@@ -194,7 +194,7 @@ done
   --catalog "$root"/seals/*.json
 ```
 
-The execution agent matched all 33 test runs to W&B. The 200 original
-paired interval rows were independently reconstructed. Native observed
-interval rows were added separately after scoring. No held-out score
+The execution agent matched all 33 test runs to W&B. All 223 paired
+interval rows were independently reconstructed, including the 23 native
+observed rows added separately after scoring. No held-out score
 altered the fixed candidates or release criteria.
