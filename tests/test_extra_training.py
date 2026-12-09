@@ -94,6 +94,7 @@ def test_extra_cache_verification(tmp_path):
 
 
 def test_matched_smoothing():
+    pytest.importorskip("torch")
     import numpy as np
     from cv_final_project.scene_smoothing import scales, targets
 

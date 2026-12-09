@@ -122,3 +122,23 @@ At 190 scenes, the three-seed MLP reached observed pre-onset AP 0.6694 (seed SD 
 ### Predeclared smoothing diagnostic
 
 Use only the original 140 training scenes. Reuse their hard MLP runs and fit six matched alternatives (2026–2028 seeds × robust or SD scale). Treat the 40 training repeat pairs as independent noisy measurements of a common time within each pair. Estimate one annotation's global scale by median absolute paired difference divided by (0.67448975 × √2), or sample SD of signed differences divided by √2. The first approximation assumes zero-centered Gaussian differences and the second is sensitive to long tails. Neither estimates systematic bias. At observed training cutoffs for failures use Φ((cutoff + 64 − onset frame)/(20 × scale)). Successful targets remain zero. Preserve weights computed from hard labels and the complete optimizer, stopping and hard validation selection procedure above. Compare original pre-onset AP on observed and all active support. Separately rescore all frozen models against each set of hard timestamps on the same 97 twice-timed failures and 44 successes, rebuilding pre-onset eligibility for each label version. Report both scales without selecting by repeated scores. No test access or new requests.
+
+### Smoothing results
+
+Mean validation pre-onset AP across three seeds. Each pair gives observed / all active. The full comparison has 101 timed failures and 44 successes. The last two columns use the same 97 twice-timed failures and 44 successes. Windows can change when the annotation moves. See [per-seed scores and W&B](moderate-smoothing.csv).
+
+| Training target | Full original | Common original | Common repeat |
+|---|---:|---:|---:|
+| Hard | .6621 / .5567 | .6605 / .5540 | .6522 / .5278 |
+| Robust σ = 0.524 s | .6555 / .5474 | .6526 / .5437 | .6383 / .5090 |
+| SD σ = 1.501 s | .6534 / .5524 | .6523 / .5504 | .6332 / .5134 |
+
+Neither global smoothing scale improved mean AP in this pooled MLP. Keep hard targets for the primary comparison. The experiment does not test event-dependent uncertainty, other architectures or agreement with a human. The hard-label weights can still change abruptly around each onset even with smooth targets.
+
+Reproduce from 306e6f3 on Bumbershoot2 CPU after the base fits. Use the same two-thread settings and W&B environment above. The script reuses the exact hard checkpoints, logs hard training and validation diagnostics for every arm, and saves smoothing.json beside the curves.
+
+```sh
+ann=$HOME/cv-moderate-extra/outputs/annotations
+run scene_smoothing "$m" "$l" "$HOME/cv-moderate-learning/outputs/curves" \
+  "$ann/repeat-only.jsonl" "$ann/validation-repeat-v1.jsonl"
+```
