@@ -111,12 +111,16 @@ def distribution_metrics(draws, target, center):
     pair_dist = torch.cdist(deviations, deviations, compute_mode="use_mm_for_euclid_dist")
     pair_mean = pair_dist.triu(diagonal=1).sum(dim=(-2, -1)) * (2 / (n * (n - 1) * dim**.5))
     target_dist = (draws - target[:, None]).norm(dim=-1).mean(dim=-1) / dim**.5
+    mean_mse = (mean - target).square().mean(dim=-1)
+    center_mse = (center - target).square().mean(dim=-1)
     return {
         "energy": target_dist - .5 * pair_mean,
         "pairwise_distance": pair_mean,
-        "mean_mse": (mean - target).square().mean(dim=-1),
+        "mean_mse": mean_mse,
+        "mean_energy": mean_mse.sqrt(),
         "sample_variance": deviations.square().sum(dim=-2).mean(dim=-1) / (n - 1),
-        "center_mse": (center - target).square().mean(dim=-1),
+        "center_mse": center_mse,
+        "center_energy": center_mse.sqrt(),
         "center_shift_mse": (mean - center).square().mean(dim=-1),
         "mean_cosine": F.cosine_similarity(mean, target),
     }
@@ -206,7 +210,7 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
         write_json(output / f"{split}-membership.json", _membership(data.windows))
     started = time.monotonic()
     validation_batches = _batches(val, device, args.workers)
-    histories, links = {}, {}
+    histories, tracking = {}, {}
     best = (float("inf"), 0, 0)
     checkpoint = output / "cvae.pt"
     for beta in budget.betas:
@@ -230,7 +234,8 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
                                            noise, RECONSTRUCTION_SCALE)
                 validation = validate(model, validation_batches, device)
                 energy = validation["energy"]
-                if epoch == 0 and validation["pairwise_distance"] != 0:
+                if epoch == 0 and (validation["pairwise_distance"] != 0
+                                   or validation["mean_mse"] != validation["persistence_mse"]):
                     raise ValueError("initialized CVAE differs from persistence")
                 if epoch == 0 or energy < reference - abs(reference) * budget.relative_improvement:
                     reference, reference_epoch = energy, epoch
@@ -253,7 +258,7 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
             ):
                 raise ValueError("CVAE optimizer did not update the readout")
             if run is not None:
-                links[str(beta)] = run.url
+                tracking[str(beta)] = {"name": run.name, "url": run.url}
                 run.summary["min_validation_energy"] = min(r["validation"]["energy"] for r in rows)
     model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
     replay = validate(model, validation_batches, device)
@@ -271,7 +276,7 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
     selection = output / "selection.json"
     write_json(selection, {
         **config, "selected_epoch": best[1], "selected_beta": best[2], "validation": replay,
-        "parameters": parameters, "wandb_urls": links, "wall_seconds": time.monotonic() - started,
+        "parameters": parameters, "wandb_runs": tracking, "wall_seconds": time.monotonic() - started,
         "diagnostic_oracle_sha256": oracle_sha, "checkpoint_replay": True,
         "files_sha256": {name: _sha256(output / name) for name in FILE_NAMES},
     })

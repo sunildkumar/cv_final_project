@@ -227,6 +227,10 @@ def _summary_rows(rows, arrays, results, features, projections, anchors):
                 means = {key: float(value[:, j].mean()) for key, value in values.items()
                          if key.startswith(("coverage_", "width_", "projection_"))
                          or key in ("crps", "transformer_crps")}
+                residual_mse = means["projection_mean_squared_error"]
+                means["variance_to_mean_squared_error_ratio"] = (
+                    means["projection_variance"] / residual_mse if residual_mse > 0 else None
+                )
                 results.setdefault("decision_projection", []).append({
                     "scale": scale, "readout": scope, "lead_frames": lead, **means,
                     "draw_logit_sd_mean": float(values["draw_projection"][:, j].std(axis=-1, ddof=1).mean()),

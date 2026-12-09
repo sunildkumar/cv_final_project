@@ -151,3 +151,48 @@ def test_assessment_rejects_cvae_release_mismatch_before_opening_any_index(tmp_p
                            release=release, release_sha=_sha256(release))
     with pytest.raises(ValueError, match="CVAE seals differ"):
         _assessment_inputs(args)
+
+
+def test_assessment_exports_matched_bootstrap_and_baseline_oracle(tmp_path, monkeypatch):
+    from cv_final_project import bottle_scale_cvae_score as evaluation
+    from cv_final_project.bottle_scale_score import summarize
+
+    rng = np.random.default_rng(42)
+    episodes = [FixtureEpisode(i, "test", rng) for i in range(4)]
+    windows = [(episode, j) for episode in episodes for j in range(len(LEADS))]
+    current = np.stack([ep.current for ep in episodes])
+    future = np.stack([ep.future for ep in episodes])
+    anchors = Anchors([ep.row for ep in episodes], windows, current, future)
+    state = {"mean": np.zeros(8), "scale": np.ones(8), "weights": np.arange(9)}
+    thresholds, baseline = {}, {}
+    for scale in ("1x", "5x"):
+        for scope in ("original", "scale"):
+            name = f"{scale}/{scope}-oracle-transformer"
+            baseline[name] = ((current @ np.arange(4)) + (current @ np.arange(4, 8)) + 8).T
+            thresholds[name] = np.zeros(len(LEADS))
+    _, arrays, _ = summarize(anchors, baseline, thresholds, [])
+    deterministic = tmp_path / "baseline"
+    deterministic.mkdir()
+    prediction_file = deterministic / "predictions-and-bootstrap.npz"
+    forecast_file = deterministic / "forecasts-and-projections.npz"
+    np.savez(prediction_file, **arrays)
+    np.savez(forecast_file, episodes=anchors.episode_ids, current=current, actual=future,
+             **{"1x_transformer": current, "5x_transformer": current})
+
+    models = {scale: ConditionalVAE(4).to("cpu").eval() for scale in ("1x", "5x")}
+    bundles = {scale: {"oracle": {}, "linear": {}} for scale in models}
+    readout = {("oracle", lead): ({"threshold_logit": 0}, state) for lead in LEADS}
+    monkeypatch.setattr(evaluation, "_assessment_inputs", lambda args: (models, bundles, anchors, {}))
+    monkeypatch.setattr(evaluation, "_load_linear_artifact", lambda artifact: readout)
+    args = SimpleNamespace(baseline=deterministic, baseline_sha="fixture", output=tmp_path / "assessment",
+                           baseline_predictions_sha=_sha256(prediction_file),
+                           baseline_forecasts_sha=_sha256(forecast_file), device="cpu", workers=0, wandb="disabled")
+    evaluation.score(args)
+    with np.load(args.output / "predictions-and-bootstrap.npz", allow_pickle=False) as saved:
+        np.testing.assert_array_equal(saved["draws"], arrays["draws"])
+        np.testing.assert_array_equal(saved["episode_ids"], arrays["episode_ids"])
+        assert len(saved["arm_names"]) == 12
+        # Zero initialization emits the current pooled forecast at both scales.
+        np.testing.assert_allclose(saved["logits"], np.broadcast_to(saved["logits"][0], saved["logits"].shape))
+    bundle = json.loads((args.output / "results.json").read_text())
+    assert all(row["draw_logit_sd_mean"] < 1e-12 for row in bundle["decision_projection"])
