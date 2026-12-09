@@ -33,3 +33,9 @@ consistently improve throughput. Kept the original microbatch. Added exact
 mean staging, checksum verification, initial gradient probes and a regression
 test exercising the three-arm seal and refusal of altered selections.
 Twenty-one focused CPU tests passed. No held-out model scoring yet.
+
+The models agent caught a staged archive path bug before production. The
+argument parser returned a string, but the integrity check required a Path.
+Converted it at the CLI boundary and extended the end-to-end sealed scoring
+test to fit the pooled arm through the real staged archive argument. All 21
+focused tests passed again. Production pin changed to a196afe.

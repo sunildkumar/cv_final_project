@@ -110,7 +110,7 @@ for arm in raw aux; do
 done
 ```
 
-Use 0ea5a42 for production. The staging scan verifies each included train
+Use a196afe for production. The staging scan verifies each included train
 and validation array against its manifest digest. Run it on BS2 to warm
 the shared page cache for paired token fits. On BS1 also stage exact
 float32 means for the pooled fit. Run each fit on its own allocated device.
