@@ -61,3 +61,13 @@ On the annotation host, use the prior moderate annotation directory with its ori
 uv run --locked --env-file .env python -m cv_final_project.repeat_onsets outputs/moderate-annotations outputs/extra-annotations
 uv run --locked python -m cv_final_project.blind_review outputs/extra-annotations outputs/extra-annotations/blind40
 ```
+
+## Expansion decision recorded before +50 scoring
+
+Keep the original validation set fixed. Append only training scenes 200–249, each with five independent unit-scale π0 attempts, unchanged moderate placement, camera and timing. The scene seed is 3000000 + 100 times the scene index. Policy seeds add one through five. No motor noise. Repeat the exact pooled recipe for all three seeds and both heads at 190 training scenes. Compare observed and all-active pre-onset AP against 140 scenes, paired by validation scene. A separate raw-head experiment uses means computed from the stored FP16 tokens for its matched pooled control. Consider a further 90 scenes only with improvement on both supports and consistent seed direction, or a clear corroborating raw-head gain. Otherwise prioritize human timing calibration. This is a resource decision, not a significance test.
+
+Reproduce the combined figure with:
+
+```sh
+uv run --no-project --with matplotlib==3.11.2 python scripts/plot-moderate-learning.py docs/experiments/moderate-learning-runs.csv outputs/extra-annotations/repeat-only.jsonl learning.png
+```
