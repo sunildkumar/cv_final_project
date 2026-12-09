@@ -19,3 +19,8 @@ The data agent independently matched all staged coordinates. Added the
 paired selection audit and scene bootstrap. The first integration run
 caught an incorrect import path for normalization. After fixing it,
 35 focused tests passed, including tamper rejection and old forecast tests.
+
+The parent authorized the full pair conditional on qualification. Added
+exact support checks against the separate ridge outputs and a plotting
+script. Thirty-six focused tests passed. The plot CLI imports under its
+documented isolated environment. Production results remain pending.

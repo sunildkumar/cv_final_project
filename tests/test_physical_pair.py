@@ -89,3 +89,18 @@ def test_paired_lightning_and_training_only_normalization(tmp_path, monkeypatch)
     (tmp_path / "aux/predictions.csv").write_text("changed")
     with pytest.raises(ValueError, match="artifact changed"):
         verify(tmp_path)
+
+
+def test_ridge_alignment_is_by_identity_and_target_time(tmp_path):
+    from cv_final_project.physical_audit import ridge_predictions
+
+    path = tmp_path / "ridge.csv"
+    path.write_text("episode_id,scene_id,cutoff_frame,target_frame,features,method,bx,by,bz,gx,gy,gz,drawer\n"
+                    "b,1,31,95,pooled,direct,2,2,2,2,2,2,2\n"
+                    "a,0,15,79,pooled,direct,1,1,1,1,1,1,1\n")
+    records = [dict(episode_id="a", scene_id=0, cutoff_frame=15),
+               dict(episode_id="b", scene_id=1, cutoff_frame=31)]
+    assert ridge_predictions(path, records, "pooled", "direct")[:, 0].tolist() == [1, 2]
+    records[0]["cutoff_frame"] += 16
+    with pytest.raises(ValueError, match="support"):
+        ridge_predictions(path, records, "pooled", "direct")

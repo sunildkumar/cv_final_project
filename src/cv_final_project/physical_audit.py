@@ -49,7 +49,22 @@ def intervals(records, direct, auxiliary):
     return result
 
 
-def verify(root):
+def ridge_predictions(path, records, features, method):
+    with path.open() as stream:
+        rows = [r for r in csv.DictReader(stream) if r["features"] == features and r["method"] == method]
+    by_key = {(r["episode_id"], int(r["scene_id"]), int(r["cutoff_frame"]), int(r["target_frame"])): r
+              for r in rows}
+    expected = [(r["episode_id"], r["scene_id"], r["cutoff_frame"], r["cutoff_frame"] + 64) for r in records]
+    if len(rows) != len(expected) or set(by_key) != set(expected):
+        raise ValueError("ridge support mismatch")
+    values = np.asarray([[float(by_key[k][name]) for name in ("bx", "by", "bz", "gx", "gy", "gz", "drawer")]
+                         for k in expected])
+    if not np.isfinite(values).all():
+        raise ValueError("nonfinite ridge predictions")
+    return values
+
+
+def verify(root, ridge=None):
     configs = [read(root / arm / "config.json") for arm in ("direct", "aux")]
     first = configs[0]
     if [c["arm"] for c in configs] != ["direct", "aux"]:
@@ -98,6 +113,18 @@ def verify(root):
     results["copy"] = metrics(np.asarray([r["current_cm"] for r in selected]), selected)
     if not first["tiny"]:
         results["aux_minus_direct"] = intervals(selected, *predictions)
+    if ridge:
+        if first["tiny"]:
+            raise ValueError("ridge comparison requires validation")
+        for method, key in (("truth", "future_cm"), ("current_truth", "current_cm")):
+            np.testing.assert_allclose(ridge_predictions(ridge, selected, "control", method),
+                                       [r[key] for r in selected], atol=1e-5)
+        results["ridge_sha256"] = digest(ridge)
+        for features in ("pooled", "grid"):
+            values = ridge_predictions(ridge, selected, features, "direct")
+            results[features + "_ridge"] = metrics(values, selected)
+            for arm, prediction in zip(("direct", "aux"), predictions, strict=True):
+                results[arm + "_minus_" + features + "_ridge"] = intervals(selected, values, prediction)
     return results
 
 
@@ -105,8 +132,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--ridge", type=Path)
     args = parser.parse_args()
-    save(args.output, verify(args.root))
+    save(args.output, verify(args.root, args.ridge))
 
 
 if __name__ == "__main__":

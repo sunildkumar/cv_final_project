@@ -80,3 +80,26 @@ validation scenes with replacement, retaining all their windows. Use
 and movement strata. Omit draws lacking a stratum and report valid counts.
 This interval conditions on the selected models and ignores retraining and
 selection uncertainty.
+
+### Full comparison after qualification
+
+The parent authorized the original pair after the training-only gate. Use
+f59611d, the preceding commands with `--tiny` removed, `--workers 2` and
+`outputs/production/$arm`. Keep one probe slot available and retain the
+failure study queues. The locked trainer shares the original optimizer and
+checkpoint logic. Only the state target and selection metric change.
+The direct model has 25,202,695 trainable parameters. The auxiliary map
+adds 1,049,600 parameters.
+
+Compare with the [ridge probes](https://github.com/sunildkumar/cv_final_project/pull/68).
+The primary cheap comparator uses pooled features. A spatial grid is
+secondary. Verify exact episode, scene and source/target frame support and
+compare current/future state values before scoring. Report paired cm
+differences against both using the same shared resamples.
+
+```bash
+"$py" -m cv_final_project.physical_audit outputs/production outputs/physical-audit.json \
+  --ridge ~/cv-state-probes/outputs/one/predictions.csv
+uv run --no-project --with matplotlib==3.10.7 python scripts/plot_physical_pair.py \
+  outputs/production outputs/figures --audit outputs/physical-audit.json
+```
