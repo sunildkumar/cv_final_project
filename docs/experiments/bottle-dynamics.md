@@ -41,8 +41,8 @@ for the oracle and its results motivated this follow-up.
   Both models map to the pooled future dimension and add the output to the
   current mean. The final projection is zero initialized, making epoch zero
   exact persistence. The Transformer can attend to all current tokens and
-  performs self-attention on the 16 queries. It does not train a full-grid
-  future predictor.
+  performs self-attention on the 16 queries. The target is one pooled
+  future vector.
 - **Dynamics budget.** One seed (2026). Each family runs two learning rates,
   0.0003 and 0.001, for 12 complete epochs per rate. Use AdamW with default
   betas and epsilon, weight decay 0.01, batch size 32 and global gradient
@@ -57,8 +57,8 @@ for the oracle and its results motivated this follow-up.
   epoch-8 MSE, continue its epoch-12 model and optimizer to epoch 36 and
   reselect from the original and extended checkpoints. No other adjustments
   or additional attempts are planned. Log training and validation MSE and
-  cosine at every scored epoch, plus persistence on the same rows. There is
-  no pixel loss or decoded future RGB.
+  cosine at every scored epoch, plus persistence on the same rows. The
+  optimization and diagnostics operate in feature space.
 - **Probes and controls.** Fit current plus predicted and predicted-only
   `[predicted, predicted]` for each family and each lead, keeping dynamics
   frozen. Reuse the oracle's matched logistic optimizer, train-only feature
@@ -146,7 +146,7 @@ scripts/bottle-dynamics-stage.sh 0 "$head" "$run/admit-test" bottle_dynamics_pro
   "$test_cache" "$test_cache/plan.json" "$oracle" "$run/mlp" "$run/transformer" \
   "$run/probes" "$seal" "$run/scored" --wandb online
 
-git show bcd9c66:scripts/plot-bottle-dynamics.py > "$run/plot-bottle-dynamics.py"
+git show 9051322:scripts/plot-bottle-dynamics.py > "$run/plot-bottle-dynamics.py"
 uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
 "$uv" run --no-project --python 3.12 --with matplotlib==3.10.7 python \
   "$run/plot-bottle-dynamics.py" "$run/mlp" "$run/transformer" "$run/figures" \
@@ -187,3 +187,47 @@ within labeled episodes. The frozen linear classification probes evaluate
 endpoint discrimination separately. The raw diagnostic is
 `mlp-anchor-validation.json` in the run directory, SHA-256
 `573254dadd94d500900c13f7f1f4f2664bff6473acbe1106c1c5a6acfe8af308`.
+
+The Transformer also continued its 0.0003 candidate through epoch 36. Its
+epoch-12 validation MSE of 0.013176 beat the 0.001 candidate's minimum of
+0.013518 and improved by 2.7% from epoch 8. It selected epoch 14 and
+replayed MSE 0.013099 and cosine 0.997653 on dense validation, a 52.4% reduction
+in error from persistence. Its online training MSE dropped from 0.010910 at
+the selected epoch to 0.006346 at epoch 36, while validation MSE rose to
+0.014402. The model had 2,372,864 trainable parameters. Its fit took
+1,860.8 s from tracker initialization through checkpoint evaluation,
+including the first shared-storage pass. [Transformer training curves](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/5ckf2uct)
+
+| Forecast model | Selected epoch at LR 0.0003 | Dense validation MSE | Mean cosine | MSE reduction versus persistence |
+| --- | ---: | ---: | ---: | ---: |
+| Persistence | 0 | 0.027538 | 0.995052 | 0.0% |
+| Pooled MLP | 27 | 0.013646 | 0.997557 | 50.4% |
+| Token Transformer | 14 | 0.013099 | 0.997653 | 52.4% |
+
+### Matched validation probes and seal
+
+On the 81 labeled validation episodes at 0.8 s, the final CUDA
+forecast MSE was 0.013506 for the MLP and 0.013641 for the Transformer.
+Persistence scored 0.023298. The prediction and persistence cosine
+values were 0.997580, 0.997554 and 0.995826, respectively. This ranking
+of the forecasts differs from the ranking on dense validation.
+
+| Probe at 0.8 s | Balanced accuracy | Average precision | Selected L2 / updates |
+| --- | ---: | ---: | --- |
+| Current only | 62.7% | 77.7% | 1.0 / 63 |
+| Current + actual future | 85.0% | 96.6% | 0.1 / 42 |
+| Actual future only | 89.7% | 96.6% | 0.1 / 33 |
+| Current + MLP forecast | 66.8% | 81.3% | 1.0 / 38 |
+| MLP forecast only | 66.4% | 78.7% | 1.0 / 30 |
+| Current + Transformer forecast | 70.5% | 87.1% | 1.0 / 47 |
+| Transformer forecast only | 63.6% | 81.2% | 1.0 / 47 |
+
+[MLP combined probe](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/hcbld3h8) · [MLP forecast-only probe](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/uv1kgmeg) · [Transformer combined probe](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/7bbb00uk) · [Transformer forecast-only probe](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/7kvivx95)
+
+The frozen probe selection includes all 20 fitted heads and references
+both frozen dynamics states. Its SHA-256 is
+`83100e41efd1e6957c10e4d08ced9cf36c9b2b311f83dca24f5c9c57a34eb41c`.
+The read-only `selection-freeze.sha256` in the run directory has SHA-256
+`e97b7f3805b2e99bca722efd8eab94d5e7f543215f3f491fda2889d657c7796c` and
+binds the selections, checkpoints, curves, development predictions and
+cache audit before any new test cache was opened.
