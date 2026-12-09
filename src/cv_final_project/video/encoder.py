@@ -43,8 +43,8 @@ class FrozenVJEPAEncoder:
         result.model_id, result.revision = model_id, sha
         return result
 
-    def encode(self, clips):
-        """uint8 [N,C,F,H,W] -> detached CPU float32 [N,D]."""
+    def encode(self, clips, *, tokens=False):
+        """uint8 [N,C,F,H,W] -> detached CPU float32 [N,D] or raw [N,T,D]."""
         import torch
         clips = np.asarray(clips)
         if clips.ndim != 5 or clips.dtype != np.uint8 or clips.shape[1] != 3:
@@ -65,7 +65,8 @@ class FrozenVJEPAEncoder:
                     raise ValueError("expected encoder token tensor [N,tokens,D]; checkpoint adapter needs review")
                 if features.shape[1] == 0 or not torch.isfinite(features).all():
                     raise ValueError("encoder returned empty/nonfinite features")
-                outputs.append(features.float().mean(dim=1).cpu().numpy())
+                output = features.float() if tokens else features.float().mean(dim=1)
+                outputs.append(output.cpu().numpy())
         return np.concatenate(outputs)
 
 
