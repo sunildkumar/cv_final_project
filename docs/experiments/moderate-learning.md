@@ -176,3 +176,19 @@ Five-draw release SHA-256 1d30c74780636cab034f0f22860a22786a42f9006d65ba111880af
 | Validation | 95 | 3 | 0 | 3 | 0 | 9 | 1.095 s |
 
 The effective width treats the three singletons as point masses. No eligible episode lost all labels because the original time was required. The original 33 unresolved training and five unresolved validation failures remain outside this comparison. Missingness may correlate with ambiguity.
+
+### Uncertainty results
+
+Means over the same three seeds and original 140 training scenes. The table uses all 3,907 active validation windows. First-warning credit averages over all 101 eligible failures, including non-alerts. Each seed and model raised alarms on exactly 2/44 successes under matched calibration. Lower squared error and higher credit are better. [Per-seed evidence, operating thresholds and W&B](moderate-uncertainty.csv).
+
+| Head and target | Hard pre-AP | Gaussian squared error | Empirical squared error | Gaussian warning | Empirical warning |
+|---|---:|---:|---:|---:|---:|
+| Linear hard | .457 | .0662 | .0692 | .084 | .077 |
+| MLP hard | .557 | .0568 | .0595 | .128 | .137 |
+| MLP robust global | .547 | .0602 | .0637 | .114 | .121 |
+| MLP SD global | .552 | .0568 | .0605 | .111 | .115 |
+| MLP trajectory | .565 | .0518 | .0551 | .142 | .130 |
+
+On the 3,331 observed windows, hard versus trajectory MLP gave hard pre-AP .662 versus .661, Gaussian squared error .0463 versus .0432 and empirical squared error .0494 versus .0470. Observed Gaussian warning was .267 versus .284 and empirical warning .252 versus .275. The robust global arm appeared strongest for observed warning (.303 Gaussian), but transferring its original threshold to all active times produced 12.7 false alarms on average versus 8.0 for hard and 7.0 for trajectory, all out of 44 successful trajectories. Matched operating points remove that apparent advantage.
+
+Trajectory targets improved mean probability fit under both distributional references. The first-warning result is inconclusive. The sign changes between Gaussian and empirical full-active scoring, and the three Gaussian scores for trajectory training span .064–.210. A 44-success calibration sample makes the alarm budget sensitive to individual trajectories. These are descriptive validation comparisons.
