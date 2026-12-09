@@ -1,4 +1,4 @@
-"""Plot validation alarm performance at native and fixed scoring horizons."""
+"""Plot alarm performance at native and fixed scoring horizons."""
 
 import argparse
 import csv
@@ -21,7 +21,7 @@ def save(fig, out, name):
     plt.close(fig)
 
 
-def plot(rows, out):
+def plot(rows, out, split):
     fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharex=True, sharey="col")
     fig.subplots_adjust(
         left=0.13, right=0.97, bottom=0.18, top=0.78, wspace=0.23, hspace=0.22
@@ -35,7 +35,7 @@ def plot(rows, out):
     fig.text(
         0.5,
         0.874,
-        "Pooled MLP   /   Original moderate validation   /   All active clips   /   5% false-alarm budget",
+        f"Pooled MLP   /   Original moderate {split}   /   All active clips   /   5% validation alarm budget",
         ha="center",
         fontsize=16,
     )
@@ -113,7 +113,7 @@ def plot(rows, out):
     save(fig, out, "pooled-horizons")
 
 
-def intervals(rows, out):
+def intervals(rows, out, split):
     selected = {}
     for r in rows:
         if r["arm"] != "pooled":
@@ -175,13 +175,13 @@ def intervals(rows, out):
     fig.text(
         0.5,
         0.09,
-        "Original moderate validation. Paired 95% scene bootstrap intervals condition on the available seeds and fixed thresholds.",
+        f"Original moderate {split}. Paired 95% scene bootstrap intervals condition on the available seeds and fixed thresholds.",
         ha="center",
     )
     fig.text(
         0.5,
         0.035,
-        "Alarm thresholds use a 5% successful-rollout false-alarm budget. Positive differences favor the listed training horizon.",
+        "Thresholds target 5% false alarms on validation successes. Positive differences favor the listed training horizon.",
         ha="center",
     )
     save(fig, out, "paired-horizons")
@@ -192,6 +192,7 @@ if __name__ == "__main__":
     p.add_argument("table", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--intervals", type=Path)
+    p.add_argument("--split", choices=["validation", "test"], default="validation")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update(
@@ -203,8 +204,8 @@ if __name__ == "__main__":
         }
     )
     with a.table.open() as f:
-        plot([r for r in csv.DictReader(f) if r["arm"] == "pooled"], a.out)
+        plot([r for r in csv.DictReader(f) if r["arm"] == "pooled"], a.out, a.split)
 
     if a.intervals:
         with a.intervals.open() as f:
-            intervals(list(csv.DictReader(f)), a.out)
+            intervals(list(csv.DictReader(f)), a.out, a.split)
