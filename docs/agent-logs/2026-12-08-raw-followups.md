@@ -47,3 +47,5 @@ All 28 focused tests passed. The verified five-label handoff retained all 101 va
 Added the requested horizon comparison to the same campaign. Bound auxiliary lookup, labels, masks and lead metrics to the configured number of frames. Keep the new output tree separate from legacy 64-frame aggregators.
 
 Added native and common scoring with explicit support checks. Twenty-nine focused tests passed, including unchanged first crossing and inclusive lower warning boundary.
+
+Matched BS2 raw expansion finished. Added reproduction commands and refreshed all three aggregate tables to include this fit. The independent execution audit confirmed the observed and active AP changes.

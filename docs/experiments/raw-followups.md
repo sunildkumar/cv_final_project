@@ -250,3 +250,53 @@ cases, successful false alarms and Gaussian and empirical five-label credit.
 Keep each fit's own active validation threshold fixed across scoring windows.
 Shorter windows have fewer positives and less opportunity for timely credit.
 No test release or checkpoint changes from this comparison.
+
+### Matched raw attention with 50 more scenes
+
+Both seed-2026 fits used RTX 4090. The expanded fit selected epoch 12 of
+20, with training pre-onset AP .868. Validation observed pre-onset AP
+rose .679 → .701, and active pre-onset AP rose .592 → .637. At two
+success alarms each, timely first alerts rose 17 → 21 of 101 failures and
+warnings at least 0.8 s ahead rose 9 → 15. Gaussian timely credit rose
+12.4% → 21.0%. Of 97 jointly timed repeats, only eight expanded-model first
+alerts were timely under both annotations. This single-seed gain warrants
+replication. Most first alerts still arrived late (75 of 101).
+
+### Reproducing the nested comparison
+
+Use the [original preparation](raw-token-forecast.md) and locked GPU
+environment. Select a fresh output root for reproductions. Run on a leased
+device with W&B credentials already loaded. Use each row's Git revision.
+The 190-scene token manifest SHA256 is
+`d94ca0ca8f1a5706ea93f2eb50e6ba9e064b159bc5077a8814edf2217096bf4a`.
+Its label SHA256 is
+`a4da3c7ecde0fc4e55257c626976febe5c3c731033412221caba372d37f9c6f3`.
+
+```bash
+export PYTHONPATH=src
+py=~/cv-task3-token-training/training/.venv/bin/python
+root=~/cv-task3-token-training/outputs
+base=~/cv-task3-tokens/outputs/production/manifest.jsonl
+labels=~/cv-task3-moderate/outputs/annotations/labels.jsonl
+extra=~/cv-moderate-extra/outputs/merged-50
+local=/tmp/sunil-task3-extension
+inputs=(--manifest "$extra/tokens.jsonl" --labels "$extra/labels.jsonl" --base-manifest "$base" --base-labels "$labels")
+"$py" -m cv_final_project.raw_extension "${inputs[@]}" --base-pooled "$root/pooled-train-val.npz" \
+  --output "$root/pooled-extra50.npz" --local-extra "$local"
+for seed in 2026 2027 2028; do
+  suffix=-seed$seed
+  if [[ $seed == 2026 ]]; then suffix=; fi
+  "$py" -m cv_final_project.raw_train fit "${inputs[@]}" --device gpu --wandb online \
+    --workers 1 --arm pooled --seed "$seed" --tag extra50 --pooled-cache "$root/pooled-extra50.npz" \
+    --output "$root/followups/extra50$suffix/pooled"
+done
+"$py" -m cv_final_project.raw_train fit "${inputs[@]}" --device gpu --wandb online \
+  --workers 2 --arm raw --seed 2026 --tag extra50 --local-extra "$local" --allow-shared-extra \
+  --output "$root/followups/extra50/raw"
+```
+
+The paired raw run staged a second copy on BS2 at 63003ff, adding
+`--local-limit-gib 18` and a different archive destination to the staging
+command. Its means matched BS1 exactly. The original pooled seed replicas
+use the original fit command with the seed changed and output directories
+`followups/seed2027/pooled` and `followups/seed2028/pooled`.
