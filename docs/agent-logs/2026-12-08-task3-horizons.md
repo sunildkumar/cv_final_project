@@ -35,3 +35,15 @@ lookup. The metric calculations, checkpoints and predictions are unchanged.
 Extended both CPU integration cases to exercise validation sealing and full
 post-test audit. All 15 targeted tests passed again. Production audits use
 that corrected script in a separate worktree.
+
+## Reset precision
+
+The moderate 0.8 s validation audit initially rejected the final score of
+one reset episode. The model broadcasts a single logit before the packed
+float32 sigmoid. On BS1 an identical scalar repeated 65 times reproduced
+both observed probabilities, 0.4473113715648651 and 0.44731131196022034,
+in different sigmoid lanes. Both fall below the 0.45237 threshold. Audit
+f60afe3 permits at most float32 epsilon difference from the first score
+and still requires identical threshold decisions. The repeated audit passed.
+No fits, thresholds or raw exports changed. Added regression coverage for
+both a tiny crossing and a larger drift with no crossing.

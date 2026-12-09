@@ -268,3 +268,18 @@ def test_forecast_boundary_and_lead():
     assert events["exact"]["lead"] == .8
     assert metrics["preonset_windows"] == 4
     assert metrics["preonset_positives"] == 2
+
+
+def test_static_rounding_cannot_change_alarm(monkeypatch):
+    import sys
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    from task3_monitor_audit import check_static
+
+    windows = [("episode", 15, 0, .4473113715648651), ("episode", 31, 0, .44731131196022034)]
+    check_static(windows, .45237)
+    with pytest.raises(ValueError, match="alarm"):
+        check_static(windows, .44731135)
+    with pytest.raises(ValueError, match="alarm"):
+        check_static(windows + [("episode", 47, 0, .4473)], .45237)

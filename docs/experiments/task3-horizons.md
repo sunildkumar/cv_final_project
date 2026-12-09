@@ -127,3 +127,14 @@ too early on 14 and at or after onset on 38. Its test false-alarm rate of
 15.9% exceeds the validation target substantially. The selected models show
 anticipatory ranking signal, with limited timely coverage and imperfect
 threshold transfer. This does not establish an auxiliary-loss advantage.
+
+### Numerical checks
+
+Use audit revision f60afe3 or later for all groups when reproducing. The
+reset model broadcasts one logit, but vectorized float32 sigmoid can round
+the final packed lane differently. The moderate 0.8 s validation audit
+stopped on a 5.96e-8 discrepancy. The corrected audit requires agreement
+within float32 epsilon and identical decisions. Published primary metrics
+use the original exported probabilities. Replaying all active cutoffs can
+also change sigmoid rounding. Sensitivity comparisons reuse the primary
+scores wherever the same observation appears.

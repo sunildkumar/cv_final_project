@@ -44,6 +44,17 @@ def split_data(rows, split, horizon=None):
     return labels, onsets, counts, positives
 
 
+def check_static(windows, threshold):
+    first = {}
+    for episode, _, _, score in windows:
+        # The reset logit is broadcast once. Vectorized float32 sigmoid on the
+        # flattened valid rows can round a final scalar lane differently.
+        reference = first.setdefault(episode, score)
+        if (abs(reference - score) > np.finfo(np.float32).eps
+                or (reference >= threshold) != (score >= threshold)):
+            raise ValueError("reset score or alarm changed within episode")
+
+
 def audit_split(output, expected, onsets, clock, thresholds, *, validation, horizon=None):
     with (output / "predictions.csv").open() as stream:
         rows = list(csv.DictReader(stream))
@@ -51,15 +62,7 @@ def audit_split(output, expected, onsets, clock, thresholds, *, validation, hori
     if len(windows) != len(expected) or {(e, f): y for e, f, y, _ in windows} != expected:
         raise ValueError(f"forecast label or cutoff mismatch in {output}")
     if output.name.startswith("reset-"):
-        first = {}
-        for episode, _, _, score in windows:
-            # The reset logit is broadcast once. Vectorized float32 sigmoid on the
-            # flattened valid rows can round a final scalar lane differently.
-            reference = first.setdefault(episode, score)
-            threshold = thresholds["model"]
-            if (abs(reference - score) > np.finfo(np.float32).eps
-                    or (reference >= threshold) != (score >= threshold)):
-                raise ValueError("reset score or alarm changed within episode")
+        check_static(windows, thresholds["model"])
     baseline = [float(r["clock_score"]) for r in rows]
     np.testing.assert_allclose(baseline, [clock.get(frame, 0.5) for _, frame, _, _ in windows], atol=1e-7)
     metrics = read(output / "metrics.json")
