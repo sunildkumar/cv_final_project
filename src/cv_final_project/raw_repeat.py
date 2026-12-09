@@ -1,6 +1,7 @@
 """Rescore frozen validation predictions against an independent repeat annotation."""
 import argparse
 import csv
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +25,33 @@ def common_pre(predictions, primary, repeat, reference):
         scores.append(float(row["score"]))
     return dict(common_pre_windows=len(labels), common_pre_positives=sum(labels),
                 common_pre_ap=average_precision(np.asarray(labels), np.asarray(scores)) if any(labels) else "")
+
+
+def agreement(predictions, primary, repeat, threshold):
+    """Both references judge the same first crossing, including all jointly timed misses."""
+    first = {}
+    for r in predictions:
+        if float(r["score"]) >= threshold:
+            e, frame = r["episode_id"], int(r["cutoff_frame"])
+            first[e] = min(first.get(e, frame), frame)
+    counts = {}
+    for minimum in (0, 16):
+        prefix = "first_" if minimum == 0 else "first_ge_08_"
+        for key in ("both", "primary_only", "repeat_only", "neither"):
+            counts[prefix + key] = 0
+        for e, onset in primary.items():
+            if onset is None:
+                continue
+            def timely(value):
+                if e not in first:
+                    return False
+                delta = Decimal(str(value)) * 20 - first[e]
+                return 0 < delta <= 64 and delta >= minimum
+
+            a, b = timely(onset), timely(repeat[e])
+            key = "both" if a and b else "primary_only" if a else "repeat_only" if b else "neither"
+            counts[prefix + key] += 1
+    return counts
 
 
 def rescore(fit, repeat_path):

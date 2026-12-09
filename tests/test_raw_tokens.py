@@ -257,3 +257,14 @@ def test_repeat_common_pre_uses_intersection_and_reference_labels():
     assert a["common_pre_windows"] == b["common_pre_windows"] == 3
     assert a["common_pre_positives"] == 1
     assert b["common_pre_positives"] == 0 and b["common_pre_ap"] == ""
+
+
+def test_repeat_first_alert_agreement_keeps_misses_and_strict_boundaries():
+    from cv_final_project.raw_repeat import agreement
+
+    a = dict(s=None, both=1.55, original=3.95, repeat=.75, short=1., miss=2.)
+    b = dict(s=None, both=3.95, original=3.96, repeat=2., short=1., miss=2.)
+    predictions = [dict(episode_id=e, cutoff_frame=f, score=.7) for e in a if e != "miss" for f in (31, 15)]
+    result = agreement(predictions, a, b, .7)
+    assert [result["first_" + k] for k in ("both", "primary_only", "repeat_only", "neither")] == [2, 1, 1, 1]
+    assert [result["first_ge_08_" + k] for k in ("both", "primary_only", "repeat_only", "neither")] == [1, 1, 1, 2]
