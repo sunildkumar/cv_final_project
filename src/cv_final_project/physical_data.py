@@ -12,8 +12,8 @@ COUNTS = {"train": (700, 16090), "val": (150, 3471)}
 GROUPS = {"bowl": slice(0, 3), "gripper": slice(3, 6), "drawer": slice(6, 7)}
 
 
-def targets(row, root):
-    if row["split"] not in COUNTS:
+def targets(row, root, *, held_out=False):
+    if row["split"] not in ({"test"} if held_out else COUNTS):
         raise ValueError("physical probe excludes test")
     directory = root / row["episode_id"].split("/", 1)[1]
     receipt = directory / "receipt.json"
