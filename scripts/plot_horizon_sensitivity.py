@@ -35,6 +35,7 @@ def main():
                          "font.size": 11, "axes.titleweight": "bold"})
     fig, axes = plt.subplots(2, 2, figsize=(11, 8), sharey=True)
     alerts, panels = plt.subplots(1, 2, figsize=(11, 5), sharey=True)
+    deployment, alarm_axes = plt.subplots(1, 2, figsize=(10, 4.8), sharey=True)
     for j, (title, root) in enumerate((("Original", args.original), ("Moderate", args.moderate))):
         rows = selected(root)
         for mode, color in COLORS.items():
@@ -54,6 +55,20 @@ def main():
                     ax.set_title(title)
                 else:
                     ax.set_xlabel("Forecast horizon (s)")
+        ax = alarm_axes[j]
+        for mode, label in (("observed", "Only when horizon is recorded"),
+                            ("active", "Every active cutoff")):
+            group = sorted((r for r in rows if r["mode"] == mode), key=lambda r: int(r["h"]))
+            ax.plot([int(r["h"])/20 for r in group],
+                    [int(r["false"])/int(r["successes"]) for r in group],
+                    color=COLORS[mode], marker="o", linewidth=2.5, label=label)
+            last = group[-1]
+            ax.annotate(f'{last["false"]}/{last["successes"]}', (4.8,int(last["false"])/int(last["successes"])),
+                        xytext=(6,1), textcoords="offset points", color=COLORS[mode], weight="bold")
+        ax.set(title=title, xlabel="Forecast horizon (s)", xticks=[h/20 for h in HORIZONS],
+               xlim=(-.15,5.85), ylim=(0,.56))
+        ax.yaxis.set_major_formatter(PercentFormatter(1))
+        ax.grid(axis="y", alpha=.2)
         ax = panels[j]
         for r in rows:
             if r["mode"] != "observed" or not int(r["h"]):
@@ -76,7 +91,11 @@ def main():
     alerts.suptitle("How often does the first alert arrive in time?", weight="bold", fontsize=17)
     alerts.text(.5,.90,"Each line uses its own forecast horizon. Alerts earlier than that horizon receive no credit. False alarms are per successful rollout.",ha="center",fontsize=10)
     alerts.tight_layout(rect=(0,0,1,.86))
-    for name, chart in (("support", fig), ("warnings", alerts)):
+    alarm_axes[0].set_ylabel("Successful rollouts with any false alert")
+    deployment.suptitle("Censoring hides false alarms near task completion", weight="bold", fontsize=16)
+    deployment.legend(*alarm_axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False)
+    deployment.tight_layout(rect=(0,.09,1,.96))
+    for name, chart in (("support", fig), ("warnings", alerts), ("alarms", deployment)):
         chart.savefig(args.output/f"{name}.png", dpi=180)
 
 

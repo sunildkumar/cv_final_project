@@ -47,3 +47,24 @@ uv run --no-project --with matplotlib==3.11.2 python scripts/plot_horizon_sensit
 All 2,000 trajectory timestamp arrays equal frame index / 20 exactly. On the decoded observations, streaming evaluation matches processing one clip at a time in the CPU model tests. Full recordings were nevertheless encoded with lossy H.264. In packet order, a later display frame precedes completion of the observed prefix at 9,325/13,348 train, 1,876/2,823 validation and 2,027/2,910 test active cutoffs in original. Moderate counts are 12,144/17,824, 2,683/3,907 and 2,654/3,822. This permits codec lookahead. It does not establish that any model exploits it or bound its effect. For strict online equivalence, retain raw frames or independently lossless observations. Reproduce with scripts/horizon_codec.py, passing the same manifest and labels followed by the production video directory.
 
 For window-level sensitivity, hits_L / windows_L measures above-threshold recall on positive pre-onset observations whose actual lead in frames falls in (L−16,L]. Empty bins have undefined recall. This credits repeated warnings, unlike first-alert recall. All lead suffixes in exported CSVs are frame counts.
+
+## Independent results
+
+All 112 frozen selections from a19cc6c passed the independent audit. The raw exports are under ~/cv-task3-horizons/outputs on Bumbershoot. See the primary report for training and W&B references. Full selected test counts, lead bins, eligibility and denominators are in [original](horizon-support/original-selected.csv) and [moderate](horizon-support/moderate-selected.csv). Results are exploratory, single seed 2026, on previously examined test scenes.
+
+At 3.2 s the validation winners were the original residual RNN and moderate residual GRU. At 4.8 s they were the original residual Transformer and moderate residual GRU. Each row below uses the same checkpoint and threshold across support rules. Triples are observed / fixed / active.
+
+| Collection | Horizon | Overall AP | Pre-onset AP | Successful rollouts with any alarm |
+|---|---:|---|---|---|
+| Original | 3.2 s | .966 / .964 / .961 | .483 / .517 / .373 | 3 / 3 / 13 of 100 |
+| Moderate | 3.2 s | .970 / .967 / .972 | .530 / .556 / .447 | 7 / 6 / 19 of 44 |
+| Original | 4.8 s | .953 / .953 / .938 | .557 / .557 / .378 | 4 / 4 / 41 of 100 |
+| Moderate | 4.8 s | .971 / .971 / .971 | .666 / .666 / .530 | 7 / 7 / 22 of 44 |
+
+**Censoring hides operational false alarms.** A live monitor cannot know in advance that success will truncate its forecast horizon. Counting every active decision on successes reveals alarms close to completion. That comparison requires no extrapolated failure labels. The thresholds were calibrated on censored validation support. A future operational comparison should recalibrate every model on all active validation successes and use fresh held-out scenes.
+
+At 3.2 s, the first alert was timely for 17/46 original and 46/98 moderate timed failures. Requiring at least 0.8 s of useful lead reduces these to 8/46 and 22/98. At 4.8 s the corresponding at-least-0.8 s counts are 13/46 and 48/98. An alert earlier than its forecast horizon receives no credit. The wider interval itself allows more alerts to qualify.
+
+At 3.2 s the observed positive-window hits, ordered from nearest to farthest 0.8 s lead bin, were 23/45, 14/45, 10/44 and 8/44 in original and 60/98, 36/97, 28/97 and 24/97 in moderate. This decline illustrates why pooled state ranking alone overstates the evidence for advance warning.
+
+For exact overlap, keep the primary scores and use replay only for newly included windows. Across validation and test the largest replay score change was 0.00000239 and the largest pooled AP change was 0.001015. Replacing every static score by its episode's first score changed pooled AP by at most 0.001469 across supports. Neither check changed any threshold crossing. The plotting command produces support.png, warnings.png and alarms.png.
