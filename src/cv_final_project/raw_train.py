@@ -290,10 +290,11 @@ def run(args):
             raise ValueError("unexpected moderate cohort counts")
     if args.pooled_cache and args.arm != "pooled":
         raise ValueError("staged means apply only to pooled")
-    means = load_means(args.pooled_cache, args.manifest) if args.pooled_cache else None
+    pooled_path = Path(args.pooled_cache) if args.pooled_cache else None
+    means = load_means(pooled_path, args.manifest) if pooled_path else None
     shape = (args.tokens, 1024)
     config = dict(vars(args), manifest=str(args.manifest), labels=str(args.labels), output=str(args.output),
-                  pooled_sha256=digest(args.pooled_cache) if args.pooled_cache else None,
+                  pooled_sha256=digest(pooled_path) if pooled_path else None,
                   seed=SEED, shape=shape, effective_batch=64, horizon_frames=64,
                   manifest_sha256=digest(args.manifest), labels_sha256=digest(args.labels),
                   parameters=sum(p.numel() for p in model.parameters()), shared_sha256=shared_digest(model),
