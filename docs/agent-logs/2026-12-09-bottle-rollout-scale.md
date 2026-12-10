@@ -38,10 +38,17 @@ No human code review or implementation is recorded for this PR.
 - All 40 added training parts passed the raw audit. The final verification
   bound 560 starts, 2,800 attempts, 1,214 eligible episodes and five matching
   admission/completion pairs to the pinned plan.
+- All 12 fresh held-out parts passed raw audit. The count-only audit bound
+  150 starts and 750 attempts to three matching worker receipt pairs. The
+  global replay checked 916 group IDs, seeds and realized/physical reset hashes
+  for overlap. A separate release check verified both locks and zero live
+  compute processes on each of the three BS1 boards.
 - GitHub Actions passed the core, hub and encoder CPU jobs and GitGuardian.
 - [Experiment plan, runtime and evidence](../experiments/goal2-bottle-scale.md)
 
 ## Remaining limitations
 
-Fresh held-out collection and its final count-only audit are pending. The simulator neighborhood and hardware-dependent rollout limitations
+The held-out groups share the original simulator anchor neighborhood. All fresh
+held-out groups ran on RTX 3090 devices. Reserved model scoring belongs to the
+downstream forecasting evaluation. The simulator neighborhood and hardware-dependent rollout limitations
 remain those of the original collection.

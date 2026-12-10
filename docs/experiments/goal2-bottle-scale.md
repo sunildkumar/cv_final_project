@@ -125,8 +125,7 @@ and 70 attempts. It verified 29 native successes and 31 eligible releases
 with 20 stable and 11 non-stable labels. Its manifest SHA-256 is
 `a54443cac5ae990a213a63c3a77d6d5be843b5f116087e637096eb7066ed9867`.
 The cache worker admitted that exact seal and independently reproduced the
-31-episode eligibility count. The fresh held-out collection is underway,
-with evaluation reserved for the fixed models.
+31-episode eligibility count. Fresh held-out evaluation remains reserved for the fixed models.
 
 The original-role audit verified exact memberships and attempts against both
 the pinned original manifest and dispatch. The original train contributes
@@ -174,4 +173,36 @@ recorded in `audit-kit/train-separation.json`.
 The first freed BS1 board, GPU 1, was reassigned for a bounded training-cache
 job after the rollout worker exited. BS1 GPUs 0 and 2 started fresh held-out
 collection at 00:18:28 UTC. GPU 1 retains its original held-out scene
-assignment after the cache job returns the board.
+assignment. The cache job returned the board at 00:35:55 UTC. GPU 1 started
+its held-out collector at 00:37:05 UTC with the original scene membership.
+
+### Completed fresh held-out collection
+
+All 150 fresh held-out starts and 750 attempts passed the artifact and label
+audits across 12 sealed parts. The three worker receipt pairs matched the
+frozen source, assigned GPU UUIDs and exact scene membership. All workers
+exited successfully. The last worker finished at 01:47:34 UTC on December 10,
+and collectors used a total of 3.235 admitted GPU-hours. The final audit
+records inventory and provenance. Held-out model scoring remains reserved.
+
+The count-only `audit-kit/test-summary.json` has SHA-256
+`c12a7cc416171a7ddc9e764503b85ec39e45c5851a09b0121e85554d30a981fe`.
+The independent final overlap replay verified 916 distinct group IDs, scene
+seeds, realized initial-state hashes and physical reset fingerprints across
+203 original references, three scale smokes, 560 added training groups and
+150 fresh held-out groups. The replay receipt
+`audit-kit/final-separation.json` has SHA-256
+`02e003778fd740669c3521ddf6d375225cfaca2cf0498487b2615f9e71ca498d`.
+Release receipts are `audit-kit/release-test-worker-0.json` through
+`audit-kit/release-test-worker-2.json`. The release check confirmed the
+collector processes and tmux sessions had exited and both locks were free
+on each assigned GPU before handoff.
+
+Replay the split inventory and receipt checks with the pinned source and
+shared Python runtime. The test summary reports counts without test scores.
+
+```sh
+"$UV_PROJECT_ENVIRONMENT/bin/python" scripts/summarize_bottle_scale.py \
+  "$PWD/outputs/scale-v1" docs/experiments/goal2-bottle-scale-plan.json \
+  test e6c3ca3a77a8b73d985bdc427e8f3ba0975dbd88
+```
