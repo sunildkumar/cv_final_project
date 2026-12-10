@@ -133,7 +133,53 @@ artifact hashes.
 
 ## Evidence
 
-Production fits and fresh assessment have yet to run.
+The 140-scene development fit is sealed. The 700-scene fit and held-out
+assessment are pending.
+
+### 140-scene development fit
+
+The frozen source `0371d6ebca18992914017b20063a0c5da697463b` used the
+original `scale-v1` development index above with 7,309 train and 1,485
+validation dense pairs. The eligible release anchors included 321 train
+and 81 validation attempts across 109 and 27 scenes, respectively. The
+same locked cu128 runtime ran on bumbershoot2 RTX 4090 physical GPU 0
+with seed 2026 and the declared prior evaluation seed. The run took
+2,204 s (36.7 min) with CUDA BF16 and no GPU retry.
+
+| Target KL weight | Validation-best epoch | Stop epoch | Fitting updates | Validation energy (normalized feature units) | W&B |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| **0.001** | **29** | 37 | 8,473 | **0.081334** | [Run g3b3vaum](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/g3b3vaum) |
+| 0.01 | 21 | 29 | 6,641 | 0.083854 | [Run 6rht1qn0](https://forge.coreweave.com/wandb/cv-final-project/libero-bottle-oracle/runs/6rht1qn0) |
+
+The selected prior's dense validation energy was 0.081334 versus
+0.156288 for persistence and 0.108739 for its point sample mean.
+Its prior-mean MSE was 0.013242 versus 0.027538 for persistence.
+Mean pairwise draw distance was 0.097189 normalized feature units,
+and sample variance averaged 0.005888 per feature, 44.5% of the
+sample-mean MSE. The corresponding training posterior MSE and KL were
+0.004019 per feature and 10.7169 nats. The pairwise spread confirms
+latent sensitivity for fixed inputs.
+
+At the 0.8 s release cutoff, the fixed original oracle direction
+had empirical coverage of 38.3%, 63.0% and 82.7% for the nominal
+50%, 80% and 90% intervals across 81 validation attempts. The mean
+interval widths were 2.208, 4.370 and 5.634 logit units, and CRPS was
+1.466 logit units. Projection variance was 3.443 squared logit
+units against prior-mean MSE of 8.572 squared logit units. This
+validation distribution was underdispersed along the decision
+direction. Outcome scores require the sealed matched assessment.
+
+The selection file is
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-scale-cvae/outputs/scale-v1-140.K51k9i/fit/selection.json`
+with raw SHA-256
+`04c3a89a77ee2ba312a14ea92565eed21d2cf096777fb2bcd59ec7aaf89c2329`.
+A separate CPU check reconstructed both stopping and selection rules
+from the exact curves, verified the sealed checkpoint and metadata
+hashes, and checked the selected validation replay and all five
+projection leads. The launcher exited 0. Its `admission/released.txt`
+receipt confirms release at 2026-12-10 00:21:57 UTC, no compute
+process, 2 MiB in use and both GPU locks free. No held-out cache was
+opened.
 
 ### CPU qualification
 
