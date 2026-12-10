@@ -244,7 +244,10 @@ in `bumbershoot2:/millcreek/home/sunil/cv-bottle-scale-cvae/outputs/scale-v1-140
 The raw score JSON SHA-256 is
 `af99e5a8e5d031aaa631654a24555d4db6ea38b7a1e26bc7abb2e5c5950ea968`.
 The original native CPU replay is preserved in the sibling
-`validation-frozen-oracle-cpu/`.
+`validation-frozen-oracle-cpu/`. The versioned script on the locked
+server at source `d1a342904ce3fb4d3cd9d93f3cc96cbc32ddbad7`
+produced byte-identical predictions at SHA-256
+`7c8f850f923f3d8cd79a076ceff4164d0bbcc2482b6c04e21ac1cbf945296277`.
 
 ### CPU qualification
 
@@ -304,3 +307,16 @@ uv run --no-project --python 3.12 --with matplotlib==3.10.7 python \
   scripts/plot-bottle-scale-cvae.py "$run/140" "$run/700" "$run/figures" \
   --results "$run/assessment/results.json"
 ```
+
+
+### Matched diagnostics qualification
+
+Before the 700-scene fit, 15 targeted tests passed in the locked
+server CPU runtime at source `d1a342904ce3fb4d3cd9d93f3cc96cbc32ddbad7`.
+They include the 700-scene control-flow fixture, diagnostic RNG
+isolation, unchanged prior selection values, sealed diagnostic
+membership and archived 140 compatibility. The encoder-enabled
+local suite passed 340 tests with five skips. The matched post-epoch
+figure was rendered and checked using synthetic curves. The locked
+test and archived replay artifacts are in
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-scale-cvae/outputs/scale-v1-matched-cpu.yMPw5L/`.
