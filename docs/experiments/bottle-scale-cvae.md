@@ -112,11 +112,39 @@ release-aligned cutoff is 16 frames or 0.8 seconds before release. The
 ## Reproduction
 
 From the pinned normal checkout
-`/millcreek/home/sunil/cv-bottle-scale-cvae` on `bumbershoot2`, use the
+`/millcreek/home/sunil/cv-bottle-scale-cvae`, use the
 existing lease launcher, the approved head and physical GPU, and the
-locked cu128 runtime. The development index SHA-256 must be the reviewed
+locked cu128 runtime. The original fit used `bumbershoot2` GPU 0.
+The 700-scene fit moved to `bumbershoot1` GPU 3 after the development
+cache worker released the device. Its locked full-shape BF16 qualification
+used 32 synthetic 2,048-token, 1,024-feature inputs, two optimizer updates,
+and 100 prior draws per observation. It reproduced the exact zero-readout
+persistence initialization and prior metrics matched with diagnostics
+enabled and disabled. Peak allocated memory was 530,125,312 bytes.
+The runtime and fixture receipts are under
+`/millcreek/home/sunil/cv-bottle-scale-cvae/outputs/scale-v1-bs1-cuda-qual.jt2rm3`. The development index SHA-256 must be the reviewed
 hash of that scale’s released index. Supply new directories for each
-attempt.
+attempt. The 700-scene cache favors a host-local overlay because full
+NFS reads dominate epoch time. Stage from the verified development
+index using the byte-exact overlay helper with CUDA hidden. The helper
+prioritizes validation episodes, copies all three feature arrays per
+selected episode up to the byte budget, and verifies their hashes
+against the released shard manifests. It preserves the canonical
+dataset order and reads remaining episodes from the original NFS paths.
+The worker verifies the overlay receipt and every staged array on
+attachment. The 700-scene fit selection and W&B record the overlay
+digest and episode count. The learning rate, shuffled order, fitting
+budget and checkpoint rule remain as declared above.
+
+```bash
+CUDA_VISIBLE_DEVICES= PYTHONPATH="$PWD/src" "$uv" run --project training --locked --no-sync \
+  python -m cv_final_project.bottle_scale_overlay \
+  "$cache/development-index-700.json" "$sha700" "$local_overlay" --gib 50
+export BOTTLE_SCALE_OVERLAY="$local_overlay/overlay.json"
+export BOTTLE_SCALE_OVERLAY_SHA256="$reviewed_overlay_sha"
+```
+
+Attach the overlay only for its matching development index and host.
 
 ```bash
 launch=(bash scripts/bottle-dynamics-stage.sh "$gpu" "$head")

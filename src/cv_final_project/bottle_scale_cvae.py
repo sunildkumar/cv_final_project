@@ -244,6 +244,8 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
         "family": "conditional_vae", "dimension": dimension, "train_scenes": n_scenes,
         "development_index_sha256": cache.identity["index_sha256"], "budget": asdict(budget),
         "encoder": cache.identity["encoder"], "encoder_revision": cache.identity["encoder_revision"],
+        "data_overlay_sha256": cache.identity.get("data_overlay_sha256"),
+        "data_overlay_episodes": cache.identity.get("data_overlay_episodes", 0),
         "train_pairs": len(train), "validation_pairs": len(val), "batch": BATCH,
         "latent_dimensions": LATENTS, "prior_draws": DRAW_COUNT, "evaluation_seed": EVAL_SEED,
         "reconstruction_scale_mse": RECONSTRUCTION_SCALE,
