@@ -104,6 +104,33 @@ prefixes and four dense prefixes retained their RGB fingerprints and
 the largest FP16-token mean difference from its FP32 cache value was
 0.00017929.
 
+## Completed development cache
+
+The 40 expansion parts cover every declared scene from 0200 through 0759.
+The independent raw-window audit agreed with every stored dense and event
+index and with the producer's 1,214 eligible attempts, including 855 stable
+attempts. The 5× train and fixed validation cache have the following
+membership. A row shared by the dense and event schedules is stored once.
+
+| Partition | Scenes | Attempts | Dense pairs | Dense pairs without grasp | Event pairs | Stored rows |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original train | 140 | 700 | 7,309 | 4,914 | 1,605 | 8,836 |
+| Added train | 560 | 2,800 | 29,614 | 20,567 | 6,070 | 35,395 |
+| Expanded train | 700 | 3,500 | 36,923 | 25,481 | 7,675 | 44,231 |
+| Fixed validation | 30 | 150 | 1,485 | 897 | 405 | 1,869 |
+
+The added training parts decoded and encoded 46,775 unique clips. The audit
+rehashed all 8,400 payload files and verified 160 dense and 400 event RGB
+prefix remuxes exactly. Maximum absolute error for the checked token means
+was 0.000305176. The 40 GPU workers exited zero. GPU 3 encoded 36 parts
+and GPU 1 encoded four. Their lease totals were 9,564 and 1,209 seconds,
+respectively, for 2.9925 RTX 3090 GPU-hours. GPU 1 was returned to collection
+at 00:35:55 UTC. The final encoder exited at 00:50:37 UTC, the 700-scene
+index passed the independent audit and was released at 00:51:12 UTC, and
+GPU 3 was confirmed idle with both leases released at 00:51:45 UTC on
+December 10, 2026. The fresh held-out cache was unopened at development
+release.
+
 ## Reproduction
 
 The cache and receipts live at
@@ -179,6 +206,10 @@ The qualification files and their bounded diagnostic commands are in `smoke/`.
 | `smoke-bs1-gpu3/exact-parity.json` | `58babc13f114d4ae5d507c4e052d6daeca0a82ba529c6a389d4d81684e4b3bc1` |
 | `development/worker-4/part-00/seal.json` | `46aba74ca91bf4ddd1071cefc19abf5b80f71eaf571d1a4ef16ed3891d7b4e82` |
 | `first-part-independent-audit.json` | `e29a9d86191244169e0ebff34130cf268338053b84c4f9d759e9b8c7ae1f2d29` |
+| `development-index-700.json` | `9c109c52c064aa16ca05526790c35be3660be8220c091f4cf748db173d53bad2` |
+| `development-membership-audit.json` | `a1c14ab764a8c8149903722e7170f956a9db2a1c3d731fbad1ca0c2be4b8898a` |
+| `development-feature-summary.json` | `7f9e48ee2a2f1463739fa63c37260807700338eefb007504ea863c88abf36208` |
+| `development-release.sha256` | `1124f62390426df6e6c5af34c223ccd5d4b46f4d66311d3e6475b90ece0febcf` |
 
 The focused CPU command `make test PYTEST_ARGS='-q tests/test_bottle_scale_cache.py
 tests/test_bottle_dynamics_cache.py tests/test_bottle_oracle.py'` passed eight
