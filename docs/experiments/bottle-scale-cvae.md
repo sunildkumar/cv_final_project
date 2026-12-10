@@ -50,8 +50,8 @@ release-aligned cutoff is 16 frames or 0.8 seconds before release. The
   generator to seed 20261209 at the start of each complete pass with
   canonical order and batch size 32. Validation and assessment use
   separate roles. Within each role all candidates receive the same
-  standard-normal draws in canonical order. The posterior is never
-  called. The primary selection score per example is the average
+  standard-normal draws in canonical order. Prior forecasts never
+  call the posterior. The primary selection score per example is the average
   draw-to-target distance minus half the average distance across
   distinct pairs of draws. Euclidean distance is in feature units
   normalized by the square root of feature width. Report the pairwise
@@ -71,6 +71,21 @@ release-aligned cutoff is 16 frames or 0.8 seconds before release. The
   choosing the checkpoint, record validation anchor CRPS, coverage,
   and interval widths along the fixed original oracle direction. Seal
   this diagnostic with the fit artifacts.
+- At the 700-scene scale, also evaluate a matched post-epoch objective
+  and distribution diagnostic. Use all validation dense pairs and the
+  same count of training pairs, sampled uniformly without replacement
+  from the canonical training windows by PCG64 seed 20261210 and held
+  fixed across epochs and candidates. At the post-epoch weights, run
+  each split with evaluation mode and no gradients, logging one
+  posterior reconstruction per window, KL, the current weighted
+  objective, prior-mean MSE and 100-draw prior energy. Use a separate
+  fixed standard-normal stream (seed 20261210) for the posterior
+  objective. The prior uses its existing 20261209 stream. Posterior
+  targets enter only the diagnostic objective after prior prediction.
+  The diagnostics do not update weights, change the optimization RNG,
+  or enter selection, which still uses the original validation prior
+  energy. Seal the sampled training membership and publish matched
+  curves separately from online optimization losses.
 - After release, compare the deterministic Transformer forecast, the
   CVAE sample mean feature, and the mean of 100 CVAE sample-specific
   probabilities with the same frozen combined readout. For the mean
@@ -180,6 +195,56 @@ projection leads. The launcher exited 0. Its `admission/released.txt`
 receipt confirms release at 2026-12-10 00:21:57 UTC, no compute
 process, 2 MiB in use and both GPU locks free. No held-out cache was
 opened.
+
+
+### Frozen original oracle on 140-scene validation
+
+The 81 validation attempts (57 positive, 24 negative, 27 scenes) used
+the same archived #73 combined oracle checkpoint at each cutoff and
+its unchanged threshold. The actual and identity controls used
+archived #73 pools. The Transformer used the hash-bound #74 CUDA BF16
+development predictions, and the CVAE used 100 original-seed prior
+draws per attempt in locked CPU float32. Every arm used the original
+float64 concatenate, normalize and matrix-vector readout. This is a
+descriptive validation diagnostic at a fixed threshold.
+
+Each table entry gives balanced accuracy / average precision in percent.
+
+| Time before release | Actual | Identity | Transformer | CVAE mean feature | CVAE mean probability |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.2 s | 87.61 / 97.46 | 51.32 / 77.77 | 67.21 / 76.48 | 63.38 / 77.89 | 63.38 / 80.61 |
+| 0.4 s | 85.86 / 96.55 | 54.39 / 80.53 | 64.36 / 81.63 | 61.40 / 82.50 | 59.43 / 85.39 |
+| **0.8 s** | **84.98 / 96.62** | **56.14 / 81.01** | **66.12 / 86.37** | **71.05 / 90.21** | **67.87 / 88.89** |
+| 1.6 s | 81.36 / 93.19 | 70.07 / 89.70 | 72.70 / 85.17 | 74.89 / 87.15 | 74.56 / 86.69 |
+| 2.0 s | 64.91 / 84.37 | 59.87 / 83.80 | 62.17 / 78.96 | 60.75 / 79.28 | 60.75 / 79.55 |
+
+At 0.8 s, the original validation attempt
+`goal2-scene-0086-attempt-0` is a positive exactly at the frozen
+logit cut of 0.9520335252662104 and counts as a positive prediction.
+The initial replay on independently encoded native #74 pools moved
+the logit 3.12515e-7 below threshold and dropped balanced accuracy to
+84.10% with AP unchanged. The maximum native-archive difference
+across 402 anchors was 3.81470e-6 per pooled slot. Factoring the
+readout by slot also moved the archived threshold-tied row downward
+by 4.66e-15. Literal archived inputs and original readout arithmetic
+reproduce all five original actual-future validation score records
+exactly. The revised replay confirms that at 0.8 s the CVAE sample
+mean had higher BA and AP than averaging the sample probabilities.
+
+Use `scripts/score-bottle-cvae-validation.py` with the 140-scene index
+and SHA above, the original deterministic seal and SHA from the
+[baseline report](bottle-scale-baselines.md), the 140-scene CVAE
+selection and SHA above, and the original oracle root. Run from the
+pinned checkout with the same locked training runtime, CUDA hidden,
+and pass the six reviewed path/hash arguments `--index`,
+`--index-sha`, `--baseline`, `--baseline-sha`, `--selection`, and
+`--selection-sha`. The script also takes `--oracle` and a fresh
+`--output` directory. The exact replay's scores and predictions are
+in `bumbershoot2:/millcreek/home/sunil/cv-bottle-scale-cvae/outputs/scale-v1-140.K51k9i/validation-frozen-oracle-archive/`.
+The raw score JSON SHA-256 is
+`af99e5a8e5d031aaa631654a24555d4db6ea38b7a1e26bc7abb2e5c5950ea968`.
+The original native CPU replay is preserved in the sibling
+`validation-frozen-oracle-cpu/`.
 
 ### CPU qualification
 

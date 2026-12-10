@@ -10,6 +10,7 @@ import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
+from torch.utils.data import DataLoader, Subset
 
 from .bottle_dynamics import BATCH, TokenTransformer, _batches, _membership
 from .bottle_oracle import _tracked_run
@@ -20,6 +21,8 @@ from .video.bottle_oracle_cache import SPLIT_SEED, _sha256, write_json
 LATENTS = 16
 DRAW_COUNT = 100
 EVAL_SEED = 20261209
+DIAGNOSTIC_SEED = EVAL_SEED + 1
+DIAGNOSTIC_FILE = "matched-train-membership.json"
 # Original #74 training persistence MSE, shared by both scales.
 RECONSTRUCTION_SCALE = .025887
 FILE_NAMES = (
@@ -53,12 +56,10 @@ class ConditionalVAE(TokenTransformer):
             nn.init.zeros_(head.weight)
             nn.init.zeros_(head.bias)
 
-    def distributions(self, context, current=None, target=None):
+    def _distributions(self, context, current=None, target=None):
         prior = self.parameters_of(self.prior(context))
         if target is None:
             return prior
-        if not self.training:
-            raise ValueError("the future-conditioned posterior is training-only")
         residual = self.target_projection(target - current)
         posterior = self.parameters_of(self.posterior(torch.cat((context, residual), dim=-1)))
         return prior, posterior
@@ -74,19 +75,29 @@ class ConditionalVAE(TokenTransformer):
         return current.unsqueeze(-2) + self.readout(context + residual).float()
 
     def forward(self, inputs, current, target, eps):
-        context = self.encode(inputs)
-        prior, posterior = self.distributions(context, current, target)
+        if not self.training:
+            raise ValueError("the future-conditioned posterior is training-only outside loss diagnostics")
+        return self._posterior_prediction(self.encode(inputs), current, target, eps)
+
+    def _posterior_prediction(self, context, current, target, eps):
+        prior, posterior = self._distributions(context, current, target)
         mean, log_std = posterior
         prediction = self.decode(context, current, (mean + log_std.exp() * eps).unsqueeze(1))
         return prediction[:, 0], gaussian_kl(posterior, prior)
 
     def sample(self, inputs, current, eps):
-        context = self.encode(inputs)
-        mean, log_std = self.distributions(context)
+        return self._prior_samples(self.encode(inputs), current, eps)
+
+    def _prior_samples(self, context, current, eps):
+        mean, log_std = self._distributions(context)
         latents = mean[:, None] + log_std.exp()[:, None] * eps
         samples = self.decode(context, current, latents)
         prior_center = self.decode(context, current, mean[:, None])[:, 0]
         return samples, prior_center, log_std.exp()
+
+    def _posterior_diagnostic(self, context, current, target, eps, beta):
+        prediction, kl = self._posterior_prediction(context, current, target, eps)
+        return _objective_metrics(prediction, target, kl, beta, RECONSTRUCTION_SCALE)
 
 
 def gaussian_kl(posterior, prior):
@@ -140,19 +151,51 @@ def prior_batch(model, inputs, current, device, generator):
 
 
 def validate(model, batches, device):
+    return _evaluate(model, batches, device)[0]
+
+
+def _evaluate(model, batches, device, diagnostic_beta=None):
     model.eval()
-    generator = common_noise()
-    sums, count = {}, 0
+    prior_noise = common_noise()
+    posterior_noise = torch.Generator(device="cpu").manual_seed(DIAGNOSTIC_SEED)
+    prior_sums, posterior_sums, count = {}, {}, 0
     with torch.inference_mode():
         for inputs, current, target in batches:
-            draws, center, prior_std = prior_batch(model, inputs, current, device, generator)
-            target = target.to(device, non_blocking=True)
+            inputs, current, target = (x.to(device, non_blocking=True) for x in (inputs, current, target))
+            eps = torch.randn((len(current), DRAW_COUNT, LATENTS), generator=prior_noise).to(device)
+            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
+                context = model.encode(inputs if device.type == "cuda" else inputs.float())
+                draws, center, prior_std = model._prior_samples(context, current, eps)
+                # The objective diagnostic may see the target only after the prior forecast.
+                # Its draws, values and reductions have no role in selection or fitting.
+                if diagnostic_beta is not None:
+                    eps_q = torch.randn((len(current), LATENTS), generator=posterior_noise).to(device)
+                    posterior = model._posterior_diagnostic(context, current, target, eps_q, diagnostic_beta)
+                    _accumulate(posterior_sums, posterior)
             metrics = distribution_metrics(draws, target, center)
-            metrics.update(persistence_mse=(current.to(device) - target).square().mean(dim=-1),
+            metrics.update(persistence_mse=(current - target).square().mean(dim=-1),
                            prior_std=prior_std.mean(dim=-1))
-            _accumulate(sums, metrics)
+            _accumulate(prior_sums, metrics)
             count += len(target)
-    return _averages(sums, count)
+    prior = _averages(prior_sums, count)
+    posterior = _averages(posterior_sums, count) if diagnostic_beta is not None else None
+    return prior, posterior
+
+
+def _diagnostic_batches(train, validation_count, device, workers, output):
+    indices = sorted(np.random.default_rng(DIAGNOSTIC_SEED).choice(
+        len(train), size=min(len(train), validation_count), replace=False
+    ).tolist())
+    path = output / DIAGNOSTIC_FILE
+    write_json(path, _membership([train.windows[i] for i in indices]))
+    # DataLoader also uses this generator for the worker seed. Keep it independent
+    # of the training worker, posterior sampling, and model initialization RNGs.
+    batches = DataLoader(
+        Subset(train, indices), batch_size=BATCH, shuffle=False, num_workers=workers,
+        pin_memory=device.type == "cuda", generator=torch.Generator(device="cpu").manual_seed(DIAGNOSTIC_SEED),
+    )
+    return batches, {"train_pairs": len(indices), "validation_pairs": validation_count,
+                     "seed": DIAGNOSTIC_SEED, "train_membership_sha256": _sha256(path)}
 
 
 def _accumulate(sums, metrics):
@@ -168,6 +211,11 @@ def _averages(sums, count):
     return result
 
 
+def _objective_metrics(prediction, target, kl, beta, reconstruction_scale):
+    mse = (prediction - target).square().mean(dim=-1)
+    return {"loss": mse / reconstruction_scale + beta * kl, "posterior_mse": mse, "kl_nats": kl}
+
+
 def train_epoch(model, batches, device, optimizer, beta, generator, reconstruction_scale):
     model.train()
     sums, count = {}, 0
@@ -176,14 +224,12 @@ def train_epoch(model, batches, device, optimizer, beta, generator, reconstructi
         eps = torch.randn((len(current), LATENTS), generator=generator).to(device)
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
             prediction, kl = model(inputs if device.type == "cuda" else inputs.float(), current, target, eps)
-        mse = (prediction - target).square().mean(dim=-1)
-        loss = mse / reconstruction_scale + beta * kl
+        metrics = _objective_metrics(prediction, target, kl, beta, reconstruction_scale)
         optimizer.zero_grad(set_to_none=True)
-        loss.mean().backward()
+        metrics["loss"].mean().backward()
         grad = nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
         optimizer.step()
-        _accumulate(sums, {"loss": loss, "posterior_mse": mse, "kl_nats": kl,
-                           "gradient_norm": grad.expand(len(target))})
+        _accumulate(sums, dict(metrics, gradient_norm=grad.expand(len(target))))
         count += len(target)
     return _averages(sums, count)
 
@@ -210,6 +256,13 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
         write_json(output / f"{split}-membership.json", _membership(data.windows))
     started = time.monotonic()
     validation_batches = _batches(val, device, args.workers)
+    diagnostic_train = None
+    file_names = FILE_NAMES
+    if n_scenes == 700:
+        diagnostic_train, config["matched_diagnostics"] = _diagnostic_batches(
+            train, len(val), device, args.workers, output,
+        )
+        file_names += (DIAGNOSTIC_FILE,)
     histories, tracking = {}, {}
     best = (float("inf"), 0, 0)
     checkpoint = output / "cvae.pt"
@@ -232,7 +285,8 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
                     updates = epoch * len(batches)
                     training = train_epoch(model, batches, device, optimizer, weight,
                                            noise, RECONSTRUCTION_SCALE)
-                validation = validate(model, validation_batches, device)
+                diagnostic_weight = weight if diagnostic_train is not None else None
+                validation, val_objective = _evaluate(model, validation_batches, device, diagnostic_weight)
                 energy = validation["energy"]
                 if epoch == 0 and (validation["pairwise_distance"] != 0
                                    or validation["mean_mse"] != validation["persistence_mse"]):
@@ -244,13 +298,24 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
                     torch.save(model.state_dict(), checkpoint)
                 row = {"epoch": epoch, "updates": updates, "beta": weight,
                        "train": training, "validation": validation}
+                if diagnostic_train is not None:
+                    train_prior, train_objective = _evaluate(model, diagnostic_train, device, weight)
+                    row["matched"] = {
+                        "train": dict(train_objective, prior_energy=train_prior["energy"],
+                                      prior_mean_mse=train_prior["mean_mse"]),
+                        "validation": dict(val_objective, prior_energy=energy,
+                                           prior_mean_mse=validation["mean_mse"]),
+                    }
                 rows.append(row)
                 print(json.dumps({"candidate_beta": beta, **row}), flush=True)
                 if run is not None:
-                    run.log({"updates": updates, "kl_weight": weight, **{
-                        f"{split}_{key}": value for split in ("train", "validation")
-                        for key, value in row[split].items()
-                    }}, step=epoch)
+                    logged = {"updates": updates, "kl_weight": weight}
+                    logged.update({f"{split}_{key}": value for split in ("train", "validation")
+                                   for key, value in row[split].items()})
+                    logged.update({f"matched_{split}_{key}": value
+                                   for split, metrics in row.get("matched", {}).items()
+                                   for key, value in metrics.items()})
+                    run.log(logged, step=epoch)
                 if epoch >= budget.min_epochs and epoch - reference_epoch >= budget.patience:
                     break
             if not any(r["train"].get("gradient_norm", 0) > 0 for r in rows) or torch.equal(
@@ -262,7 +327,10 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
                 run.summary["min_validation_energy"] = min(r["validation"]["energy"] for r in rows)
     model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
     replay = validate(model, validation_batches, device)
-    selected = histories[best[2]][best[1]]["validation"]
+    selected_row = histories[best[2]][best[1]]
+    selected = selected_row["validation"]
+    if diagnostic_train is not None:
+        config["selected_matched_diagnostics"] = selected_row["matched"]
     for metric, value in replay.items():
         if not np.isclose(value, selected[metric], rtol=1e-6, atol=1e-10):
             raise ValueError(f"selected checkpoint failed validation replay for {metric}")
@@ -278,7 +346,7 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
         **config, "selected_epoch": best[1], "selected_beta": best[2], "validation": replay,
         "parameters": parameters, "wandb_runs": tracking, "wall_seconds": time.monotonic() - started,
         "diagnostic_oracle_sha256": oracle_sha, "checkpoint_replay": True,
-        "files_sha256": {name: _sha256(output / name) for name in FILE_NAMES},
+        "files_sha256": {name: _sha256(output / name) for name in file_names},
     })
     print(_sha256(selection), flush=True)
     return selection
@@ -286,11 +354,18 @@ def fit(cache, output, args, oracle_directory, oracle_sha, budget=FitBudget()):
 
 def load_selection(path, digest, development_sha, scenes, device):
     record = verified_json(path, digest)
+    file_names = (*FILE_NAMES, DIAGNOSTIC_FILE) if scenes == 700 else FILE_NAMES
     if (record["development_index_sha256"] != development_sha or record["train_scenes"] != scenes
             or record["family"] != "conditional_vae" or record["prior_draws"] != DRAW_COUNT
             or record["evaluation_seed"] != EVAL_SEED or record["latent_dimensions"] != LATENTS
-            or set(record["files_sha256"]) != set(FILE_NAMES)):
+            or set(record["files_sha256"]) != set(file_names)):
         raise ValueError("CVAE selection does not match the development cache or model protocol")
+    if scenes == 700 and (
+        record["matched_diagnostics"]["train_membership_sha256"] != record["files_sha256"][DIAGNOSTIC_FILE]
+        or record["matched_diagnostics"]["validation_pairs"] != record["validation_pairs"]
+        or record["matched_diagnostics"]["seed"] != DIAGNOSTIC_SEED
+    ):
+        raise ValueError("matched train diagnostic membership differs")
     for name, sha in record["files_sha256"].items():
         if _sha256(path.parent / name) != sha:
             raise ValueError(f"CVAE selection file differs: {name}")

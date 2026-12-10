@@ -8,7 +8,8 @@ torch = pytest.importorskip("torch")
 
 from cv_final_project.bottle_diagnostics import frozen_scores
 from cv_final_project.bottle_scale_cvae import (
-    DRAW_COUNT, LATENTS, ConditionalVAE, FitBudget, distribution_metrics, fit, gaussian_kl, load_selection,
+    DIAGNOSTIC_FILE, DRAW_COUNT, LATENTS, ConditionalVAE, FitBudget, _evaluate, distribution_metrics,
+    fit, gaussian_kl, load_selection,
 )
 from cv_final_project.bottle_scale_cvae_score import (
     _assessment_inputs, _sample_forecasts, logit_of_mean_probability, oracle_slots, projection_metrics,
@@ -90,7 +91,8 @@ class FixtureEpisode:
         return getattr(self, name)
 
 
-def test_fit_seal_and_matched_projection_pipeline(tmp_path):
+@pytest.mark.parametrize("scale", [140, 700])
+def test_fit_seal_and_matched_projection_pipeline(tmp_path, scale):
     from cv_final_project.bottle_dynamics import Windows
 
     rng = np.random.default_rng(42)
@@ -102,7 +104,7 @@ def test_fit_seal_and_matched_projection_pipeline(tmp_path):
     cache = SimpleNamespace(
         anchors=lambda: anchors,
         dense=lambda split, tokens: Windows([w for w in windows if w[0].row["split"] == split], tokens),
-        scene_ids={"train": range(140), "validation": range(30)},
+        scene_ids={"train": range(scale), "validation": range(30)},
         identity={"index_sha256": "dev", "encoder": "fixture", "encoder_revision": "test"},
     )
     output = tmp_path / "fit"
@@ -117,9 +119,22 @@ def test_fit_seal_and_matched_projection_pipeline(tmp_path):
          "checkpoint_sha256": _sha256(oracle_checkpoint)} for lead in LEADS
     ]})
     path = fit(cache, output, args, tmp_path, _sha256(oracle_selection), protocol)
-    model, selection = load_selection(path, _sha256(path), "dev", 140, torch.device("cpu"))
+    model, selection = load_selection(path, _sha256(path), "dev", scale, torch.device("cpu"))
     assert selection["train_pairs"] == selection["validation_pairs"] == 10
     assert selection["selected_epoch"] > 0
+    if scale == 700:
+        membership = json.loads((output / DIAGNOSTIC_FILE).read_text())
+        assert len(membership) == selection["matched_diagnostics"]["validation_pairs"] == 10
+        assert {m["episode_id"] for m in membership} == {"episode-0", "episode-1"}
+        curves = json.loads((output / "curves.json").read_text())["0.01"]
+        for row in curves:
+            assert row["matched"]["validation"]["prior_energy"] == row["validation"]["energy"]
+            assert set(row["matched"]["train"]) == {
+                "loss", "posterior_mse", "kl_nats", "prior_energy", "prior_mean_mse",
+            }
+        assert selection["selected_matched_diagnostics"] == curves[selection["selected_epoch"]]["matched"]
+    else:
+        assert not (output / DIAGNOSTIC_FILE).exists()
     validation = json.loads((output / "validation-projection.json").read_text())
     assert validation["episode_ids"] == ["episode-2", "episode-3"]
     assert len(validation["leads"]) == len(LEADS)
@@ -131,11 +146,11 @@ def test_fit_seal_and_matched_projection_pipeline(tmp_path):
     np.testing.assert_allclose(values["logits_det"], (current @ np.arange(4)) + (current @ np.arange(4, 8)) + 8)
     assert values["projection_variance"].min() > 0
     with pytest.raises(ValueError, match="development cache"):
-        load_selection(path, _sha256(path), "other-dev", 140, torch.device("cpu"))
+        load_selection(path, _sha256(path), "other-dev", scale, torch.device("cpu"))
     with (output / "curves.json").open("a") as curves:
         curves.write(" ")
     with pytest.raises(ValueError, match="curves.json"):
-        load_selection(path, _sha256(path), "dev", 140, torch.device("cpu"))
+        load_selection(path, _sha256(path), "dev", scale, torch.device("cpu"))
 
 
 def test_assessment_rejects_cvae_release_mismatch_before_opening_any_index(tmp_path):
@@ -196,3 +211,26 @@ def test_assessment_exports_matched_bootstrap_and_baseline_oracle(tmp_path, monk
         np.testing.assert_allclose(saved["logits"], np.broadcast_to(saved["logits"][0], saved["logits"].shape))
     bundle = json.loads((args.output / "results.json").read_text())
     assert all(row["draw_logit_sd_mean"] < 1e-12 for row in bundle["decision_projection"])
+
+
+def test_objective_diagnostics_leave_prior_energy_and_rng_unchanged():
+    cpu = torch.device("cpu")
+    fixture_noise = torch.Generator(device=cpu).manual_seed(19)
+    model = ConditionalVAE(4).to(cpu)
+    with torch.no_grad():
+        model.readout.weight.normal_(generator=fixture_noise)
+        model.posterior.weight.normal_(generator=fixture_noise)
+    tokens = torch.ones((2, 16, 4), device=cpu)
+    current = torch.zeros((2, 4), device=cpu)
+    target = torch.full_like(current, .1)
+    batch = [(tokens, current, target)]
+    original_rng = torch.random.get_rng_state()
+    expected, absent = _evaluate(model, batch, cpu)
+    observed, objective = _evaluate(model, batch, cpu, .01)
+    repeated = _evaluate(model, batch, cpu, .01)
+    assert absent is None
+    assert expected == observed and (observed, objective) == repeated
+    assert objective["kl_nats"] > 0
+    assert objective["loss"] > 0
+    assert not model.training
+    assert torch.equal(torch.random.get_rng_state(), original_rng)

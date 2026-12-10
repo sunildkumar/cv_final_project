@@ -44,6 +44,36 @@ def learning_curves(small, large, output):
     plt.close(fig)
 
 
+def matched_curves(directory, output):
+    curves = read(directory / "curves.json")
+    if not any("matched" in row for rows in curves.values() for row in rows):
+        return
+    chosen = read(directory / "selection.json")
+    fig, axes = plt.subplots(2, 2, figsize=(10, 6.6), layout="constrained")
+    panels = (
+        ("loss", "Posterior objective", "Weighted objective"),
+        ("prior_energy", "Prior forecast energy", "Normalized feature distance"),
+        ("posterior_mse", "Posterior reconstruction", "MSE per feature"),
+        ("kl_nats", "Posterior-to-prior divergence", "KL (nats)"),
+    )
+    for beta, rows in sorted(curves.items(), key=lambda item: float(item[0])):
+        for split, color in (("train", COLORS["1x"]), ("validation", COLORS["5x"])):
+            for ax, (metric, title, units) in zip(axes.flat, panels, strict=True):
+                x = [row["epoch"] for row in rows]
+                y = [row["matched"][split][metric] for row in rows]
+                ax.plot(x, y, color=color, linestyle="-" if float(beta) == .001 else "--",
+                        label=f"{split.title()}, β={float(beta):g}")
+                if float(beta) == chosen["selected_beta"]:
+                    epoch = chosen["selected_epoch"]
+                    ax.scatter(epoch, y[epoch], color=color, s=20)
+                ax.set(title=title, xlabel="Epoch", ylabel=units)
+                ax.grid(axis="y", alpha=.18)
+    axes[0, 0].legend(fontsize=8)
+    fig.suptitle("700-scene fit · matched post-epoch diagnostics")
+    fig.savefig(output / "cvae-matched-training-validation.png", dpi=180)
+    plt.close(fig)
+
+
 def assessment(data, output):
     lead = 16
     methods = ("transformer", "cvae-mean", "cvae-probability")
@@ -85,6 +115,7 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     learning_curves(args.small, args.large, args.output)
+    matched_curves(args.large, args.output)
     if args.results is not None:
         assessment(read(args.results), args.output)
 
