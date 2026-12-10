@@ -9,6 +9,7 @@ import time
 
 import numpy as np
 import torch
+from torch.utils.data import Dataset
 
 from .bottle_direct import DirectTransformer, _candidate, _epoch
 from .bottle_dynamics import (
@@ -213,6 +214,24 @@ def fit_probes(cache, anchors, output, args, drift):
     })
 
 
+class ResidentClips(Dataset):
+    """Keep a single lead's exact token and pool inputs resident during fitting."""
+
+    def __init__(self, source):
+        self.labels = source.labels
+        first = source[0]
+        self.arrays = tuple(np.empty((len(source), *value.shape), dtype=value.dtype) for value in first)
+        for index in range(len(source)):
+            for array, value in zip(self.arrays, first if index == 0 else source[index], strict=True):
+                array[index] = value
+
+    def __len__(self):
+        return len(self.labels)
+
+    def __getitem__(self, index):
+        return tuple(array[index] for array in self.arrays)
+
+
 def fit_classifier(cache, anchors, kind, output, args):
     device = torch.device(args.device)
     dimension = anchors.current.shape[-1]
@@ -264,6 +283,9 @@ def fit_classifier(cache, anchors, kind, output, args):
             mean, scale = train.scale()
             epoch_zero = None
         started = time.monotonic()
+        if args.resident_clips:
+            train, val = ResidentClips(train), ResidentClips(val)
+        config["resident_clips"] = args.resident_clips
         for rate in rates:
             torch.manual_seed(SPLIT_SEED)
             if staged:
@@ -437,6 +459,7 @@ def main():
             sub.add_argument("--family", choices=FAMILIES, required=True)
         if name in ("direct", "staged"):
             sub.add_argument("--leads", type=int, nargs="+", choices=LEADS, default=LEADS)
+            sub.add_argument("--resident-clips", action="store_true")
     args = parser.parse_args()
     cache = load_index(args.index, "development", args.index_sha)
     if args.command == "freeze":

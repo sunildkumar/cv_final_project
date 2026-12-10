@@ -108,3 +108,26 @@ def test_local_overlay_matches_native_features_and_rejects_tampering(tmp_path):
         target.write(b"X")
     with pytest.raises(ValueError, match="does not match released bytes"):
         apply_overlay([episode], "a" * 64, manifest, _sha256(manifest))
+
+
+def test_classifier_residency_preserves_order_dtype_and_values():
+    from cv_final_project.bottle_scale_fit import ResidentClips
+
+    class TinyClips:
+        labels = np.asarray([0, 1, 1], dtype=np.float32)
+
+        def __len__(self):
+            return len(self.labels)
+
+        def __getitem__(self, index):
+            return (np.full((4, 2), index, dtype=np.float16),
+                    np.full(2, index + 1, dtype=np.float32),
+                    np.full(2, index + 2, dtype=np.float32), self.labels[index])
+
+    source = TinyClips()
+    resident = ResidentClips(source)
+    assert len(source) == len(resident)
+    for i in (2, 0, 1):
+        for native, local in zip(source[i], resident[i], strict=True):
+            assert native.dtype == local.dtype
+            np.testing.assert_array_equal(native, local)
