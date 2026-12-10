@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +10,7 @@ import numpy as np
 from .bottle_direct import _dataset
 from .bottle_dynamics import Windows, _windows, load_role
 from .bottle_oracle import _data_summary
+from .bottle_scale_overlay import apply_overlay
 from .video.bottle_oracle_cache import LEADS, _sha256, group_splits
 
 OLD_DEVELOPMENT_PLAN = "977583d61305ce9334932d73b6d1419766e3790539f8ae2dfe9cc4ade3717c13"
@@ -151,12 +153,18 @@ def load_index(path, expected_role, expected_sha256):
         seen_groups.update(part_groups)
         episodes.extend(loaded)
         identities.append(identity)
-    return ScaleCache(
-        sorted(episodes, key=lambda ep: ep.row["episode_id"]),
-        {"role": expected_role, "index_sha256": expected_sha256, "parts": identities,
-         "encoder": identities[0]["encoder"], "encoder_revision": identities[0]["encoder_revision"]},
-        scenes,
-    )
+    episodes.sort(key=lambda ep: ep.row["episode_id"])
+    identity = {"role": expected_role, "index_sha256": expected_sha256, "parts": identities,
+                "encoder": identities[0]["encoder"], "encoder_revision": identities[0]["encoder_revision"]}
+    overlay = os.environ.get("BOTTLE_SCALE_OVERLAY")
+    overlay_sha = os.environ.get("BOTTLE_SCALE_OVERLAY_SHA256")
+    if overlay or overlay_sha:
+        if expected_role != "development" or not overlay or not overlay_sha:
+            raise ValueError("a development staging manifest and its SHA-256 must be supplied together")
+        episodes = apply_overlay(episodes, expected_sha256, overlay, overlay_sha)
+        identity["data_overlay_sha256"] = overlay_sha
+        identity["data_overlay_episodes"] = sum(ep.overlay_directory is not None for ep in episodes)
+    return ScaleCache(episodes, identity, scenes)
 
 
 def check_matched(small, large, test=None):

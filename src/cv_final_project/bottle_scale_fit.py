@@ -66,6 +66,8 @@ def original_pools(anchors, oracle):
 def common_config(cache, device, workers, mode):
     return {
         "cache_index_sha256": cache.identity["index_sha256"],
+        "data_overlay_sha256": cache.identity.get("data_overlay_sha256"),
+        "data_overlay_episodes": cache.identity.get("data_overlay_episodes", 0),
         "git_revision": git_revision(), "seed": SPLIT_SEED,
         "device": str(device), "workers": workers, "torch": torch.__version__,
         "numpy": np.__version__, "wandb": version("wandb") if mode != "disabled" else None,

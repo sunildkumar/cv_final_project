@@ -73,3 +73,38 @@ def test_test_release_requires_both_cvae_scales(tmp_path):
     partial["cvae_selection_sha256"]["5x"] = "0" * 64
     path.write_text(json.dumps(partial))
     assert check_release(path, _sha256(path), index_shas=index, fit_shas=fit, assessment_sha=assessment) == partial
+
+
+def test_local_overlay_matches_native_features_and_rejects_tampering(tmp_path):
+    import socket
+
+    from cv_final_project.bottle_dynamics import Episode, Windows, _batches
+    from cv_final_project.bottle_scale_overlay import ARRAYS, _copy_episode, apply_overlay
+    import torch
+
+    directory = tmp_path / "native"
+    directory.mkdir()
+    row = {"episode_id": "attempt-1", "sha256": {}}
+    for i, name in enumerate(ARRAYS):
+        row[name] = f"{name}.npy"
+        path = directory / row[name]
+        np.save(path, np.arange(12, dtype=np.float16).reshape(3, 4) + i)
+        row["sha256"][name] = _sha256(path)
+    episode = Episode(directory, row)
+    root = tmp_path / "overlay"
+    root.mkdir()
+    entry = _copy_episode(episode, root)
+    manifest = root / "overlay.json"
+    manifest.write_text(json.dumps({"host": socket.gethostname(), "index_sha256": "a" * 64,
+                                    "bytes": sum(entry["bytes"].values()), "episodes": [entry]}))
+    local, = apply_overlay([episode], "a" * 64, manifest, _sha256(manifest))
+    datasets = [Windows([(ep, index) for index in range(3)], tokens=True) for ep in (episode, local)]
+    native, staged = [next(iter(_batches(dataset, torch.device("cpu"), 0, 2027))) for dataset in datasets]
+    assert all(torch.equal(a, b) for a, b in zip(native, staged, strict=True))
+    changed = root / row["episode_id"] / row["tokens"]
+    changed.chmod(0o600)
+    with changed.open("r+b") as target:
+        target.seek(-1, 2)
+        target.write(b"X")
+    with pytest.raises(ValueError, match="does not match released bytes"):
+        apply_overlay([episode], "a" * 64, manifest, _sha256(manifest))

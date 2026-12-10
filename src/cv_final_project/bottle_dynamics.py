@@ -29,10 +29,12 @@ BATCH = 32
 class Episode:
     directory: Path
     row: dict
+    overlay_directory: Path | None = None
 
     def array(self, name):
-        path = (self.directory / self.row[name]).resolve()
-        if path.parent != self.directory:
+        directory = self.overlay_directory or self.directory
+        path = (directory / self.row[name]).resolve()
+        if path.parent != directory:
             raise ValueError("cache filename escapes shard")
         return _array(path)
 
