@@ -75,11 +75,12 @@ Each part lives at `SPLIT/worker-N/part-NN/` and has a manifest with unmodified
 original row schema and paths relative to that manifest. A part may reach a
 consumer only after atomic publication of `seal.json`, whose
 `manifest_sha256` matches the manifest's raw digest. Each part audit checks
-the exact scene and attempt inventory; frozen policy/runtime and GPU
-provenance; all file hashes; native-only prefix, frame count and all-intra
-timestamps; labels and noise actions reconstructed from raw telemetry; five
-paired first frames and realized reset states; exact proposal streams; and
-absence of exact overlap with previously sealed parts and original artifacts.
+the exact scene and attempt inventory, frozen policy and runtime, GPU
+provenance, file hashes, native-only prefix, frame count, and all-intra
+timestamps. It reconstructs labels and noise actions from raw telemetry,
+checks identical first frames and realized reset states across the five
+attempts, and verifies the seeded proposal streams. The sealer also checks
+for exact overlap with previously sealed parts and original artifacts.
 The cross-shard overlap gate uses both recomputed first observed qpos, qvel
 and target-frame hash and a physical reset identity covering simulator state
 plus fixed body poses. Simulator time is excluded from the physical identity.
@@ -124,7 +125,8 @@ and 70 attempts. It verified 29 native successes and 31 eligible releases
 with 20 stable and 11 non-stable labels. Its manifest SHA-256 is
 `a54443cac5ae990a213a63c3a77d6d5be843b5f116087e637096eb7066ed9867`.
 The cache worker admitted that exact seal and independently reproduced the
-31-episode eligibility count. Fresh held-out collection and evaluation are pending.
+31-episode eligibility count. The fresh held-out collection is underway,
+with evaluation reserved for the fixed models.
 
 The original-role audit verified exact memberships and attempts against both
 the pinned original manifest and dispatch. The original train contributes
@@ -132,3 +134,44 @@ the pinned original manifest and dispatch. The original train contributes
 contributes 81 (57 stable, 24 non-stable). The original test inventory is
 quarantined. See `audit-kit/original-roles.json` (SHA-256
 `044a16fc38f9e34229a936c29513cda4a8d37aa56c15c98ce0dff0b02a2e10a7`).
+
+### Completed training collection
+
+All 560 added training starts and 2,800 attempts completed in 40 sealed
+parts by 00:17:47 UTC on December 10. The audit rebuilt all labels and
+checked all attempts, including null outcomes. Native success is measured
+at the original stop of at most 300 actions. Stable placement is assessed
+at two seconds after the same confirmed release.
+
+| Added training inventory and outcomes | Count |
+| --- | ---: |
+| Starts before eligibility filtering | 560 |
+| Attempts | 2,800 |
+| Native successes | 1,109 |
+| Stable upright | 855 |
+| Tip | 310 |
+| Off-target drop | 42 |
+| Other unstable placement | 10 |
+| Missed lifted grasp | 1,583 |
+| Forecast-eligible attempts | 1,214 |
+| Forecast-eligible stable/non-stable | 855 / 359 |
+| Starts with any eligible attempt | 406 |
+
+The 700 training starts jointly provide 1,535 eligible attempts, including
+1,073 stable and 462 non-stable. The 81 eligible validation attempts remain
+fixed. No rollout losses, classifier accuracy, or held-out model metrics
+were measured in collection.
+
+Training collection consumed 11.493 admitted GPU-hours.
+The admission-to-completion totals in minutes by physical board were 151.77,
+147.44 and 150.11 on BS1 GPU 0, 1 and 2, and 121.73 and 118.55 on BS2 GPU 1
+and 0. The minutes omit startup and offline shard audits. The 40 manifested
+shards and ten process receipts are pinned in `audit-kit/train-summary.json`
+with SHA-256 `bf5c169d64a89fbe7ce1087c1c8d17ce22f1f87e8b935854b7cf6e8cc6079842`.
+The exact reset separation across original, smoke and new training groups is
+recorded in `audit-kit/train-separation.json`.
+
+The first freed BS1 board, GPU 1, was reassigned for a bounded training-cache
+job after the rollout worker exited. BS1 GPUs 0 and 2 started fresh held-out
+collection at 00:18:28 UTC. GPU 1 retains its original held-out scene
+assignment after the cache job returns the board.

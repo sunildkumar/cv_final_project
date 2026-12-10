@@ -35,9 +35,13 @@ No human code review or implementation is recorded for this PR.
 - Three hardware smokes completed and passed all 15 raw telemetry,
   video and label checks. A hardlink replay verified all five sample
   paths remained inside the consumer manifest root.
+- All 40 added training parts passed the raw audit. The final verification
+  bound 560 starts, 2,800 attempts, 1,214 eligible episodes and five matching
+  admission/completion pairs to the pinned plan.
+- GitHub Actions passed the core, hub and encoder CPU jobs and GitGuardian.
 - [Experiment plan, runtime and evidence](../experiments/goal2-bottle-scale.md)
 
 ## Remaining limitations
 
-Scaled collection, final split audits, and release receipts are pending. The simulator neighborhood and hardware-dependent rollout limitations
+Fresh held-out collection and its final count-only audit are pending. The simulator neighborhood and hardware-dependent rollout limitations
 remain those of the original collection.
