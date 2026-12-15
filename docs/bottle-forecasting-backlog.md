@@ -20,7 +20,7 @@ No missed-grasp rule has been adopted. The held-out test scenes remain sealed.
 - [x] [Grasp detector and review queue](experiments/bottle-grasp-audit.md) · Prepared 30 annotated clips. Human review is pending.
 - [x] [Expanded event inventory](experiments/bottle-continuous-cache.md#candidate-events) · The 15 cm detector flagged three misses in only 40 of 2,030 missed-lift rollouts. One additional rollout (scene 693, attempt 4) recovered after three flags and finished upright.
 - [x] [Raw extraction and receipt audit](experiments/bottle-continuous-cache.md) · All 3,500 training and 150 validation rollouts are present. Reused 38,834 clips and encoded 49,729. All ten workers exited successfully. All 73 sampled reused rows matched bitwise.
-- [ ] Verify every raw file digest, publish the index and check the global and 4×4 views against the raw tokens. Full-file verification is running.
+- [x] [Cache ready](experiments/bottle-continuous-cache.md#published-artifacts) · Verified all raw file hashes, both pooled file hashes, all row mappings and pair counts at five horizons. Checked both reductions against raw tokens on 12 clips.
 - [ ] After review, freeze A5, audit A7–A8, then compare current only, persistence and GT on matched 2 s windows (D4/D6/D7). There are 71,105 training and 2,858 validation pairs before label and terminal filtering. The horizon ablation and streaming model fits are pending.
 
 ## Prediction rule
@@ -89,7 +89,7 @@ for fixed comparisons. The backlog does not authorize runs.
 
 - [x] B1. After P0, organize verified clips chronologically and encode only the gaps needed for the selected representation and horizons.
 - [x] B2. Support configurable observation stride and exact horizon offsets. Flag overlapping current and future clips. The raw cache supports multiples of 10 frames. At H = 0.5 s, six frames overlap.
-- [ ] B3. Preserve raw spatiotemporal tokens and pooled embeddings.
+- [x] B3. Preserve raw spatiotemporal tokens and pooled embeddings.
 - [x] B4. Align frame indices with simulator telemetry and candidate event annotations. Final labels depend on A5.
 - [ ] B5. Build trajectory loaders with causal inputs, terminal masks and explicit missing-target handling.
 

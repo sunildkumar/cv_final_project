@@ -20,6 +20,11 @@ attempt 3. The discrepancy was about 7.1e-15 degrees. I added a regression
 test and allowed 1e-10 degrees absolute error on tilt alone. All 3,650
 development episodes then passed the inventory.
 
+My first publisher assembled the index but tried to hash it before writing.
+Unit tests had missed the publication path. I added atomic publication and
+a test spanning receipts, publication, loading, pooling and overwrite refusal.
+The rerun rehashed all payloads without re-encoding any video.
+
 ## Human diagnosis and implementation
 
 Sunil requested fixed, supervision-independent features with pooling deferred
@@ -30,10 +35,10 @@ until training. He authorized the three servers and Millcreek.
 Initial read-only enumeration found 88,563 windows with 38,834 reusable rows.
 The initial 22 focused tests passed. No test scenes enter the development plan.
 
-The full CPU suite passed 538 tests with 9 skips. All ten GPU workers
+The full CPU suite passed 539 tests with 9 skips. All ten GPU workers
 finished and all 3,650 receipts passed the audit. See the
 [cache report](../experiments/bottle-continuous-cache.md) for inputs and results.
 
 ## Remaining limitations
 
-Full file verification is pending. No classification results are claimed.
+Raw and pooled verification passed. Sunil requested video review before fitting. No classification results are claimed.

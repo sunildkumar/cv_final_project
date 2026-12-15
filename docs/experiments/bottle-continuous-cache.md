@@ -89,7 +89,7 @@ incomplete folder outside the episode directory for diagnosis before a retry.
 
 ## Audit and downstream use
 
-Use a second clean checkout at `6c9aa6175fa6cbb74bfabd50ebb9b88311a7bccd`.
+Use a second clean checkout at `5f0559afb8a9fe054d50731f5de5d732fb59c86b`.
 Retain the absolute stage, digest and worker revision from above. This command
 waits for ten finish markers, checks all worker exits and receipt provenance,
 compares original FP16 rows for one eligible episode per worker, verifies every
@@ -99,6 +99,33 @@ file hash before publishing, then rechecks the payloads while pooling.
 cd ~/cv-bottle-raw-audit
 bash scripts/finish-bottle-raw-cache.sh "$stage" "$digest" "$head" 10 "$(git rev-parse HEAD)"
 ```
+
+The actual receipt audit ran at `6c9aa6175fa6cbb74bfabd50ebb9b88311a7bccd`.
+All 3,650 receipts passed and the 73 sampled reused rows were bitwise identical.
+That revision verified every payload but omitted the index write before hashing
+the index. Publication failed with FileNotFoundError. The corrected revision
+above writes the complete index atomically and refuses to overwrite one.
+After updating the audit checkout, we resumed with the two commands below,
+repeating every payload check. The first attempt and retry logs are
+`~/cv-bottle-raw-audit/outputs/{finish,retry}.log`.
+
+```bash
+export PYTHONPATH="$PWD/src"
+run -m cv_final_project.video.bottle_raw_queue publish "$stage" "$digest"
+run -m cv_final_project.bottle_raw_derive --raw-index "$stage/index.json" \
+    --raw-index-sha256 "$(sha256sum "$stage/index.json" | cut -d' ' -f1)" \
+    --output "$stage/pooled" --workers 8
+```
+
+| Horizon | Matched training pairs | Matched validation pairs |
+| --- | ---: | ---: |
+| 0.5 s | 81,605 | 3,308 |
+| 1 s | 78,105 | 3,158 |
+| 2 s | 71,105 | 2,858 |
+| 3 s | 64,105 | 2,558 |
+| 4 s | 57,107 | 2,258 |
+
+These counts precede label review and terminal filtering.
 
 With the same Python environment, point PYTHONPATH at the audit checkout's
 `src`. Use an explicit horizon for both the classifier and embedding target.
@@ -164,3 +191,20 @@ review. The 141 individual candidate misses with a later lift across the
 two splits occurred in 134 distinct episodes. Several misses can precede
 the same lift. The class mix also differs across splits. Avoid extrapolating
 validation prevalence to the full training collection.
+
+## Published artifacts
+
+The completed release is in `/millcreek/home/sunil/cv-bottle-raw-cache/outputs/v1`.
+The actual rollout and clip counts match the membership table. Both full
+payload passes on the corrected run succeeded. SHA-256 values are
+
+- `index.json` — `ff22974b1818167a9cad9eb51f0a0d9c8037e4d6ae745503a3a648d31d507ce5`
+- `pooled/index.json` — `7b95873b46fc4aa5c6acbe10a086537087fad8dd8f193c066d7b088229fae49f`
+
+Independently rehashed both pooled arrays and checked the raw index reference,
+episode order, all offsets and endpoint lists. For each split, recomputed pair
+counts from row spans for every horizon above and loaded the first pair at
+each horizon. On the first and last clips of the first, middle and last
+episodes per split (12 clips), both feature views matched direct FP64
+reductions with absolute and relative tolerance 1e-5. The published shapes
+are 88,563 × 16,384 and 88,563 × 1,024. No streaming classifier was fitted.
