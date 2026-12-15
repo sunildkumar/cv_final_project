@@ -65,8 +65,8 @@ an adaptation diagnostic that also changes the number of trainable parameters.
 Save all initialization and final fingerprints.
 
 Fit the predictor with AdamW, 15 fixed epochs, batch 128, learning rate
-0.0003 and weight decay 0.1. Use BF16 autocast for predictor operations
-with FP32 parameters, loss and classifier. Freeze each resulting model,
+0.0003 and weight decay 0.1. The CPU run uses FP32 throughout. The optional GPU path uses BF16 autocast
+for predictor operations with FP32 parameters, loss and classifier. Freeze each resulting model,
 forecast both splits from current clips only and train the same compact
 paired-grid classifier used in the spatial diagnostic. The current control
 has a duplicate current grid and the oracle has a real future grid.
@@ -78,42 +78,38 @@ training labels. Record train and validation metrics each epoch and
 use the final epochs without validation-based selection.
 
 Primary event metric is window macro-F1. Report balanced accuracy and
-failure precision/recall plus validation feature MSE, including persistence.
-A scene bootstrap can quantify paired variation across validation scenes,
-conditional on this seed and its fitted models. Prior studies assessed
-these scenes, and one seed gives no estimate of seed-to-seed variation.
+failure precision and recall plus validation feature MSE, including persistence.
+Use 2,000 paired bootstrap draws of the 30 validation scenes with replacement
+at seed 2026. Report percentile 95% intervals for fine-tuned minus random,
+fine-tuned minus frozen, and each forecast minus duplicate current. Keep all
+windows from each sampled scene together and compute window macro-F1 on each
+draw. Intervals condition on seed 2026 and its fitted models. Prior studies
+assessed these scenes, and one seed gives no estimate of seed-to-seed variation.
 
 ## Reproduction
 
 Run from a pinned checkout with the existing locked encoder and W&B
 environments, the pinned model snapshot and cache on shared storage.
-Use an admitted GPU and a fresh output directory for each mode. The
-qualification uses one full epoch per predictor and per classifier,
-then checks finite updates, initialization identity, frozen core integrity
-and peak CUDA allocation and reservation below 20 GiB.
+Run on Bumbershoot2 with 12 CPU threads at reduced priority. The worker
+uses the locked encoder environment and a fallback import path for W&B.
+Qualification fits one epoch for each predictor and classifier and verifies
+finite updates, initialization identity, frozen core integrity and native
+API parity. The GPU-only allocation gate does not apply on CPU.
 
 ```bash
-set -e
-set -a
-source ~/cv_final_project/.env
-set +a
-export WANDB_ENTITY=cv-final-project WANDB_DISABLE_CODE=true WANDB_CONSOLE=off
-export PYTHONPATH="$PWD/src"
-export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
-encoder="$HOME/.local/share/cv_final_project/encoder-cu128-qualification"
-training="$HOME/.local/share/cv_final_project/s5-lightning-cu128"
-snapshot="$HOME/.cache/huggingface/hub/models--facebook--vjepa2-vitl-fpc64-256/snapshots/b3c1679b7c34d3255ef3547f27c7b226aefab26f"
-"$encoder/bin/python" -u -m cv_final_project.bottle_jepa \
-  ~/cv-bottle-stream-pilot/outputs/pilot \
-  ~/cv-bottle-raw-cache/outputs/v1/pooled \
-  "$snapshot" "$OUT" "$MODE" \
-  --wandb-site "$training/lib/python3.12/site-packages"
+set -eu
+rev=b71bf11447d8c00058cc23b455c9ac9ce38915d3
+git checkout --detach "$rev"
+mkdir -p outputs
+nice -n 10 bash scripts/bottle-jepa-worker.sh outputs jepa "$rev" cpu cpu qualify none
+proof=$(sha256sum outputs/jepa-qualify/proof.json | cut -d' ' -f1)
+nice -n 10 bash scripts/bottle-jepa-worker.sh outputs jepa "$rev" cpu cpu build "$proof"
 ```
 
-The training site packages are a fallback for W&B in build mode. The result
-includes `proof.json` in qualification or `results.json` and a W&B URL
-in build, plus model states and `s2026.npz` with the matched row IDs,
-scene IDs, labels and class probabilities for all arms.
+Artifacts live under `/millcreek/home/sunil/cv-bottle-jepa-b71bf1/outputs`.
+Qualification writes `jepa-qualify/proof.json`. Training writes
+`jepa-build/results.json`, model states and `s2026.npz` with matched
+row IDs, scene IDs, labels and class probabilities for all arms.
 
 ## Run monitoring
 
@@ -129,4 +125,5 @@ scene IDs, labels and class probabilities for all arms.
 
 ## Results
 
-GPU qualification and assessment pending.
+Transfer runs pending. Two earlier GPU attempts on Floodcity stopped
+before fitting during CUDA memory initialization or feature allocation.
