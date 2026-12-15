@@ -13,6 +13,8 @@ They answer a narrower question and do not count as completed streaming experime
 
 ## Progress on December 15, 2026
 
+- [x] [Fit audit](experiments/bottle-fit-audit.md) · Three seeds, 30 validation scenes. Current 78.91%, best forecast 79.49%, true future 93.77% macro-F1. Neither guidance nor cross-fitting showed a clear gain.
+
 **Matched spatial comparison complete.** The two-second forecast advantage did not hold consistently across seeds.
 Use the first confirmed pre-release miss without a later lift. The held-out test scenes remain sealed.
 

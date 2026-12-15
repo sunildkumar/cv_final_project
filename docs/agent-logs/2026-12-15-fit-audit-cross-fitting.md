@@ -25,3 +25,12 @@ tests passed including scene folds, width and depth and miniature fits.
 ## Remaining limitations
 
 The 30 development scenes have previously influenced the research direction.
+
+All six one-epoch qualifications and full runs exited successfully. The full
+CPU suite passed 593 tests with nine skips. Recomputed four classification
+metrics from saved probabilities and verified identical row, scene and
+target arrays across methods and seeds. An early summary attempt correctly
+stopped on a missing completion file. After all runs finished, it passed.
+Visual inspection caught missing MSE tick labels in the first plot and
+the reporting script now enables those labels. Epoch 20 overstated the
+guidance penalty. The report separates that observation from selected fits.
