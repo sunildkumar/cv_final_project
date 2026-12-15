@@ -100,5 +100,38 @@ dependency.
 
 ## Results
 
-Assessment pending. CPU tests cover telemetry alignment, digest failures,
-frozen ridge inference, error units, and window-weighted aggregation.
+Run `a7bf85d9666542fc41c7f82548b4154ecb28f3b6` on Floodcity CPU.
+[W&B](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/zurfi7ql)
+and raw files at `/millcreek/home/sunil/cv-bottle-physical-a7bf85/outputs/probes`.
+Training and validation had 6,765 and 350 positive grasp windows respectively.
+Forecast rows average three seeds. Position and opening errors are in cm and
+mm respectively. Rotation is mean SO(3) angle in degrees. Grasp is balanced
+accuracy. The final column is a post-hoc absolute tilt error in degrees.
+
+| Frozen readout input | Bottle cm | Rotation ° | Gripper cm | Opening mm | Grasp % | Tilt ° |
+|---|---:|---:|---:|---:|---:|---:|
+| Current | 11.31 | 24.12 | 16.89 | 29.03 | 44.45 | 17.21 |
+| MLP | 6.99 | 23.54 | 6.49 | 12.70 | 76.45 | 17.20 |
+| Guided | 7.03 | 24.44 | 6.38 | 13.09 | 74.57 | 18.20 |
+| Transformer | 6.98 | 23.87 | 6.21 | 13.11 | 76.84 | 17.39 |
+| CVAE | 6.87 | 23.60 | 6.07 | 12.63 | 71.46 | 17.20 |
+| True future | 3.21 | 17.88 | 2.89 | 8.94 | 97.21 | 12.01 |
+| Current telemetry carried forward | 9.46 | 16.02 | 16.80 | 39.53 | 44.35 | 12.59 |
+| Training constant | 16.93 | 23.76 | 11.81 | 32.23 | 50.00 | 17.21 |
+
+For the MLP, paired 95% intervals for error reduction versus the current
+embedding were 2.98–5.56 cm for the bottle and 9.37–11.40 cm for the
+gripper. Grasp balanced accuracy rose by 32.0 points (25.0–39.0).
+The current embedding control uses a readout trained on true futures.
+A supervised mapping from current inputs directly to future state might
+perform differently. The representation comparisons do not prove added
+information over an optimally trained current-only model.
+
+We also evaluated inclination of the bottle's vertical axis from world
+vertical, using arccos of the projected rotation matrix's bottom-right
+entry. On the 84 tip-positive windows from 21 episodes, mean absolute tilt
+error was 73.05° for current, 73.79° for MLP, 71.29° guided, 73.66° for
+Transformer, 74.04° for CVAE and 54.69° for actual future. The readout
+struggles even on actual footage. Poor tilt recovery could arise from
+the probe itself. See the [spatial report](bottle-spatial.md) for the
+independent replay command and shared row check.

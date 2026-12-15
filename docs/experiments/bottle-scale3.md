@@ -141,3 +141,19 @@ validation across queue parts, source binding, and rejection of altered
 qualification evidence. Both collection and publisher command-line
 imports loaded in the locked CPU environment. No new hardware outcomes or
 completed production artifacts are recorded here yet.
+
+### Initial hardware checks
+
+Qualification and collection pin `37409ee5735aefb25916852b60fc654c8c353fa7`.
+Output root `/millcreek/home/sunil/cv-bottle-expansion/outputs/v1`.
+Campaign SHA-256 `94d825508c8aca8ec6a5bcf2ab3f5a08272ca62ad0f7a5c9c078e304f59d8bcd`.
+BS1 slots 0–3 and Floodcity slot 8 passed the initial five-attempt
+audit. Their individual pilot payloads ranged from 9.8 to 16.3 MB.
+Even the largest extrapolates to about 42 GB before embeddings,
+well within the observed 3.0 TiB available. These are pilots only.
+
+Slot 6 failed the exact paired-reset check at scene 3576, attempt 1.
+Slot 7 twice and slot 9 once failed CUDA placement. The four failed
+qualification directories are preserved next to v1 under failed-qual-*.
+Do not use them as qualification evidence. BS1 later lost its SSH route,
+and FC2 acquired other jobs. No incomplete pilot belongs in production.

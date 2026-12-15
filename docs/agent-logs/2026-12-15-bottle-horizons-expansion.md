@@ -26,3 +26,25 @@ Select the admitted device first. CPU integration also caught the absent
 beta keyword in a loss method and the need for a floating-point tolerance.
 The first physical and horizon test attempts encountered uv cache access
 and a test import error. Reused the synced environment and fixed the import.
+
+## Evidence update
+
+All 15 horizon fits succeeded. The 2 s baseline and forecast class decisions
+matched the earlier saved decisions for every seed. Independently replayed
+spatial macro-F1 and physical probe metrics with identical validation rows.
+The initial plot obscured coverage labels. Revised it to show paired gain
+intervals and counts under the axis. CPU suite passed 606 with nine skips
+outside the sandbox after a blocked multiprocessing socket test in sandbox.
+
+- [Horizon and failure analysis](../experiments/bottle-horizons.md)
+- [Spatial prediction](../experiments/bottle-spatial.md)
+- [Physical probes](../experiments/bottle-physical.md)
+- [Scale expansion](../experiments/bottle-scale3.md)
+
+Scale qualification failed on FC0 when the second attempt did not match
+the first reset. The temporary record was discarded by the existing code,
+so the RGB and physical-state hash checks cannot be distinguished. FC1
+twice and FC3 once rejected CUDA model placement. Preserved failed attempts
+outside active qualification paths after checking process exit and leases.
+FC2 qualified but acquired another user. BS1 passed on four boards but
+the host became unreachable through the configured SSH jump and via BS2.

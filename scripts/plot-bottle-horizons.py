@@ -1,4 +1,4 @@
-"""Plot validation performance, future coverage, and class prevalence by horizon."""
+"""Plot validation performance, paired differences, and class prevalence by horizon."""
 
 import argparse
 import json
@@ -18,7 +18,7 @@ def main():
     keys = sorted(records, key=int)
     records = [records[key] for key in keys]
     seconds = np.array([float(key) / record["coverage"]["fps"] for key, record in zip(keys, records, strict=True)])
-    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(7, 8), layout="constrained")
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(9, 8.1), height_ratios=[1.35, 1, 1])
     for arm, label, color in (
         ("current", "Current", "#2F5597"),
         ("oracle", "Current + actual future", "#227065"),
@@ -30,36 +30,30 @@ def main():
         axes[0].plot(seconds, estimate, "o-", color=color, label=label)
         axes[0].fill_between(seconds, *bounds.T, color=color, alpha=.13)
     axes[0].set_ylabel("Macro-F1 (%)")
-    axes[0].legend(loc="best", frameon=False)
-
-    category_counts = [record["coverage"]["coverage_by_split"]["validation"] for record in records]
+    fig.subplots_adjust(left=.12, right=.96, bottom=.105, top=.825, hspace=.19)
+    fig.text(.12, .946, "Bottle placement forecasts across five horizons", fontsize=17, weight="bold")
+    fig.text(.12, .907, "30 validation scenes   /   Three seeds   /   95% scene-bootstrap intervals", fontsize=11)
+    axes[0].legend(loc="lower left", bbox_to_anchor=(0, 1.01), ncol=3, frameon=False, borderaxespad=0)
+    paired = [r["paired_macro_f1"]["forecast_minus_current"] for r in records]
+    center = np.array([r["mean"] for r in paired]) * 100
+    lower, upper = np.array([r["ci95"] for r in paired]).T * 100
+    axes[1].axhline(0, ls="--", lw=1.3, color="#626f7f")
+    axes[1].errorbar(seconds, center, yerr=[center-lower, upper-center], fmt="o", color="#B45221", capsize=5)
+    axes[1].set_ylabel("Forecast gain\n(F1 points)")
     matched = np.asarray([record["windows"] for record in records])
-    known_without_future = np.asarray([
-        sum(counts[label]["missing_future"] for label in ("continue", "fail", "complete"))
-        for counts in category_counts
-    ])
-    unknown = np.asarray([sum(counts["unknown"].values()) for counts in category_counts])
-    axes[1].stackplot(
-        seconds, matched, known_without_future, unknown,
-        labels=("Known + future", "Known, missing future", "Unknown target"),
-        colors=("#7FAFCC", "#E3AA64", "#A0A9B2"),
-    )
-    axes[1].set_ylabel("Validation windows")
-    axes[1].legend(loc="best", frameon=False)
-
     prevalence = np.asarray([record["class_counts"] for record in records]) / matched[:, None] * 100
     for index, label, color in (
         (0, "Continue", "#495F75"), (1, "Fail", "#A84230"), (2, "Complete", "#227065"),
     ):
         axes[2].plot(seconds, prevalence[:, index], "o-", label=label, color=color)
     axes[2].set_ylabel("Matched windows (%)")
-    axes[2].set_xlabel("Forecast horizon (s)")
-    axes[2].set_xticks(seconds)
+    axes[2].set_xlabel("Forecast horizon in seconds and matched validation windows")
+    axes[2].set_xticks(seconds, [f"{h:g} s\n{n:,}" for h, n in zip(seconds, matched, strict=True)])
     axes[2].legend(loc="best", frameon=False)
     for axis in axes:
         axis.spines[["top", "right"]].set_visible(False)
         axis.grid(axis="y", alpha=.2)
-    fig.savefig(args.output, dpi=200)
+    fig.savefig(args.output, dpi=130)
 
 
 if __name__ == "__main__":

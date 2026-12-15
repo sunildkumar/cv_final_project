@@ -83,4 +83,39 @@ memory measurements and the W&B run URL.
 
 ## Results
 
-GPU qualification and assessment pending.
+On Bumbershoot2 RTX 4090, revision `838bd9039a4302c6fb04af3b5a8b8898072638a9`.
+[W&B](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/i11dpr0m).
+Evidence in `/millcreek/home/sunil/cv-bottle-spatial-838bd9/outputs/spatial-build`.
+The first qualification at 26f14ec failed to initialize CUDA before resetting
+the peak allocator metrics. The corrected qualification reserved 6.90 GiB
+at peak. It passed the parameter-update and full-window checks.
+
+Each head had 197,955 parameters. Validation macro-F1 in percent on the same
+1,429 windows. The training column shows mean final training F1.
+
+| Second input | Train | 2026 | 2027 | 2028 | Mean validation |
+|---|---:|---:|---:|---:|---:|
+| Duplicate current | 91.74 | 78.97 | 77.31 | 77.41 | 77.90 |
+| Predicted | 91.80 | 77.98 | 79.59 | 78.74 | 78.77 |
+| Actual | 98.53 | 94.57 | 95.23 | 94.72 | 94.84 |
+
+The forecast reduced standardized grid MSE from 1.1872 copying current to
+0.5642 on average. Its downstream gain was 0.87 points (paired scene
+bootstrap 95% interval −0.31 to +2.05). Actual future improved F1 by 16.94
+points (+13.51 to +20.63). Predicted and duplicate heads both showed
+substantial train-to-validation gaps. The global and spatial pipelines
+differ in architecture and training schedule. Compare each forecast to
+its own baseline. These data do not establish a spatial advantage.
+
+Verify the three studies together from the reporting revision. Use the
+horizon outputs directory, physical probes directory and spatial-build
+directory in that order. The verifier uses the same 2,000 paired scene
+resamples as the horizon study and checks row order, classification F1,
+physical metrics and timestamps.
+
+```bash
+uv run --locked python scripts/verify-bottle-diagnostics.py \
+  /millcreek/home/sunil/cv-bottle-horizon-4bab4c/outputs \
+  /millcreek/home/sunil/cv-bottle-physical-a7bf85/outputs/probes \
+  /millcreek/home/sunil/cv-bottle-spatial-838bd9/outputs/spatial-build
+```

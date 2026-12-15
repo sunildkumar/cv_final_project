@@ -15,6 +15,11 @@ They answer a narrower question and do not count as completed streaming experime
 
 - [x] [Fit audit](experiments/bottle-fit-audit.md) · Three seeds, 30 validation scenes. Current 78.91%, best forecast 79.49%, true future 93.77% macro-F1. Neither guidance nor cross-fitting showed a clear gain.
 
+- [x] [Horizon and failure subtype comparisons](experiments/bottle-horizons.md) · No clear forecast gain at any of five horizons. Miss recall improved at two seconds with lower overall failure precision.
+- [x] [Frozen physical probes](experiments/bottle-physical.md) · Future position recovery improved substantially. Tilt remained difficult.
+- [x] [Spatial outputs](experiments/bottle-spatial.md) · Predicted grid +0.87 F1 points over duplicate current, interval −0.31 to +2.05.
+- [ ] [Expanded development data](experiments/bottle-scale3.md) · Verify 3,000 training and 300 validation scenes before new fits.
+
 **Matched spatial comparison complete.** The two-second forecast advantage did not hold consistently across seeds.
 Use the first confirmed pre-release miss without a later lift. The held-out test scenes remain sealed.
 
@@ -23,7 +28,7 @@ Use the first confirmed pre-release miss without a later lift. The held-out test
 - [x] [Expanded event inventory](experiments/bottle-continuous-cache.md#candidate-events) · The 15 cm detector flagged three misses in only 40 of 2,030 missed-lift rollouts. One additional rollout (scene 693, attempt 4) recovered after three flags and finished upright.
 - [x] [Raw extraction and receipt audit](experiments/bottle-continuous-cache.md) · All 3,500 training and 150 validation rollouts are present. Reused 38,834 clips and encoded 49,729. All ten workers exited successfully. All 73 sampled reused rows matched bitwise.
 - [x] [Cache ready](experiments/bottle-continuous-cache.md#published-artifacts) · Verified all raw file hashes, both pooled file hashes, all row mappings and pair counts at five horizons. Checked both reductions against raw tokens on 12 clips.
-- [x] [Two-second pilot](experiments/bottle-stream-pilot.md) · D1/D2/D4/D6/D7 complete on 33,043 training and 1,429 validation windows. Validation macro-F1 was 80.6% for current and 94.0% for current plus true future. Other horizons remain pending.
+- [x] [Two-second pilot](experiments/bottle-stream-pilot.md) · D1/D2/D4/D6/D7 complete on 33,043 training and 1,429 validation windows. Validation macro-F1 was 80.6% for current and 94.0% for current plus true future.
 - [x] [Predicted futures](experiments/bottle-stream-forecasts.md) · The spatial Transformer reached 82.09% validation macro-F1. The 1.50-point gain over current only has a paired 95% interval of −0.15 to +3.25 points.
 - [x] [Matched Transformer replication](experiments/bottle-matched-transformers.md) · Mean validation macro-F1 over seeds 2026–2028 was 81.39% direct and 81.00% forecast. Paired difference −0.39 points (95% interval −1.95 to +1.21).
 
@@ -87,7 +92,7 @@ for fixed comparisons. The backlog does not authorize runs.
 - [x] A5. Freeze terminal event definitions, confirmation times and tie handling. Generate the three targets above, allowing recovery before a terminal event.
 - [x] A6. Use the same H for the future clip endpoint and the classification window.
 - [ ] A7. Keep all attempts from a scene in one split. Audit class frequencies, temporal shortcuts and leakage from release or episode length.
-- [ ] A8. Count missing future clips by outcome and horizon. Compare oracle and baseline on identical eligible windows and report full streaming coverage separately.
+- [x] A8. Count missing future clips by outcome and horizon. Compare oracle and baseline on identical eligible windows and report full streaming coverage separately.
 
 ## B. Embedding infrastructure
 
@@ -102,7 +107,8 @@ for fixed comparisons. The backlog does not authorize runs.
 - [x] C1a. Measure raw and train-centered cosine similarity (0.995 and 0.583), other-scene control (0.024 centered), variance and effective dimensionality on the cached pilot.
 - [ ] C1b. Compare within- and between-trajectory distances and visualize trajectories by outcome.
 - [x] C2a. Probe bottle position and orientation, gripper position and opening, grasp, tipping and cabinet support on real current embeddings.
-- [ ] C2b. Evaluate the same probes on real and predicted futures against matched telemetry.
+- [x] C2b. Probe future bottle pose, gripper position, opening and grasp on real and predicted global embeddings.
+- [ ] C2c. Extend future probes to tipping and cabinet support.
 - [x] C3a. Compare V-JEPA 2 mean pooling, 4×4 grids and learned attention pooling with linear and MLP readouts.
 - [ ] C3b. Compare raw-token Transformers and embedding differences. Consider DINOv2/DINOv3 image features and fine-tuned V-JEPA 2 if probes expose limitations.
 
@@ -129,7 +135,8 @@ require future footage and serve only as diagnostics.
 - [x] E2. Predict a residual with an MLP over the pooled current embedding.
 - [x] E3a. Predict a global future from current global and 4×4 spatial tokens with a Transformer.
 - [ ] E3b. Predict a pooled future embedding from raw current tokens with a Transformer.
-- [ ] E4. Predict the full future token grid with a token-to-token Transformer.
+- [x] E4a. Forecast all 16 pooled spatial cells with matched downstream classifiers.
+- [ ] E4b. Predict the full future token grid with a token-to-token Transformer.
 - [x] E5a. Average 16 prior samples from a conditional variational autoencoder (CVAE) using only current information at inference.
 - [ ] E5b. Compare mean embeddings, mean class probabilities and distribution statistics.
 - [ ] E6. Adapt pretrained JEPA predictive components to forecasting.
@@ -159,7 +166,7 @@ teacher with independent downstream classifiers and physical probes.
 
 ## H. Scaling and ablations
 
-- [ ] H1. Compare aligned horizons of 0.5, 1, 2, 3 and 4 s. The 0.5 s setting shares 6 of 16 frames between clips at 20 Hz.
+- [x] H1. Compare aligned horizons of 0.5, 1, 2, 3 and 4 s. The 0.5 s setting shares 6 of 16 frames between clips at 20 Hz.
 - [ ] H2. Compare original and expanded training sets on common held-out scenes.
 - [ ] H3. Vary model width and depth.
 - [ ] H4. Vary observation clip duration.
@@ -171,13 +178,13 @@ teacher with independent downstream classifiers and physical probes.
 
 ## I. Evaluation and visualization
 
-- [ ] I1. Use macro-F1 as the proposed primary metric and report balanced accuracy.
-- [ ] I2. Report class counts, per-class precision and recall, and confusion matrices.
+- [x] I1. Use macro-F1 as the proposed primary metric and report balanced accuracy.
+- [x] I2. Report class counts, per-class precision and recall, and confusion matrices.
 - [ ] I3. Measure warning time before failure alongside the fraction of failures warned about.
 - [ ] I4. Measure false alarms per rollout with a fixed rule for repeated alerts.
-- [ ] I5. Break down results by failure mode, including missed grasps.
-- [ ] I6. Plot performance against forecast horizon with coverage and class prevalence.
-- [ ] I7. Inspect training and validation curves for underfitting and overfitting.
+- [x] I5. Break down results by failure mode, including missed grasps.
+- [x] I6. Plot performance against forecast horizon with coverage and class prevalence.
+- [x] I7. Inspect training and validation curves for underfitting and overfitting.
 - [ ] I8. Visualize predicted versus actual embedding trajectories.
 - [ ] I9. Render streaming examples with class probabilities, warning times and confirmed events.
-- [ ] I10. Bootstrap paired differences by scene to keep related rollouts and windows together.
+- [x] I10. Bootstrap paired differences by scene to keep related rollouts and windows together.
