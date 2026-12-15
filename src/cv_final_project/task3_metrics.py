@@ -107,17 +107,24 @@ class Epoch:
         self.windows = []
         self.totals = {offset: np.zeros(5) for offset in OFFSETS}
         self.bce_sum = 0.0
+        self.denominator = 0
 
     def step(self, batch, logits, future, pos_weight, weight, *, early_only=False):
         mask = batch["valid"][:, :logits.size(1)]
         y, z = batch["y"][:, :logits.size(1)][mask], logits[mask]
-        bce = F.binary_cross_entropy_with_logits(z, y, pos_weight=pos_weight, reduction="sum")
+        weights = None
+        denominator = y.numel()
+        if "weights" in batch:
+            weights = batch["weights"][mask]
+            denominator = logits.size(0)
+        bce = F.binary_cross_entropy_with_logits(z, y, weight=weights, pos_weight=pos_weight, reduction="sum")
+        self.denominator += denominator
         self.bce_sum += bce.detach().item()
         scores = z.detach().sigmoid().cpu().tolist()
         indices = mask.nonzero().cpu().tolist()
         self.windows.extend((batch["episode"][i], (t + 1) * CLIP - 1, int(label), score)
                             for (i, t), label, score in zip(indices, y.cpu().tolist(), scores, strict=True))
-        loss = bce / max(1, y.numel())
+        loss = bce / max(1, denominator)
         if future is not None:
             errors = []
             for offset, mse, diagnostics in future_errors(
@@ -138,7 +145,7 @@ class Epoch:
 
     def metrics(self, weight, threshold=0.5):
         result = classification(*self.labels_scores(), threshold)
-        result["weighted_bce"] = self.bce_sum / len(self.windows)
+        result["weighted_bce"] = self.bce_sum / self.denominator
         result["loss"] = result["weighted_bce"]
         if weight:
             for offset, totals in self.totals.items():
