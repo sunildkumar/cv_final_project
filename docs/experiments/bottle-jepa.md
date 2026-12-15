@@ -23,11 +23,13 @@ Load `predictor.*` tensors directly from the pinned
 `b3c1679b7c34d3255ef3547f27c7b226aefab26f`. Require the model blob SHA-256
 to equal `25466aef85727d16546c6cf8c99f12fcfad9cbca8225d45f23685e2e025b786b`
 and load its predictor state dict strictly. Use the native 12-layer, 384-wide
-predictor blocks and its released mask token at the native default index 1.
-A read-only inspection found all 384 entries of that mask are zero in this
-release. Preserve and record the released values. The pretrained core's
-initialization is determined by its full released predictor state. No encoder
-weights are loaded or updated by this study. [Model weights and published digest](https://huggingface.co/facebook/vjepa2-vitl-fpc64-256/blob/b3c1679b7c34d3255ef3547f27c7b226aefab26f/model.safetensors)
+predictor blocks and the released mask token at slot 0. The pinned
+checkpoint contains 384 nonzero values in that slot and all zeros in the
+other nine. All 384 scales in the first block's first normalization differ
+from their initialized value of 1. All 1,024 final projection biases are
+nonzero. The sparse adapter preserves this state, and the parity check
+selects slot 0 in the native API with a scoped input hook. No encoder weights
+are loaded or updated by this study. [Model weights and published digest](https://huggingface.co/facebook/vjepa2-vitl-fpc64-256/blob/b3c1679b7c34d3255ef3547f27c7b226aefab26f/model.safetensors)
 
 Supply each pooled cell as a single sparse token at row and column
 indices 1, 5, 9, 13 in the native 16×16 spatial grid. Use tubelet 3 for

@@ -70,4 +70,11 @@ def test_sparse_path_matches_optional_native_predictor():
     model = PooledPredictor(VJEPA2Predictor(config).to("cpu"), frozen=True)
     generator = torch.Generator(device="cpu").manual_seed(23)
     current = torch.randn(2, 16, 1024, generator=generator, device="cpu")
+    # Different slots make a parity check using the default slot fail.
+    with torch.no_grad():
+        model.core.embeddings.mask_tokens[0].fill_(0.7)
+        model.core.embeddings.mask_tokens[1].fill_(-0.8)
+    mask_before = model.core.embeddings.mask_tokens.detach().clone()
     assert check_native_parity(model, current) < 1e-5
+    torch.testing.assert_close(model.core.embeddings.mask_tokens, mask_before, rtol=0, atol=0)
+    assert not model.core.embeddings._forward_pre_hooks

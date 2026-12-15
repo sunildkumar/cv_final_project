@@ -24,7 +24,7 @@ from .video.encoder import MODEL_ID, MODEL_REVISION
 MODEL_SHA = "25466aef85727d16546c6cf8c99f12fcfad9cbca8225d45f23685e2e025b786b"
 TRANSFORMERS_VERSION = "5.22.2"
 SEED = 2026
-ACTIVE_MASK = 1
+ACTIVE_MASK = 0
 BATCH = 128
 PREDICTOR_EPOCHS = 15
 HEAD_EPOCHS = 8
@@ -86,7 +86,15 @@ def check_native_parity(model, current):
     target = model.future_positions.expand(len(current), -1)
     dense = current.new_zeros((len(current), model.current_positions[-1].item() + 1, FEATURE_DIM))
     dense[:, model.current_positions] = current
-    expected = model.core(dense, [context], [target]).last_hidden_state
+    # The released slot is 0, while the native API defaults to slot 1.
+    def select_released_slot(_module, args, kwargs):
+        return args, dict(kwargs, mask_index=ACTIVE_MASK)
+
+    hook = model.core.embeddings.register_forward_pre_hook(select_released_slot, with_kwargs=True)
+    try:
+        expected = model.core(dense, [context], [target]).last_hidden_state
+    finally:
+        hook.remove()
     actual = model.raw_prediction(current)
     torch.testing.assert_close(actual, expected, rtol=1e-4, atol=1e-5)
     return (actual - expected).abs().max().item()
@@ -290,25 +298,27 @@ def main():
         parser.add_argument(key, type=Path)
     parser.add_argument("mode", choices=("qualify", "build"))
     parser.add_argument("--wandb-site", type=Path)
+    parser.add_argument("--cpu", action="store_true")
     args = parser.parse_args()
 
-    if torch.cuda.device_count() != 1:
+    if not args.cpu and torch.cuda.device_count() != 1:
         raise RuntimeError("expected one admitted GPU")
-    device = torch.device("cuda:0")
+    device = torch.device("cpu" if args.cpu else "cuda:0")
     torch.set_float32_matmul_precision("highest")
-    torch.cuda.init()
-    torch.cuda.reset_peak_memory_stats(device)
+    if not args.cpu:
+        torch.cuda.set_device(device)
+        torch.cuda.reset_peak_memory_stats(device)
     qualify = args.mode == "qualify"
     config = dict(
         git=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         seed=SEED, mode=args.mode, model_id=MODEL_ID, revision=MODEL_REVISION, model_sha256=MODEL_SHA,
         transformers=TRANSFORMERS_VERSION, torch=str(torch.__version__), cuda=torch.version.cuda,
-        device=torch.cuda.get_device_name(device), horizon_frames=FUTURE_OFFSET,
+        device="cpu" if args.cpu else torch.cuda.get_device_name(device), horizon_frames=FUTURE_OFFSET,
         labels_sha256=LABELS_SHA256, pooled_index_sha256=POOLED_INDEX_SHA256,
         windows=WINDOW_COUNTS, scenes=SCENE_COUNTS, snapshot=str(args.snapshot.resolve()),
         predictor_batch=BATCH, head_batch=256, lr=LR, weight_decay=WEIGHT_DECAY,
         predictor_epochs=1 if qualify else PREDICTOR_EPOCHS, head_epochs=1 if qualify else HEAD_EPOCHS,
-        precision="BF16 predictor autocast with FP32 parameters; FP32 classifier",
+        precision="FP32" if args.cpu else "BF16 predictor autocast with FP32 parameters; FP32 classifier",
         predictor_control="shared channelwise affine calibration, identity initialization",
         selection="fixed final epoch",
     )
@@ -316,6 +326,8 @@ def main():
 
     def execute(log):
         results = run(args.pilot, args.pooled, args.snapshot, args.out, qualify, log, device)
+        if args.cpu:
+            return dict(results, config=config)
         allocated = torch.cuda.max_memory_allocated(device)
         reserved = torch.cuda.max_memory_reserved(device)
         if max(allocated, reserved) >= MAX_BYTES:
