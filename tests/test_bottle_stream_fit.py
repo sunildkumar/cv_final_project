@@ -71,3 +71,17 @@ def test_fit_rejects_scene_leakage_before_creating_artifacts(tmp_path, fit_data)
     with pytest.raises(ValueError, match="overlap on scene"):
         bottle_stream_fit.fit(features, arrays, tmp_path, lambda _: None)
     assert not list(tmp_path.iterdir())
+
+
+def test_oracle_uses_matched_future_at_validation(tmp_path, monkeypatch, fit_data):
+    monkeypatch.setattr(bottle_stream_fit, "EPOCHS", 1)
+    features, arrays = fit_data
+    arrays["future"][3] = 10
+    result = bottle_stream_fit.fit(features, arrays, tmp_path, lambda _: None)
+
+    # Only one validation input differs. The training rows and model seed match.
+    with np.load(tmp_path / result["validation_predictions_file"]) as predictions:
+        persistence = predictions["D6_probability"]
+        oracle = predictions["D7_probability"]
+        np.testing.assert_array_equal(persistence[1:], oracle[1:])
+        assert not np.allclose(persistence[0], oracle[0])

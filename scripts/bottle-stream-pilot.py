@@ -54,7 +54,7 @@ def main():
     features = a.pooled / 'global.npy'
     check(features, pooled['representations']['global']['sha256'])
     arrays, summary = build_labels(json.loads(a.events.read_text()), pooled, horizon_frames=40)
-    for train, expected, unknown in [(True, [19979, 8770, 4288], 912), (False, [849, 352, 228], 20)]:
+    for train, expected, unknown in [(True, [19985, 8766, 4292], 912), (False, [849, 352, 228], 20)]:
         split = arrays['train'] == train
         eligible = split & (arrays['future'] >= 0) & (arrays['target'] >= 0)
         counts = np.bincount(arrays['target'][eligible], minlength=3).tolist()

@@ -5,7 +5,7 @@
 Does seeing the actual future improve three-way classification over current
 features alone? Use the [continuous development cache](bottle-continuous-cache.md)
 with 700 training and 30 validation scenes. Use all five attempts per scene.
-No test use. The first confirmed event wins. A failure is a confirmed miss
+No test use. The first confirmed event wins. A failure is a confirmed pre-release miss
 without any later confirmed lift in the recording (15 cm detector), confirmed
 tip, or failed placement assessment. Completion requires the stable placement
 assessment two seconds after release. Failure wins simultaneous ties.

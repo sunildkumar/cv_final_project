@@ -52,10 +52,11 @@ def _first_terminal(row):
     last_lift = max(confirmed_lifts, default=-1)
     unrecovered = [frame for frame in confirmed_misses if frame >= last_lift]
     first_miss = min(unrecovered, default=None)
+    no_attempt = not attempts
     if (confirmed_misses != candidates["confirmed_miss_frames"]
             or unrecovered != candidates["unrecovered_miss_frames"]
             or first_miss != candidates["first_observed_unrecovered_miss_frame"]
-            or candidates["no_detected_attempt"] is not (not attempts)):
+            or candidates["no_detected_attempt"] is not no_attempt):
         raise ValueError(f"grasp event candidates differ from attempts: {episode_id}")
 
     # List order breaks ties between failures. Failure takes precedence over success.
@@ -67,7 +68,9 @@ def _first_terminal(row):
         if confirmed != onset + DETECTOR.confirmation_frames - 1:
             raise ValueError(f"invalid tip confirmation: {episode_id}")
         events.append(TerminalEvent(confirmed, Target.FAIL, "tip"))
-    if first_miss is not None:
+    # Re-closing after a release cannot be a failed initial pickup.
+    release = row["release_frame"]
+    if first_miss is not None and (release is None or first_miss < release):
         events.append(TerminalEvent(first_miss, Target.FAIL, "unrecovered_miss"))
     assessment = candidates["assessed_placement"]
     if assessment is not None:
