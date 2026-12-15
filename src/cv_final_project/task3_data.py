@@ -87,6 +87,10 @@ def load_split(rows, split, target="completion"):
             targets = timeout_targets(row)
         else:
             targets = torch.tensor([w["target"] for w in window_targets(row, WINDOW)])
+        if row.get("frame_source") == "reset":
+            if target != "monitor" or x.shape != (1, 1024):
+                raise ValueError("expected exactly one reset embedding for monitoring")
+            x = np.repeat(x, len(targets), axis=0)
         if (x.shape != (len(targets), 1024) or x.dtype.kind != "f"
                 or not np.isfinite(x).all()):
             raise ValueError(f"invalid embeddings in {path}")

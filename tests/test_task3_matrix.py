@@ -23,6 +23,17 @@ def test_production_plan_requires_matched_encoders_and_grouped_scenes(tmp_path):
         manifest.write_text("".join(json.dumps(r) + "\n" for r in rows))
     freeze = matrix["production_plan"]
     assert len(json.loads(freeze(tmp_path))["fits"]) == 9
+    reset = tmp_path / "reset"
+    reset.mkdir()
+    source = (tmp_path / "dino/manifest.jsonl").read_text().splitlines()
+    static = [dict(json.loads(line), frame_source="reset", clip_frames=1, stride=0) for line in source]
+    (reset / "manifest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in static))
+    assert len(json.loads(freeze(tmp_path, "monitor", "include"))["fits"]) == 10
+    assert json.loads(freeze(tmp_path, "monitor", "only"))["fits"] == [["reset", "mlp", 0]]
+    static[0]["frame_source"] = "latest"
+    (reset / "manifest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in static))
+    with pytest.raises(ValueError, match="frame source"):
+        freeze(tmp_path, "monitor", "include")
     rows[0]["frames"] = 200
     manifest.write_text("".join(json.dumps(r) + "\n" for r in rows))
     with pytest.raises(ValueError, match="different rollouts"):
