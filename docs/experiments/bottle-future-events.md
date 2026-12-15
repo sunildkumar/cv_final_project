@@ -4,8 +4,9 @@
 
 The horizons agent owns implementation, CPU verification, remote execution,
 artifact replay and this report. The physical agent continues monitoring E6.
-The root agent reviews this protocol before fitting and owns the backlog,
-Agent Log and draft PR updates. C1b remains queued after this readout and I8.
+The root agent approved this protocol before fitting. The horizons agent also
+owns the ticket closure, Agent Log and coordinated draft PR update. C1b proceeds
+in parallel under a separate assignment.
 
 ## Frozen protocol
 

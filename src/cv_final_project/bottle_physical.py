@@ -39,12 +39,8 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def read_states(plan, cached, labels):
-    """Read current and exact +40-frame telemetry in matched label row order."""
-    n = len(labels["episode"])
-    regression = np.empty((2, n, 16), dtype=np.float32)
-    grasped = np.empty((2, n), dtype=bool)
-    observable_hashes = {}
+def matched_states(plan, cached, labels):
+    """Yield receipt-verified current and future states grouped by episode."""
     groups = {}
     for index, episode in enumerate(labels["episode"]):
         groups.setdefault(int(episode), []).append(index)
@@ -76,9 +72,19 @@ def read_states(plan, cached, labels):
         observed_hash = digest(path)
         if observed_hash != receipt["observables_sha256"]:
             raise ValueError(f"telemetry digest mismatch for {episode_id}")
-        observable_hashes[episode_id] = observed_hash
         with np.load(path, allow_pickle=False) as archive:
             observations = states(archive, frames.ravel(), row["frames_total"])
+        yield episode_id, indices, observations, observed_hash
+
+
+def read_states(plan, cached, labels):
+    """Read current and exact +40-frame telemetry in matched label row order."""
+    n = len(labels["episode"])
+    regression = np.empty((2, n, 16), dtype=np.float32)
+    grasped = np.empty((2, n), dtype=bool)
+    observable_hashes = {}
+    for episode_id, indices, observations, observed_hash in matched_states(plan, cached, labels):
+        observable_hashes[episode_id] = observed_hash
         packed = np.column_stack((
             observations["object_pos"], observations["gripper_pos"], observations["gripper_opening"],
             observations["object_rot"].reshape(-1, 9),
@@ -156,7 +162,7 @@ def unpack(values):
 
 
 @torch.no_grad()
-def forecasts(audit, raw, grid, row_ids, val, probes):
+def forecasts(audit, raw, grid, row_ids, val, probes, *, readout=probe):
     coverage = {}
     predictions = {}
     x_raw, future_raw = raw["x"][val], raw["future"][val]
@@ -191,7 +197,7 @@ def forecasts(audit, raw, grid, row_ids, val, probes):
             reference = read_json(folder / f"{tag}.json")["forecast"]["mse"]
             if not np.isclose(mse, reference, rtol=1e-5, atol=1e-6):
                 raise ValueError(f"forecast MSE replay mismatch for {method}/{seed}: {mse} vs {reference}")
-            predictions[f"{method}/{seed}"] = probe(probes, standardized * scale + mean)
+            predictions[f"{method}/{seed}"] = readout(probes, standardized * scale + mean)
             coverage[method]["seeds"][str(seed)] = dict(
                 checkpoint=str(path), sha256=digest(path), epoch=checkpoint["epoch"],
                 config=checkpoint["cfg"], mse=mse, audit_mse=reference,
