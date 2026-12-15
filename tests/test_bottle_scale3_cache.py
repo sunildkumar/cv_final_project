@@ -99,3 +99,61 @@ def test_recovery_keeps_valid_payloads_and_preserves_failed_evidence(monkeypatch
     archive = tmp_path / "failed-claims" / run.name / "partial"
     assert (archive / "tokens.npy").read_bytes() == b"partial"
     assert cache.read(archive / "owner.json")["run"] == run.name
+
+
+def test_claim_publication_is_atomic_and_cannot_replace_an_owner(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    episodes = tmp_path / "episodes"
+    episodes.mkdir()
+    final = episodes / "episode"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writers = list(pool.map(lambda owner: cache.prepare_claim(tmp_path, final, dict(owner=owner)),
+                                ("first", "second")))
+    assert writers.count(True) == 1
+    winning_owner = ("first", "second")[writers.index(True)]
+    assert cache.read(final / "owner.json") == {"owner": winning_owner}
+    assert not cache.prepare_claim(tmp_path, final, dict(owner="replacement"))
+    assert cache.read(final / "owner.json") == {"owner": winning_owner}
+
+
+def test_claim_interruption_before_owner_publish_leaves_no_final_claim(monkeypatch, tmp_path):
+    episodes = tmp_path / "episodes"
+    episodes.mkdir()
+    final = episodes / "episode"
+
+    def interrupt(*_):
+        raise RuntimeError("interrupted preparing owner")
+
+    monkeypatch.setattr(cache, "write_json", interrupt)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        cache.prepare_claim(tmp_path, final, dict(owner="first"))
+    assert not final.exists()
+
+
+def test_recovery_can_resume_between_failure_record_and_archive(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    run = tmp_path / "floodcity-2-build.example"
+    run.mkdir()
+    (run / "start").write_text("evidence")
+    folder = tmp_path / "episodes/partial"
+    folder.mkdir(parents=True)
+    cache.write_json(folder / "owner.json", dict(run=run.name))
+    plan = {"episodes": [dict(episode_id="partial", cohort="scale3")]}
+    rename = Path.rename
+
+    def interrupt_once(path, target):
+        if path == folder:
+            raise RuntimeError("stopped after writing failure record")
+        return rename(path, target)
+
+    monkeypatch.setattr(Path, "rename", interrupt_once)
+    with pytest.raises(RuntimeError, match="stopped"):
+        cache.recover_claims(tmp_path, "sha", plan, run, {})
+    evidence_sha = cache.digest(folder / "failure.json")
+    monkeypatch.setattr(Path, "rename", rename)
+    cache.recover_claims(tmp_path, "sha", plan, run, {})
+    cache.recover_claims(tmp_path, "sha", plan, run, {})
+    assert cache.digest(tmp_path / "failed-claims" / run.name / "partial/failure.json") == evidence_sha
+    assert cache.read(run / "reconciled.json")["archived"]["partial"] == evidence_sha

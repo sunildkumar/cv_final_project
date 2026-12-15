@@ -259,8 +259,12 @@ recovery. It retains receipts whose payloads pass the complete hash and
 shape audit, archives only incomplete or invalid claims under
 `failed-claims/`, and binds accepted work to the original source and
 start and finish evidence. A new build claims only the now-unclaimed
-episodes. If interruption preceded the owner receipt, stop builders and
-reconcile their leases before manually archiving that ownerless directory.
+episodes. Each worker prepares the owner receipt before it atomically
+renames the claim directory into the queue under the shared claim lock.
+A hard interruption before publication can leave staging evidence under
+`pending-claims/` but cannot block the final episode. A malformed final
+claim blocks reconciliation and requires inspection after builders exit.
+The recovery command preserves existing failure metadata across retries.
 A failed wrapper's valid artifacts remain eligible only with the recorded
 reconciliation proof.
 

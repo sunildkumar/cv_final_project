@@ -2,6 +2,8 @@
 
 import argparse
 from collections import Counter
+from contextlib import contextmanager
+import fcntl
 import json
 import os
 import re
@@ -160,12 +162,38 @@ def make_plan(index_path, index_sha, legacy_path, stage):
     print(json.dumps({"counts": counts, "budget": budget}, sort_keys=True))
 
 
+@contextmanager
+def claim_lock(stage):
+    with (stage / ".claim.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def prepare_claim(stage, target, owner):
+    """Publish an owner-bearing directory atomically without replacing a claim."""
+    staging = stage / "pending-claims"
+    staging.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=staging) as temporary:
+        pending = Path(temporary) / "claim"
+        pending.mkdir()
+        write_json(pending / "owner.json", owner)
+        with claim_lock(stage):
+            if target.exists() or target.is_symlink():
+                return False
+            pending.rename(target)
+    return True
+
+
+def host_id():
+    return socket.gethostname().split(".")[0]
+
+
 def work(stage, plan_sha, plan, run, mode):
     import torch
 
     uuid = os.environ["CUDA_VISIBLE_DEVICES"]
     identity = dict(source=git_revision(), plan_sha256=plan_sha, gpu=uuid,
-                    host=socket.gethostname(), runtime=package_versions())
+                    host=host_id(), runtime=package_versions())
     if torch.cuda.device_count() != 1 or not torch.cuda.is_bf16_supported():
         raise RuntimeError("expected one admitted BF16 GPU")
     approved_source(plan)
@@ -197,11 +225,8 @@ def work(stage, plan_sha, plan, run, mode):
         if row["cohort"] != "scale3":
             continue
         claim = destination / row["episode_id"]
-        try:
-            claim.mkdir()
-        except FileExistsError:
+        if claim.exists() or not prepare_claim(stage, claim, dict(run=run.name, **identity)):
             continue
-        write_json(claim / "owner.json", dict(run=run.name, **identity))
         stats = encode_episode(row, encoder, claim / "tokens.npy")
         write_json(claim / "receipt.json", dict(**stats, run=run.name, **identity))
         print(row["episode_id"], stats["encoded"], flush=True)
@@ -248,8 +273,7 @@ def check_receipt(folder, start):
 
 
 def released(start):
-    host = socket.gethostname().split(".")[0]
-    if host != start["host"]:
+    if host_id() != start["host"]:
         raise ValueError("reconcile on the original worker host")
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     pid = int(start["pid"])
@@ -298,6 +322,14 @@ def reconcile(stage, plan_sha, plan, run_name):
 def recover_claims(stage, plan_sha, plan, run, start):
     """Reconcile payloads while the caller holds the released worker's locks."""
     finish = run / "finish"
+    identity = dict(start_sha256=digest(run / "start"),
+                    finish_sha256=digest(finish) if finish.exists() else None)
+    receipt_path = run / "reconciled.json"
+    if receipt_path.exists():
+        receipt = read(receipt_path)
+        if any(receipt[key] != value for key, value in identity.items()):
+            raise ValueError("existing reconciliation binds different worker evidence")
+        return
     archive = stage / "failed-claims" / run.name
     archive.mkdir(parents=True, exist_ok=True)
     records = {"retained": {}, "archived": {path.name: digest(path / "failure.json")
@@ -306,8 +338,14 @@ def recover_claims(stage, plan_sha, plan, run, start):
         if row["cohort"] != "scale3":
             continue
         folder = stage / "episodes" / row["episode_id"]
+        if not folder.exists():
+            continue
         owner = folder / "owner.json"
-        if not owner.exists() or read(owner).get("run") != run.name:
+        try:
+            owner_run = read(owner)["run"]
+        except (FileNotFoundError, json.JSONDecodeError, KeyError, TypeError) as error:
+            raise ValueError(f"malformed or ownerless final claim needs coordinated review: {folder}") from error
+        if owner_run != run.name:
             continue
         try:
             receipt = check_receipt(folder, start)
@@ -316,15 +354,17 @@ def recover_claims(stage, plan_sha, plan, run, start):
             audit_episode(stage, row, plan_sha)
         except (ValueError, FileNotFoundError, KeyError) as error:
             pending = archive / folder.name
-            if pending.exists():
-                raise FileExistsError(pending) from error
-            write_json(folder / "failure.json", dict(error=str(error)))
-            folder.rename(pending)
+            evidence = folder / "failure.json"
+            if not evidence.exists():
+                write_json(evidence, dict(error=str(error)))
+            with claim_lock(stage):
+                if pending.exists() or pending.is_symlink():
+                    raise FileExistsError(pending) from error
+                folder.rename(pending)
             records["archived"][folder.name] = digest(pending / "failure.json")
         else:
             records["retained"][folder.name] = digest(folder / "receipt.json")
-    atomic_json(run / "reconciled.json", dict(**records, start_sha256=digest(run / "start"),
-                                              finish_sha256=digest(finish) if finish.exists() else None))
+    atomic_json(receipt_path, dict(**records, **identity))
 
 
 def verify_worker(stage, folder, plan_sha, source):
