@@ -15,7 +15,7 @@ They answer a narrower question and do not count as completed streaming experime
 
 | Ticket | Status and owner | Scope and acceptance checks |
 | --- | --- | --- |
-| F2 result reporting | Fits complete, reporting in progress. Horizons agent. | Replay the three saved CPU probability archives on identical H40 validation windows. Verify unit-mean weights and their exact permutations, and publish per-seed F1, both paired scene intervals, reconstruction metrics and W&B links. |
+| F2 result reporting | Complete. Horizons agent. | Replay the three saved CPU probability archives on identical H40 validation windows. Verify unit-mean weights and their exact permutations, and publish per-seed F1, both paired scene intervals, reconstruction metrics and W&B links. |
 | E6 monitoring | Running. Physical agent and root. | Monitor the qualified CPU V-JEPA comparison through completion. Confirm released mask slot 0, native-forward parity, frozen state, matched validation membership and recorded results for random, frozen and fine-tuned arms before closing. |
 | Scale3 monitoring | Running. Scale3 agent and root. | Reconcile worker receipts and completed parts against the fixed development plan. Require the validated sealed merge with 3,000 training and 300 validation scenes and five attempts per scene before closing collection. |
 | C2c future tipping and support probes | Queued first among new probe experiments. Physical agent when available. | Freeze the tipping and cabinet-support target definitions and eligible windows, then compare identical readouts on current, real-future and forecast embeddings. Verify common scene membership and report support, metrics and uncertainty for both outcomes. |
@@ -158,7 +158,7 @@ require future footage and serve only as diagnostics.
 ## F. Task-aware embedding prediction
 
 - [x] F1. Establish standard embedding mean squared error (MSE).
-- [ ] F2. [Weight feature errors by the linear oracle's future-feature importance](experiments/bottle-weighted.md). Three paired seeds finished. Result reporting and verification are tracked above.
+- [x] F2. [Weight feature errors by the linear oracle's future-feature importance](experiments/bottle-weighted.md). Three paired seeds. Weighted gained 0.32 macro-F1 points over uniform and 0.07 over shuffled, with the shuffled comparison interval spanning zero.
 - [x] F3. Add KL divergence between frozen oracle predictions using actual versus predicted future features. Allow gradients through the predicted input.
 - [ ] F4. Match intermediate activations of a multilayer oracle.
 - [ ] F5. Add auxiliary prediction of future physical state from simulator labels.

@@ -2,29 +2,48 @@
 
 ## Work and tooling
 
-Root orchestrates independent jobs, GPU admission and result review. Sol
-horizons implements linear importance weighting. Sol physical implements
-pretrained predictor adaptation. Sol scale3 audits the existing collection.
+Root prepared initial launch and verification work directly and handled
+job admission and result collection. After Sunil directed that all work
+have documented tickets and be delegated, the horizons agent recorded
+owners, acceptance criteria, and the verification queue before proceeding
+with F2 result reporting and draft PR preparation. The horizons agent
+implemented and verified linear importance weighting. The physical agent
+owns the pretrained predictor report and validation. The trajectory agent
+owns the I8 single-video PCA. The scale3 agent monitors the separate expanded
+development collection. See the [ticket queue](../bottle-forecasting-backlog.md).
 
 ## Human diagnosis and implementation
 
 Sunil proposed weighting embedding loss with linear classifier coefficients
-and retained the vision-only constraint. Compare a true importance vector
-with a shuffled vector to separate feature identity from changing loss scale.
+and retained the vision-only constraint. The experiment compares a learned
+weight vector with uniform weights and a shuffle to test the value of
+associating each weight with its original coordinate. Sunil required
+documented tickets before delegated work proceeded. No human score replay
+or model implementation is recorded here.
 
 ## Agent failures and corrections
 
-Record execution and verification problems as encountered.
+Two earlier JEPA qualification attempts on Floodcity GPUs stopped before
+fitting. They encountered CUDA memory initialization or feature allocation
+failures. The implementation now initializes CUDA before measuring memory.
+The initial released-mask assumption also needed correction. Inspection
+found the learned 384-value mask at slot 0 and zeros at the other indices.
+The revised adapter uses slot 0 and verifies native parity. The team moved
+the transfer study to a qualified explicit CPU path. Earlier GPU attempts
+provide no transfer scores. See the [transfer protocol](../experiments/bottle-jepa.md).
+
+The CPU uniform F2 forecasts reproduced the historical GPU H40 membership
+while matching only 91.39–93.35% of its decisions. The report draws its
+paired differences from the internally matched CPU controls.
 
 ## Verification and evidence
 
-Use the continuous development cache only, with 700 training scenes and
-30 validation scenes. No assessment or action inputs. Hold visual history
-for future work. Protocols and result links will be recorded here.
-
-F2 contract before launch: frozen H40 candidate profiles as in 4bab4cd,
-train-only centered three-logit L2 future coefficients normalized to unit
-mean. Fixed linear oracle 20, residual predictor 15, head 19 epochs,
-seeds 2026–28. Compare uniform, permuted and weighted paired macro-F1 on
-the same 1,429 windows, 2,000 scene bootstrap draws. Use training only
-for normalization and parameter estimates, no validation selection.
+The project suite passed 613 tests and skipped 9. Focused CPU fixtures
+also exercised fixed fitting, coordinate centering, loss controls, and
+the bootstrap. The horizons agent replayed all three F2 probability
+archives, confirmed saved scores and intervals, checked every validation
+membership field against H40, and verified exact weight permutations and
+unit means. The design and measured outcomes appear in the
+[F2 report](../experiments/bottle-weighted.md). It uses 700 training and
+30 validation scenes and 1,429 matched development validation windows.
+No test data was accessed. JEPA and I8 remain pending in this draft.

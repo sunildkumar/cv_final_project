@@ -73,14 +73,14 @@ Run with CUDA hidden and four CPU threads in the shared training environment.
 set -a
 source ~/cv_final_project/.env
 set +a
-export PYTHONPATH="$PWD/src" CUDA_VISIBLE_DEVICES="" OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
+export PYTHONPATH="$PWD/src" CUDA_VISIBLE_DEVICES="" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
 export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/s5-lightning-cu128"
 export WANDB_ENTITY=cv-final-project WANDB_DISABLE_CODE=true WANDB_CONSOLE=off
 uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
 run() { "$uv" run --project training --locked --no-sync python -u "$@"; }
 pooled=/millcreek/home/sunil/cv-bottle-raw-cache/outputs/v1/pooled
 events=/millcreek/home/sunil/cv-bottle-raw-events/outputs/events.json
-root=outputs/bottle-weighted
+root=outputs/weighted
 for seed in 2026 2027 2028; do
     run -m cv_final_project.bottle_weighted "$pooled" "$events" "$root/seed$seed" --seed "$seed"
 done
@@ -92,3 +92,50 @@ training and validation histories, and matched validation probabilities are
 stored in each run directory. The summary checks membership across seeds
 and verifies that macro-F1 recomputed from the saved probabilities matches
 the logged validation result.
+
+## Results
+
+The three runs finished on Floodcity CPU at source
+`123f28d824445110ed026f430a32fe90b02b7b7a` with PyTorch 2.11.0+cu128.
+The exact entry point was
+`scripts/bottle-weighted-worker.sh 123f28d824445110ed026f430a32fe90b02b7b7a`
+from `~/cv-bottle-weighted-123f28`. Raw outputs and exit receipt are under
+`~/cv-bottle-weighted-123f28/outputs/weighted` on Floodcity. The validation
+predictions, weight vectors and summary are also available in
+`outputs/diagnostics/weighted` in the local reporting checkout.
+
+All rows below use 1,429 matched development validation windows from 30
+scenes, including 352 failure windows. Macro-F1, balanced accuracy, and
+failure recall are percentages. The standard deviation is in percentage
+points across the three seed scores.
+
+| Pipeline | Seed 2026 | Seed 2027 | Seed 2028 | Mean F1 | Seed SD | Balanced accuracy | Failure recall | Ordinary MSE | Oracle-weighted MSE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linear oracle, actual future input | 90.18 | 91.05 | 90.09 | 90.44 | 0.53 | 92.84 | 89.02 | — | — |
+| Uniform | 78.67 | 78.91 | 79.77 | 79.12 | 0.58 | 80.96 | 69.32 | 0.41228 | 0.41858 |
+| Shuffled | 79.04 | 79.04 | 80.04 | 79.37 | 0.58 | 81.10 | 69.03 | 0.41224 | 0.41861 |
+| Oracle-weighted | 79.26 | 79.45 | 79.61 | 79.44 | 0.18 | 81.21 | 69.70 | 0.41223 | 0.41784 |
+
+| Paired comparison | Macro-F1 change (points) | 95% scene-bootstrap interval (points) |
+| --- | ---: | ---: |
+| Weighted minus uniform | +0.323 | +0.013 to +0.640 |
+| Weighted minus shuffled | +0.067 | −0.379 to +0.478 |
+
+The oracle-weighted loss reduced its own validation reconstruction metric
+by 0.00075 versus uniform. The small macro-F1 gain over uniform had a
+scene-bootstrap interval narrowly above zero. The comparison with shuffled
+weights includes zero, so these results do not establish a benefit from
+placing the weights on their oracle-selected coordinates.
+
+Local replay recovered the saved scores and intervals from the probability
+archives, matched every membership field against the corresponding
+two-second horizon validation archive, and verified that the shuffled
+vector is an exact permutation of the importance vector with unit mean.
+The CPU uniform predictions agreed with the historical GPU horizon
+forecast on 91.39–93.35% of windows across seeds. Use the matched controls
+within this CPU experiment for the loss comparison.
+
+Training and validation curves are available by seed.
+[2026](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/f2yxlzwt) ·
+[2027](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/30dwna7k) ·
+[2028](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/ua91tr0v)
