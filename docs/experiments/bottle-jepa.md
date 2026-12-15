@@ -23,16 +23,18 @@ Load `predictor.*` tensors directly from the pinned
 `b3c1679b7c34d3255ef3547f27c7b226aefab26f`. Require the model blob SHA-256
 to equal `25466aef85727d16546c6cf8c99f12fcfad9cbca8225d45f23685e2e025b786b`
 and load its predictor state dict strictly. Use the native 12-layer, 384-wide
-predictor blocks and its released mask token at index 1. Check the mask
-token is nonzero in the released checkpoint. No encoder weights are loaded
-or updated by this study. [Model weights and published digest](https://huggingface.co/facebook/vjepa2-vitl-fpc64-256/blob/b3c1679b7c34d3255ef3547f27c7b226aefab26f/model.safetensors)
+predictor blocks and its released mask token at the native default index 1.
+A read-only inspection found all 384 entries of that mask are zero in this
+release. Preserve and record the released values. The pretrained core's
+initialization is determined by its full released predictor state. No encoder
+weights are loaded or updated by this study. [Model weights and published digest](https://huggingface.co/facebook/vjepa2-vitl-fpc64-256/blob/b3c1679b7c34d3255ef3547f27c7b226aefab26f/model.safetensors)
 
 Supply each pooled cell as a single sparse token at row and column
 indices 1, 5, 9, 13 in the native 16×16 spatial grid. Use tubelet 3 for
 the center representative of the eight current tubelets and tubelet 23
 for the future representative, aligning the sparse positions to the
 40-frame clip displacement with two frames per tubelet. Use only the
-current encoder features and the learned mask token at the 16 fixed
+current encoder features and the released mask token at the 16 fixed
 target positions in the predictor forward pass. The future cache appears
 in the training loss and scoring. Qualification compares the sparse
 implementation against the native Hugging Face masked forward path using

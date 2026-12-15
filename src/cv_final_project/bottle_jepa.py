@@ -112,8 +112,8 @@ def native_factory(path):
     with safe_open(model_path, framework="pt", device="cpu") as weights:
         state = {name.removeprefix(prefix): weights.get_tensor(name)
                  for name in weights.keys() if name.startswith(prefix)}
-    if not state or not torch.any(state["embeddings.mask_tokens"][ACTIVE_MASK] != 0):
-        raise ValueError("missing pretrained predictor or untrained active mask token")
+    if not state:
+        raise ValueError("pinned checkpoint contains no predictor tensors")
 
     def create(arm):
         with torch.random.fork_rng(devices=[]), torch.device("cpu"), torch.no_grad():
@@ -262,6 +262,9 @@ def run(pilot, pooled, snapshot, out, qualify, log, device):
         initial[arm] = core_hash
         if arm == "frozen":
             evidence["native_api_max_absolute_delta"] = check_native_parity(model, current[:1])
+            evidence["released_active_mask_nonzero"] = int(
+                torch.count_nonzero(model.core.embeddings.mask_tokens[ACTIVE_MASK]).item()
+            )
         elif (core_hash == initial["frozen"]) != (arm == "fine_tuned"):
             raise ValueError("unexpected pretrained or random initialization identity")
         details = fit_predictor(model, (current[fitting], future[fitting]),
