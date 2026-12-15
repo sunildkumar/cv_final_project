@@ -65,3 +65,21 @@ confirmed exact 40-frame offsets for all 11 target pairs. Training-only PCA
 retained 34.28% of training-current variance in two components. The CPU
 suite independently returned 613 passed and 9 skipped. No human verification
 of I8 is recorded. [I8 report](../experiments/bottle-trajectory.md)
+
+## C1b cohort trajectories
+
+The trajectory agent documented the eligibility, distance controls and
+bootstrap before execution. The lead reviewed the protocol and requested
+that the figure disclose late-terminal selection and the effect of scene
+appearance. The trajectory agent used locked uv, PyTorch and NumPy for
+the pinned Bumbershoot2 CPU replay and Matplotlib for the figure.
+The agent increased the separation between the legend and axis labels
+after inspecting the first render.
+
+A separate raw-cache check verified 27 unique scene identities, exact
+endpoints for all 135 matched pairs, the plotted PCA coordinates and the
+absolute distances at every origin. The cohort retained 22 successes and
+five tip failures with terminal confirmation after 4.75 s. Within-rollout
+distances were smaller in both groups. Cross-outcome contrast intervals
+included zero. No human verification or test access is recorded.
+[C1b experiment report](../experiments/bottle-trajectory-cohort.md)

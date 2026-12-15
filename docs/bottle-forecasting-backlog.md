@@ -20,7 +20,7 @@ They answer a narrower question and do not count as completed streaming experime
 | Scale3 monitoring | Running. Scale3 agent and root. | Reconcile worker receipts and completed parts against the fixed development plan. Require the validated sealed merge with 3,000 training and 300 validation scenes and five attempts per scene before closing collection. |
 | C2c future tipping and support probes | Queued first among new probe experiments. Physical agent when available. | Freeze the tipping and cabinet-support target definitions and eligible windows, then compare identical readouts on current, real-future and forecast embeddings. Verify common scene membership and report support, metrics and uncertainty for both outcomes. |
 | I8 single-rollout embedding trajectory | Completed. Trajectory agent. | Select one eligible validation video before projection. Fit a common PCA on training currents only. Plot past, current, matched actual futures and matched predicted futures with time direction, and verify video, checkpoint, endpoints and projection. |
-| C1b broader trajectory diagnostics | Queued after the target readouts and I8. Trajectory agent after I8. | Freeze temporal alignment, distance metric, baseline and scene aggregation. Compare within- versus between-trajectory distances, stratify by outcome and report support and uncertainty on held-out development scenes. |
+| [C1b broader trajectory diagnostics](experiments/bottle-trajectory-cohort.md) | Complete. Trajectory agent. | Compare time-matched within- and between-scene distances and visualize the fixed cohort of 22 successful scenes and five tip failures. |
 | Weighted/pretrained PR preparation and verification | In progress. Horizons agent owns the draft and F2 evidence. Physical and trajectory agents own their experiment reports. | Commit scoped ticket records first. Replay F2 summaries, record test evidence and failures in the per-PR Agent Log, and open a draft against the diagnostics branch with exact source, data, headline results and artifact links. Keep E6 pending until its evidence is available. |
 
 ## Progress on December 15, 2026
@@ -113,11 +113,12 @@ for fixed comparisons. The backlog does not authorize runs.
 - [x] B3. Preserve raw spatiotemporal tokens and pooled embeddings.
 - [x] B4. Align frame indices with simulator telemetry and candidate event annotations. Final labels depend on A5.
 - [ ] B5. Build trajectory loaders with causal inputs, terminal masks and explicit missing-target handling.
+- [ ] [B-scale. Expanded raw cache, pooled parity and label alignment](experiments/bottle-scale-followups.md#b-scale-expanded-raw-cache-pooled-parity-and-label-alignment). Queued after the sealed Scale3 development release.
 
 ## C. Representation quality
 
 - [x] C1a. Measure raw and train-centered cosine similarity (0.995 and 0.583), other-scene control (0.024 centered), variance and effective dimensionality on the cached pilot.
-- [ ] C1b. Compare within- and between-trajectory distances by outcome. Queued after C2c and I8.
+- [x] [C1b. Compare within- and between-trajectory distances by outcome](experiments/bottle-trajectory-cohort.md). Time-matched within-rollout distances were smaller in both groups. The cross-outcome contrasts remained unresolved.
 - [x] C2a. Probe bottle position and orientation, gripper position and opening, grasp, tipping and cabinet support on real current embeddings.
 - [x] C2b. Probe future bottle pose, gripper position, opening and grasp on real and predicted global embeddings.
 - [ ] C2c. Extend future probes to tipping and cabinet support. First queued probe experiment.
@@ -179,8 +180,8 @@ teacher with independent downstream classifiers and physical probes.
 ## H. Scaling and ablations
 
 - [x] H1. Compare aligned horizons of 0.5, 1, 2, 3 and 4 s. The 0.5 s setting shares 6 of 16 frames between clips at 20 Hz.
-- [ ] H2. Compare original and expanded training sets on common held-out scenes.
-- [ ] H3. Vary model width and depth.
+- [ ] [H2. Matched development-data ablation](experiments/bottle-scale-followups.md#h2-matched-development-data-ablation). Compare 700 and 3,000 training scenes on the same 300 validation scenes.
+- [ ] [H3. Larger width and depth with a balanced predictor](experiments/bottle-scale-followups.md#h3-larger-width-and-depth-with-a-balanced-predictor). Compare the larger predictor with matched controls on the expanded development release.
 - [ ] H4. Vary observation clip duration.
 - [ ] H5. Test historical context and propagated state.
 - [ ] H6. Sweep auxiliary loss weights.
