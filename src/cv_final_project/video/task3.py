@@ -87,6 +87,33 @@ class DiversityPlan:
                        intervention="none", intervention_start_step=None)
 
 
+@dataclass(frozen=True)
+class ModeratePlan:
+    policy_id: str
+    policy_revision: str
+    assets_revision: str
+    suite: str = "libero_10"
+    fps: int = 20
+    max_steps: int = 520
+    campaign: str = "task3-moderate"
+
+    @property
+    def sha256(self):
+        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+
+    def attempts(self, scene):
+        if not 0 <= scene < 200:
+            raise ValueError("moderate scene must be in [0,199]")
+        split = "train" if scene < 140 else "val" if scene < 170 else "test"
+        base = 2000000 + scene * 100
+        for attempt in range(5):
+            yield dict(episode_id=f"{self.campaign}/scene-{scene:04d}/attempt-{attempt}",
+                       scene_id=scene, task_id=3, attempt=attempt, split=split, bounds="moderate",
+                       scene_seed=base, seed=base + attempt + 1,
+                       noise_seed=base + 11 + attempt, noise_std=0., sampling_scale=1.,
+                       intervention="none", intervention_start_step=None)
+
+
 def collect_scene(root, plan, scene, runtime):
     directory = root / f"scene-{scene:04d}"
     directory.mkdir(parents=True, exist_ok=True)
@@ -118,6 +145,14 @@ def collect_scene(root, plan, scene, runtime):
                                  noise_std=identity["noise_std"], **options)
             state = result.pop("initial_state")
             frame_hash = hashlib.sha256(result["frames"][0].tobytes()).hexdigest()
+            if isinstance(plan, ModeratePlan):
+                reset = directory / "reset.npy"
+                if not reset.exists():
+                    temporary = directory / ".reset.npy"
+                    np.save(temporary, result["frames"][0], allow_pickle=False)
+                    temporary.replace(reset)
+                if not np.array_equal(np.load(reset, allow_pickle=False), result["frames"][0]):
+                    raise RuntimeError(f"raw reset mismatch in {directory}")
             if target.name != "attempt-0":
                 first = json.loads((directory / "attempt-0/receipt.json").read_text())
                 if frame_hash != first["initial_frame_sha256"]:
@@ -158,12 +193,17 @@ def main():
     parser.add_argument("--low-noise", type=float)
     parser.add_argument("--moderate-noise", type=float)
     parser.add_argument("--diversity", choices=["qualification", "pilot"])
+    parser.add_argument("--moderate-production", action="store_true")
     parser.add_argument("--pilot", action="store_true")
     args = parser.parse_args()
     if len(set(args.scenes)) != len(args.scenes) or any(not 0 <= i < 200 for i in args.scenes):
         parser.error("provide distinct scenes in [0,199]")
     pins = CollectionPlan.read(Path(__file__).resolve().parents[3] / "configs/video/libero-collection.json")
-    if args.diversity:
+    if args.moderate_production:
+        if args.diversity or args.pilot or args.low_noise is not None or args.moderate_noise is not None:
+            parser.error("moderate production is a separate fixed protocol")
+        plan = ModeratePlan(pins.policy_id, pins.policy_revision, pins.assets_revision)
+    elif args.diversity:
         if args.pilot or args.low_noise is not None or args.moderate_noise is not None or max(args.scenes) >= 60:
             parser.error("diversity requires scenes 0–59 and no legacy options")
         plan = DiversityPlan(args.diversity == "qualification", pins.policy_id,
