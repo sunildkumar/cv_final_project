@@ -17,7 +17,11 @@ No human implementation in this PR.
 
 ## Verification and evidence
 
-[Protocol and results](../experiments/bottle-stream-forecasts.md). Pending.
+[Protocol and results](../experiments/bottle-stream-forecasts.md). All five runs completed and synced. The locked CPU suite passed 564
+tests with 9 skips. Each run replayed the frozen teacher decisions exactly.
+The plotting CLI independently matched every confusion matrix and selection
+from saved predictions and epoch logs. Codex inspected both rendered charts.
+An automated approval timed out while reading results. The retry succeeded.
 
 ## Remaining limitations
 

@@ -13,7 +13,7 @@ They answer a narrower question and do not count as completed streaming experime
 
 ## Progress on December 15, 2026
 
-**Next experiment — forecast embeddings and measure how much of the oracle gain survives.**
+**Next comparison — repeat the spatial Transformer against a direct Transformer with matched inputs across seeds.**
 Use the first confirmed pre-release miss without a later lift. The held-out test scenes remain sealed.
 
 - [x] [Pilot on cached features](experiments/bottle-cache-pilot.md) · Six probes on 7,309 training and 1,485 validation windows. For the MLP, validation bottle error was 3.57 cm with global pooling, 3.31 cm with a 4×4 grid and 3.08 cm with attention. Keep the raw tokens so pooling can change.
@@ -21,7 +21,8 @@ Use the first confirmed pre-release miss without a later lift. The held-out test
 - [x] [Expanded event inventory](experiments/bottle-continuous-cache.md#candidate-events) · The 15 cm detector flagged three misses in only 40 of 2,030 missed-lift rollouts. One additional rollout (scene 693, attempt 4) recovered after three flags and finished upright.
 - [x] [Raw extraction and receipt audit](experiments/bottle-continuous-cache.md) · All 3,500 training and 150 validation rollouts are present. Reused 38,834 clips and encoded 49,729. All ten workers exited successfully. All 73 sampled reused rows matched bitwise.
 - [x] [Cache ready](experiments/bottle-continuous-cache.md#published-artifacts) · Verified all raw file hashes, both pooled file hashes, all row mappings and pair counts at five horizons. Checked both reductions against raw tokens on 12 clips.
-- [x] [Two-second pilot](experiments/bottle-stream-pilot.md) · D1/D2/D4/D6/D7 complete on 33,043 training and 1,429 validation windows. Validation macro-F1 was 80.6% for current and 94.0% for current plus true future. Predicted futures and other horizons remain pending.
+- [x] [Two-second pilot](experiments/bottle-stream-pilot.md) · D1/D2/D4/D6/D7 complete on 33,043 training and 1,429 validation windows. Validation macro-F1 was 80.6% for current and 94.0% for current plus true future. Other horizons remain pending.
+- [x] [Predicted futures](experiments/bottle-stream-forecasts.md) · The spatial Transformer reached 82.09% validation macro-F1. The 1.50-point gain over current only has a paired 95% interval of −0.15 to +3.25 points.
 
 ## Prediction rule
 
@@ -121,20 +122,22 @@ require future footage and serve only as diagnostics.
 
 ## E. Future embedding predictors
 
-- [ ] E1. Copy the current embedding unchanged.
-- [ ] E2. Predict a residual with an MLP over the pooled current embedding.
-- [ ] E3. Predict a pooled future embedding from raw current tokens with a Transformer.
+- [x] E1. Copy the current embedding unchanged.
+- [x] E2. Predict a residual with an MLP over the pooled current embedding.
+- [x] E3a. Predict a global future from current global and 4×4 spatial tokens with a Transformer.
+- [ ] E3b. Predict a pooled future embedding from raw current tokens with a Transformer.
 - [ ] E4. Predict the full future token grid with a token-to-token Transformer.
-- [ ] E5. Sample futures from a conditional variational autoencoder (CVAE) using only current information at inference. Compare mean embeddings, mean class probabilities and distribution statistics.
+- [x] E5a. Average 16 prior samples from a conditional variational autoencoder (CVAE) using only current information at inference.
+- [ ] E5b. Compare mean embeddings, mean class probabilities and distribution statistics.
 - [ ] E6. Adapt pretrained JEPA predictive components to forecasting.
 - [ ] E7. Propagate Transformer memory tokens between clips.
 - [ ] E8. Propagate a gated recurrent unit (GRU) hidden state between clips.
 
 ## F. Task-aware embedding prediction
 
-- [ ] F1. Establish standard embedding mean squared error (MSE).
+- [x] F1. Establish standard embedding mean squared error (MSE).
 - [ ] F2. Weight feature errors by the linear oracle's future-feature importance.
-- [ ] F3. Add KL divergence between frozen oracle predictions using actual versus predicted future features. Allow gradients through the predicted input.
+- [x] F3. Add KL divergence between frozen oracle predictions using actual versus predicted future features. Allow gradients through the predicted input.
 - [ ] F4. Match intermediate activations of a multilayer oracle.
 - [ ] F5. Add auxiliary prediction of future physical state from simulator labels.
 - [ ] F6. Combine reconstruction, oracle distillation and physical supervision.
@@ -145,8 +148,8 @@ teacher with independent downstream classifiers and physical probes.
 
 ## G. Downstream training strategy
 
-- [ ] G1. Freeze the predictor and fit a new classifier.
-- [ ] G2. Substitute predicted futures into the frozen GT classifier.
+- [x] G1. Freeze the predictor and fit a new classifier.
+- [x] G2. Substitute predicted futures into the frozen GT classifier.
 - [ ] G3. Fit the classifier, then jointly fine-tune both stages.
 - [ ] G4. Optimize classification and forecasting jointly from initialization.
 - [ ] G5. Compare current plus predicted future against predicted future alone.
