@@ -64,14 +64,14 @@ def validation_threshold(y, logits):
     ))
 
 
-def train_candidate(x_train, y_train, x_val, y_val, l2):
+def train_candidate(x_train, y_train, x_val, y_val, l2, *, updates=UPDATES):
     """Full-batch Adam on weighted logistic risk with explicit validation selection."""
     class_balance = np.where(y_train, 0.5 / y_train.mean(), 0.5 / (1 - y_train.mean()))
     weights = np.zeros(x_train.shape[1] + 1)
     momentum, second = np.zeros_like(weights), np.zeros_like(weights)
     history = []
     best = None
-    for step in range(UPDATES + 1):
+    for step in range(updates + 1):
         train_logits = x_train @ weights[:-1] + weights[-1]
         val_logits = x_val @ weights[:-1] + weights[-1]
         train_bce = float(bce(y_train, train_logits).mean())
@@ -85,7 +85,7 @@ def train_candidate(x_train, y_train, x_val, y_val, l2):
         history.append({"train_bce": train_bce, "objective": train_objective, "validation_bce": val_bce})
         if best is None or val_bce < history[best[0]]["validation_bce"]:
             best = (step, weights.copy())
-        if step == UPDATES:
+        if step == updates:
             break
         residual = (np.exp(-np.logaddexp(0, -train_logits)) - y_train) * class_balance
         gradient = np.r_[x_train.T @ residual / len(x_train) + l2 * weights[:-1], residual.mean()]

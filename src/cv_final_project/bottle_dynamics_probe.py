@@ -116,7 +116,8 @@ def _arm_features(current, prediction, arm, index):
     return np.concatenate((first, pred), axis=1).astype(np.float64)
 
 
-def _fit_arm(features, y, train, validation, arm, lead, output, mode, identity):
+def _fit_arm(features, y, train, validation, arm, lead, output, mode, identity, *,
+             updates=UPDATES, run_prefix=""):
     mean = features[train].mean(axis=0)
     scale = np.maximum(features[train].std(axis=0), 1e-6)
     normalized = (features - mean) / scale
@@ -124,13 +125,13 @@ def _fit_arm(features, y, train, validation, arm, lead, output, mode, identity):
     rank = int(np.linalg.matrix_rank(x_train))
     config = {
         **identity, "arm": arm, "lead_frames": lead, "train_feature_rank": rank,
-        "class_balanced_bce": True, "l2_grid": L2_GRID, "updates": UPDATES, "lr": 0.03,
+        "class_balanced_bce": True, "l2_grid": L2_GRID, "updates": updates, "lr": 0.03,
         "split_seed": SPLIT_SEED, "parameters": x_train.shape[1] + 1,
     }
     histories, candidates = {}, []
-    with _tracked_run(mode, "fit", f"{arm}-lead{lead:02d}f", config, output) as run:
+    with _tracked_run(mode, "fit", f"{run_prefix}{arm}-lead{lead:02d}f", config, output) as run:
         for l2 in L2_GRID:
-            (step, weights), history = train_candidate(x_train, y[train], x_val, y[validation], l2)
+            (step, weights), history = train_candidate(x_train, y[train], x_val, y[validation], l2, updates=updates)
             candidates.append((history[step]["validation_bce"], -l2, step, weights))
             histories[l2] = history
         val_bce, neg_l2, step, weights = min(candidates, key=lambda entry: entry[:3])
@@ -146,7 +147,7 @@ def _fit_arm(features, y, train, validation, arm, lead, output, mode, identity):
             "checkpoint": checkpoint.name, "checkpoint_sha256": _sha256(checkpoint),
         }
         if run is not None:
-            for i in range(UPDATES + 1):
+            for i in range(updates + 1):
                 run.log({f"l2_{l2:g}/{metric}": value for l2, history in histories.items()
                          for metric, value in history[i].items()}, step=i)
             run.summary["selected_step"] = step

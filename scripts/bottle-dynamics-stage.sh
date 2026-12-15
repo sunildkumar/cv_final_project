@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run from a pinned normal clone on bumbershoot2. The stage's output directory
+# Run from a pinned normal clone on the assigned host. The stage's output directory
 # must be new. Keep the terminal log alongside the admission directory.
 physical=$1
 expected_source=$2
@@ -9,16 +9,21 @@ admission=$3
 module=$4
 shift 4
 root=$(pwd -P)
-[[ "$(hostname -s)" == bumbershoot2 && "$(git rev-parse HEAD)" == "$expected_source" ]]
+host=$(hostname -s)
+[[ "$(git rev-parse HEAD)" == "$expected_source" ]]
 [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
 
-case "$physical" in
-    0) uuid=GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6 ;;
-    1) uuid=GPU-78f61f97-3526-216d-f682-95adf299afe8 ;;
+case "$host:$physical" in
+    bumbershoot2:0) uuid=GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6 ;;
+    bumbershoot2:1) uuid=GPU-78f61f97-3526-216d-f682-95adf299afe8 ;;
+    bumbershoot1:3)
+        [[ "$module" == bottle_scale_cvae ]]
+        uuid=GPU-f7e4ab6a-cbae-86d5-300c-d0acd872e784
+        ;;
     *) exit 2 ;;
 esac
 case "$module" in
-    bottle_dynamics|bottle_dynamics_probe|bottle_direct|bottle_finetune) ;;
+    bottle_dynamics|bottle_dynamics_probe|bottle_direct|bottle_finetune|bottle_scale_fit|bottle_scale_score|bottle_scale_cvae|bottle_scale_cvae_score) ;;
     *) exit 2 ;;
 esac
 
