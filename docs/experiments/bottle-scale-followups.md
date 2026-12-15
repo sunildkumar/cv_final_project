@@ -66,15 +66,16 @@ across sample sizes, arms and seeds and saved scores reproduce from probabilitie
 ## H3. Larger width and depth with a balanced predictor
 
 Use the same expanded training and assessment membership, fixed two-second
-horizon and representation as H2. Freeze a reference and larger width and
-depth profiles, including width-only, depth-only and combined changes, with
-common normalization, optimizer, loss and seeds. Document the predictor's
-class-balance rule, fit any weights from training labels only and keep the rule
-fixed across predictor profiles. Include a duplicate-current classifier matched
-to each forecast head and give the event heads the same training-only class
-weights and fit budget. Keep natural validation prevalence. Record parameter
-counts and compute so that larger models and differences in fitting cost can
-be interpreted from measured evidence.
+horizon and representation as H2. Compare a reference predictor with one
+larger variant that increases width and depth together. Freeze how the
+increase is allocated across both dimensions along with common normalization,
+optimizer, loss and seeds. Train the predictor with unweighted embedding MSE.
+Apply training-derived class weights only to the classification loss. Include
+a duplicate-current classifier matched to each forecast head and a larger direct
+current-only baseline. Give the classification models the same class weights
+and fit budget. Keep natural validation prevalence. Record parameter counts
+and compute so that larger models and differences in fitting cost can be
+interpreted from measured evidence.
 
 Measure train and validation embedding MSE and downstream event loss and
 macro-F1 over the fixed fit. Retain the train and validation curves and the
@@ -82,5 +83,5 @@ final checkpoint from the prespecified selection rule. Report final embedding
 error, event metrics, class support, per-seed variation and paired
 scene-bootstrap changes versus the reference and matched current control.
 Treat incomplete or nonfinite runs as evidence about the attempted profile.
-Get independent review of the frozen balance rule, data and capacity controls
+Get independent review of the frozen width and depth scaling rule, data and capacity controls
 before dispatch.
