@@ -16,13 +16,13 @@ import torch
 from torch.utils.data import DataLoader
 
 from .models.streaming import StreamingForecaster
-from .task3_data import OFFSETS, clock_scores, collate, inventory, load_split
-from .task3_metrics import Epoch, classification, operating_points, select_threshold
+from .task3_data import OFFSETS, TIMEOUT_CUTOFFS, TIMEOUT_STEPS, clock_scores, collate, inventory, load_split
+from .task3_metrics import Epoch, classification, cutoff_metrics, operating_points, select_threshold
 from .video.collection import digest
 
 
 class Forecaster(pl.LightningModule):
-    def __init__(self, model_options, pos_weight, weight, lr):
+    def __init__(self, model_options, pos_weight, weight, lr, target="completion"):
         super().__init__()
         self.save_hyperparameters()
         self.model = StreamingForecaster(**model_options)
@@ -34,8 +34,20 @@ class Forecaster(pl.LightningModule):
         return torch.optim.AdamW(self.parameters(), lr=self.hparams.lr)
 
     def step(self, batch, epoch):
-        logits, future, _ = self.model(batch["x"])
-        return epoch.step(batch, logits, future, self.pos_weight, self.hparams.weight)
+        early_only = self.hparams.target == "timeout"
+        observed = batch["x"][:, :TIMEOUT_STEPS] if early_only else batch["x"]
+        logits, future, _ = self.model(observed)
+        return epoch.step(batch, logits, future, self.pos_weight, self.hparams.weight, early_only=early_only)
+
+    def log_epoch(self, prefix, epoch):
+        metrics = epoch.metrics(self.hparams.weight)
+        if self.hparams.target == "timeout":
+            cutoffs, _, summary = cutoff_metrics(epoch.windows)
+            metrics.update(summary)
+            for frame, values in cutoffs.items():
+                for key in ("ap", "auroc", "balanced_accuracy"):
+                    metrics[f"frame_{frame}_{key}"] = values[key]
+        self.log_dict({prefix + k: v for k, v in metrics.items()})
 
     def training_step(self, batch, batch_idx):
         return self.step(batch, self.train_epoch)
@@ -44,11 +56,11 @@ class Forecaster(pl.LightningModule):
         self.step(batch, self.val_epoch)
 
     def on_train_epoch_end(self):
-        self.log_dict({"train_" + k: v for k, v in self.train_epoch.metrics(self.hparams.weight).items()})
+        self.log_epoch("train_", self.train_epoch)
         self.train_epoch = Epoch()
 
     def on_validation_epoch_end(self):
-        self.log_dict({"val_" + k: v for k, v in self.val_epoch.metrics(self.hparams.weight).items()})
+        self.log_epoch("val_", self.val_epoch)
         self.val_epoch = Epoch()
 
 
@@ -76,10 +88,19 @@ def evaluate(checkpoint, train, sequences, config, output, thresholds=None):
         model.step(batch, epoch)
     labels, scores = epoch.labels_scores()
     clock = clock_scores(train, sequences)
-    if thresholds is None:
+    selecting = thresholds is None
+    if selecting:
         thresholds = dict(model=select_threshold(labels, scores), clock=select_threshold(labels, clock))
     metrics = epoch.metrics(model.hparams.weight, thresholds["model"])
     metrics.update({"clock_" + k: v for k, v in classification(labels, clock, thresholds["clock"]).items()})
+    if config.get("target") == "timeout":
+        cutoffs, selected, summary = cutoff_metrics(
+            epoch.windows, clock, None if selecting else thresholds["cutoffs"])
+        thresholds["cutoffs"] = selected
+        metrics.update(summary)
+        for frame, row in cutoffs.items():
+            metrics.update({f"frame_{frame}_{k}": v for k, v in row.items()})
+        write_json(output / "cutoffs.json", cutoffs)
     with (output / "predictions.csv").open("w", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["episode_id", "cutoff_frame", "label", "score", "clock_score"])
@@ -95,6 +116,8 @@ def loggers(args, config):
     result = [CSVLogger(str(args.output), name="history")]
     if args.wandb != "disabled":
         variant = "residual" if config["weight"] else "classification"
+        if config.get("target") == "timeout":
+            variant = "timeout-" + variant
         name = (f"{args.command}-{config['backbone']}-task3-{config['encoder']}-{variant}"
                 f"-seed{config['seed']}-{uuid4().hex[:8]}")
         result.append(WandbLogger(entity="cv-final-project", project="libero-forecasting",
@@ -121,8 +144,12 @@ def fit(args, rows, identity):
     if args.device == "gpu":
         os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     pl.seed_everything(args.seed, workers=True)
-    train, train_hash = load_split(rows, "train")
-    val, val_hash = load_split(rows, "val")
+    train, train_hash = load_split(rows, "train", args.target)
+    val, val_hash = load_split(rows, "val", args.target)
+    timeout = args.target == "timeout"
+    monitor = "val_mean_ap" if timeout else "val_ap"
+    if timeout and any(int(s["valid"].sum()) != TIMEOUT_STEPS for s in train + val):
+        raise ValueError("timeout protocol requires all twelve early cutoffs per rollout")
     labels = torch.cat([s["y"][s["valid"]] for s in train])
     positives = int(labels.sum())
     if not 0 < positives < len(labels):
@@ -131,16 +158,20 @@ def fit(args, rows, identity):
     options = dict(backbone=args.backbone, hidden_dim=args.width, depth=args.depth,
                    dropout=args.dropout, memory_tokens=args.memory_tokens, num_heads=args.heads,
                    num_future_offsets=len(OFFSETS) if args.weight else 0)
-    model = Forecaster(options, pos_weight, args.weight, args.lr)
+    model = Forecaster(options, pos_weight, args.weight, args.lr, args.target)
     config = dict(vars(args), manifest=str(args.manifest), output=str(args.output), **identity,
                   train_hash=train_hash, val_hash=val_hash, pos_weight=pos_weight, model=options,
                   parameters=sum(p.numel() for p in model.parameters()), future_offsets=OFFSETS,
-                  clip_frames=16, stride=16, horizon_seconds=3, selection="maximum validation AP")
+                  clip_frames=16, stride=16, horizon_seconds=None if timeout else 3,
+                  supervision_end_frame=TIMEOUT_CUTOFFS[-1] if timeout else None,
+                  evaluation_frames=TIMEOUT_CUTOFFS if timeout else None,
+                  train_positives=positives, train_negatives=len(labels) - positives,
+                  selection="maximum " + monitor)
     write_json(args.output / "config.json", config)
     logs = loggers(args, config)
-    checkpoint = ModelCheckpoint(dirpath=args.output / "checkpoints", filename="best", monitor="val_ap",
+    checkpoint = ModelCheckpoint(dirpath=args.output / "checkpoints", filename="best", monitor=monitor,
                                  mode="max", save_top_k=1, save_on_train_epoch_end=False)
-    stop = EarlyStopping(monitor="val_ap", mode="max", patience=args.patience,
+    stop = EarlyStopping(monitor=monitor, mode="max", patience=args.patience,
                          check_on_train_epoch_end=False)
     trainer = pl.Trainer(accelerator=args.device, devices=1, max_epochs=args.epochs,
                          callbacks=[checkpoint, stop], logger=logs, deterministic=True,
@@ -159,10 +190,13 @@ def held_out(args, rows, identity):
     checkpoint = args.fit / selected["checkpoint"]
     if digest(checkpoint) != selected["checkpoint_hash"] or identity["manifest_hash"] != config["manifest_hash"]:
         raise ValueError("checkpoint or manifest changed since validation")
-    train, train_hash = load_split(rows, "train")
+    target = config.get("target", "completion")
+    train, train_hash = load_split(rows, "train", target)
     if train_hash != config["train_hash"]:
         raise ValueError("clock baseline training cache changed")
-    test, test_hash = load_split(rows, "test")
+    test, test_hash = load_split(rows, "test", target)
+    if target == "timeout" and any(int(s["valid"].sum()) != TIMEOUT_STEPS for s in test):
+        raise ValueError("incomplete early test trajectory")
     provenance = dict(config, evaluation=identity, test_hash=test_hash,
                       checkpoint_hash=selected["checkpoint_hash"], thresholds=selected["thresholds"])
     write_json(args.output / "config.json", provenance)
@@ -181,6 +215,7 @@ def main(argv=None):
         command.add_argument("--output", type=Path, required=True)
         command.add_argument("--wandb", choices=["online", "offline", "disabled"], default="online")
     test.add_argument("--fit", type=Path, required=True)
+    train.add_argument("--target", choices=["completion", "timeout"], default="completion")
     train.add_argument("--encoder", choices=["vjepa2", "dinov2"], required=True)
     train.add_argument("--backbone", choices=["mlp", "rnn", "gru", "transformer"], required=True)
     train.add_argument("--weight", type=float, default=0, help="Residual loss coefficient. Zero disables it.")

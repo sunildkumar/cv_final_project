@@ -33,10 +33,12 @@ def variants():
             yield "vjepa", model, weight
 
 
-def production_plan(cache):
+def production_plan(cache, target="completion"):
     """Bind both merged caches, the source revision and scene assignments."""
     plan = {"git": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
             "fits": list(variants()), "widths": WIDTHS}
+    if target == "timeout":
+        plan["target"] = target
     reference = None
     fields = ("episode_id", "scene_id", "scene_sha256", "video_sha256", "split",
               "first_success_frame", "frames", "fps", "plan_sha256", "receipt_sha256")
@@ -72,6 +74,7 @@ def main():
     parser.add_argument("stage", choices=("fit", "test"))
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--target", choices=["completion", "timeout"], default="completion")
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--device", choices=("cpu", "gpu"), default="gpu")
     parser.add_argument("--only", help="One variant, e.g. vjepa-gru-1")
@@ -83,17 +86,21 @@ def main():
         if any(args.output.glob("pilot-*.jsonl")):
             parser.error("use a separate production directory")
         frozen = args.output / "plan.json"
-        plan = production_plan(args.cache)
+        plan = production_plan(args.cache, args.target)
         if not frozen.exists() and args.stage == "fit":
             with frozen.open("x") as stream:
                 stream.write(plan)
         if frozen.read_text() != plan:
             parser.error("production inputs or source revision changed")
         if args.stage == "test":
+            if args.target == "timeout":
+                seal = json.loads((args.output / "frozen-selections.json").read_text())
             for encoder, model, weight in variants():
                 selection = args.output / f"{encoder}-{model}-{weight}" / "selection.json"
                 if not selection.is_file():
                     parser.error(f"freeze all nine validation selections first, missing {selection}")
+                if args.target == "timeout" and hashlib.sha256(selection.read_bytes()).hexdigest() != seal[selection.parent.name]:
+                    parser.error(f"changed selection: {selection}")
     matched = False
     failed = []
     for encoder, model, weight in variants():
@@ -111,7 +118,7 @@ def main():
         command = [sys.executable, "-m", "cv_final_project.task3_train", args.stage,
                    "--manifest", str(manifest), "--wandb", "disabled" if args.pilot else "online"]
         if args.stage == "fit":
-            command.extend(["--output", str(fit), "--device", args.device,
+            command.extend(["--output", str(fit), "--device", args.device, "--target", args.target,
                             "--encoder", "dinov2" if encoder == "dino" else "vjepa2",
                             "--backbone", model, "--width", str(WIDTHS[model]), "--depth", "2",
                             "--weight", str(weight), "--epochs", "2" if args.pilot else "100"])
