@@ -110,13 +110,20 @@ def audit_episode(stage, row, digest):
 
 def publish(stage, digest, plan):
     from concurrent.futures import ThreadPoolExecutor
+    index = stage / "index.json"
+    if index.exists():
+        raise FileExistsError(index)
     rows = plan["episodes"]
     if {p.name for p in (stage / "episodes").iterdir()} != {r["episode_id"] for r in rows}:
         raise ValueError("incomplete episode set")
     with ThreadPoolExecutor(max_workers=4) as pool:
         entries = list(pool.map(lambda row: audit_episode(stage, row, digest), rows))
     result = {**plan, "episodes": entries, "plan_sha256": digest}
-    print(_sha256(stage / "index.json"))
+    with TemporaryDirectory(dir=stage) as temp:
+        pending = Path(temp) / "index.json"
+        write_json(pending, result)
+        index.hardlink_to(pending)
+    print(_sha256(index))
 
 
 if __name__ == "__main__":
