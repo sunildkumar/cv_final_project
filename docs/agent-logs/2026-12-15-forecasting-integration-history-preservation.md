@@ -1,6 +1,6 @@
 # 2026-12-15 — Forecasting integration; History preservation
 
-PR: pending
+PR: [#81](https://github.com/sunildkumar/cv_final_project/pull/81)
 
 ## Work and tooling
 
