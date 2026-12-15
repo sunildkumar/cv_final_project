@@ -32,10 +32,26 @@ Track that case separately for oracle comparisons.
 
 ## Execution order
 
+**Evaluate the existing cache before encoding any more video.** Start with the
+2 s pairs already available in training and validation scenes. Align cached
+frames with telemetry and check coverage of missed grasps, successful lifts
+and unstable placements. Label review can proceed in parallel.
+
+Fit simple probes on training scenes and measure bottle pose, grasp and tipping
+on held-out validation scenes. Compare pooled features with raw tokens where
+available, using the same clips and simple constant or majority baselines.
+Once labels are ready, compare current-only and actual-future classifiers on
+matched cached windows. Report missing coverage and uncertainty alongside scores.
+
+Record which features preserve useful physical or event information and where
+they fail. Reuse those features and encode only missing windows. If the evidence
+is weak, check alignment and pooling first, then pilot any alternative encoder
+on a small matched subset before committing to a full pass.
+
 | Phase | Work | Decision |
 | --- | --- | --- |
-| P0 · Foundations | A, B | Can we label recoveries and align clips reliably? |
-| P1 · Diagnosis | C, D | Do physical probes and the actual-future oracle reveal useful signal? |
+| P0 · Existing embeddings | C1–C2, cached C3, B4, A, cached D4/D6/D7 | Which representation is worth extending, and what coverage is missing? |
+| P1 · Targeted expansion | B, selected C3, D | Fill justified gaps and repeat the baseline and oracle comparison on the streaming windows. |
 | P2 · Forecasts | E1–E5, G1–G2 | Which predictors preserve that signal? |
 | P3 · Supervision | F | Does guiding the predictor help beyond distilling a classifier directly? |
 | P4 · Validation | H, I | Which effects hold across horizons, scenes and seeds? |
@@ -59,7 +75,7 @@ for fixed comparisons. The backlog does not authorize runs.
 
 ## B. Embedding infrastructure
 
-- [ ] B1. Cache chronological embeddings per rollout, reusing verified clips.
+- [ ] B1. After P0, organize verified clips chronologically and encode only the gaps needed for the selected representation and horizons.
 - [ ] B2. Support configurable observation stride and exact horizon offsets. Flag overlapping current and future clips.
 - [ ] B3. Preserve raw spatiotemporal tokens and pooled embeddings.
 - [ ] B4. Align frame indices with simulator telemetry and event annotations.
