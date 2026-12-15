@@ -195,3 +195,22 @@ entered `sc3-collect-8` at 22:58:57 UTC under PID 3105252, physical UUID
 `GPU-8a91270a-7895-efc2-ee25-18d4439e055e`, and the same source and
 campaign. The worker recorded its owner and began model startup. The new
 board's sustained production rate remains unmeasured.
+
+Floodcity GPU 2 exited with code 1 in part 06 after the exact reset pairing
+check failed on scene 1006, attempt 3. Its first three attempts had the
+same raw first-frame SHA-256, the same realized state SHA-256, and
+positions and velocities that matched the archived initial snapshot
+byte for byte. The failing attempt was still in a temporary directory
+that the collector removed when the check raised. Its mismatching field
+cannot be identified from saved evidence. The failing production log has
+SHA-256 `b5a83a3cdb550a8bffdb590078a54a0bcf2a0ccf084163cb246a4a8a823f9e69`.
+
+The failed part, device marker and log are preserved at
+`/millcreek/home/sunil/cv-bottle-expansion/outputs/failed-collect-8.vCXgVz`.
+The wrapper and worker had exited and both official locks were available.
+The recovery moved only the old claim and marker under both locks.
+Other compute on FC2 was left in place. Both Bumbershoot2 workers had
+already advanced beyond part 06. An eligible new worker can claim it on
+entry, or a separate final queue sweep must cover it after a current
+worker releases. The original part membership and exact pairing check
+remain fixed. Further Floodcity rollout is paused pending review.
