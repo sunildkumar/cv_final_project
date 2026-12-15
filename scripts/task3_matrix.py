@@ -1,0 +1,130 @@
+"""Run the nine Task 3 fits in order, or score their fixed selections separately."""
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+WIDTHS = {"mlp": 384, "rnn": 288, "gru": 128, "transformer": 128}
+
+
+def pilot_manifest(source, destination):
+    """Group the ten calibration scenes solely for disposable wiring checks."""
+    rows = [json.loads(line) for line in source.read_text().splitlines()]
+    if len(rows) != 50 or {r["scene_id"] for r in rows} != set(range(10)):
+        raise ValueError("expected the 50-rollout calibration pilot")
+    splits = ("train",) * 6 + ("val",) * 2 + ("test",) * 2
+    with destination.open("x") as stream:
+        for row in rows:
+            if row["split"] != "pilot":
+                raise ValueError("pilot-only split override")
+            row["split"] = splits[row["scene_id"]]
+            row["path"] = str((source.parent / row["path"]).resolve())
+            print(json.dumps(row), file=stream)
+
+
+def variants():
+    yield "dino", "mlp", 0
+    for model in WIDTHS:
+        for weight in (0, 1):
+            yield "vjepa", model, weight
+
+
+def production_plan(cache):
+    """Bind both merged caches, the source revision and scene assignments."""
+    plan = {"git": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+            "fits": list(variants()), "widths": WIDTHS}
+    reference = None
+    fields = ("episode_id", "scene_id", "scene_sha256", "video_sha256", "split",
+              "first_success_frame", "frames", "fps", "plan_sha256", "receipt_sha256")
+    for folder, encoder in (("dino", "dinov2"), ("vjepa", "vjepa2")):
+        raw = (cache / folder / "manifest.jsonl").read_bytes()
+        rows = [json.loads(line) for line in raw.splitlines()]
+        if Counter(r["scene_id"] for r in rows) != Counter({i: 5 for i in range(200)}):
+            raise ValueError("expected five attempts per production scene")
+        scenes = {}
+        for row in rows:
+            scene = row["scene_id"]
+            expected = "train" if scene < 140 else "val" if scene < 170 else "test"
+            split = "val" if row["split"] == "validation" else row["split"]
+            if split != expected or scenes.setdefault(scene, row["scene_sha256"]) != row["scene_sha256"]:
+                raise ValueError("unexpected scene split or identity")
+            if row["encoder"] != encoder or row["clip_frames"] != 16 or row["stride"] != 16:
+                raise ValueError("unexpected encoder or clip geometry")
+        if len(set(scenes.values())) != 200 or len({r["plan_sha256"] for r in rows}) != 1:
+            raise ValueError("duplicate scenes or mixed collection plans")
+        if len({(r["model_id"], r["revision"]) for r in rows}) != 1:
+            raise ValueError("mixed encoder revisions")
+        episodes = sorted(tuple(r[key] for key in fields) for r in rows)
+        if reference is not None and episodes != reference:
+            raise ValueError("encoder manifests describe different rollouts")
+        reference = episodes
+        plan[folder] = {"sha256": hashlib.sha256(raw).hexdigest(), "revision": rows[0]["revision"]}
+        plan["collection"] = rows[0]["plan_sha256"]
+    return json.dumps(plan, indent=2, sort_keys=True) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", choices=("fit", "test"))
+    parser.add_argument("--cache", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--pilot", action="store_true")
+    parser.add_argument("--device", choices=("cpu", "gpu"), default="gpu")
+    parser.add_argument("--only", help="One variant, e.g. vjepa-gru-1")
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    if args.pilot and (args.output / "plan.json").exists():
+        parser.error("use a separate pilot directory")
+    if not args.pilot:
+        if any(args.output.glob("pilot-*.jsonl")):
+            parser.error("use a separate production directory")
+        frozen = args.output / "plan.json"
+        plan = production_plan(args.cache)
+        if not frozen.exists() and args.stage == "fit":
+            with frozen.open("x") as stream:
+                stream.write(plan)
+        if frozen.read_text() != plan:
+            parser.error("production inputs or source revision changed")
+        if args.stage == "test":
+            for encoder, model, weight in variants():
+                selection = args.output / f"{encoder}-{model}-{weight}" / "selection.json"
+                if not selection.is_file():
+                    parser.error(f"freeze all nine validation selections first, missing {selection}")
+    matched = False
+    failed = []
+    for encoder, model, weight in variants():
+        name = f"{encoder}-{model}-{weight}"
+        if args.only and name != args.only:
+            continue
+        matched = True
+        manifest = args.cache / encoder / "manifest.jsonl"
+        if args.pilot:
+            temporary = args.output / f"pilot-{encoder}.jsonl"
+            if not temporary.exists():
+                pilot_manifest(manifest, temporary)
+            manifest = temporary
+        fit = args.output / name
+        command = [sys.executable, "-m", "cv_final_project.task3_train", args.stage,
+                   "--manifest", str(manifest), "--wandb", "disabled" if args.pilot else "online"]
+        if args.stage == "fit":
+            command.extend(["--output", str(fit), "--device", args.device,
+                            "--encoder", "dinov2" if encoder == "dino" else "vjepa2",
+                            "--backbone", model, "--width", str(WIDTHS[model]), "--depth", "2",
+                            "--weight", str(weight), "--epochs", "2" if args.pilot else "100"])
+        else:
+            command.extend(["--fit", str(fit), "--output", str(args.output / f"{name}-test")])
+        print(" ".join(command), flush=True)
+        if subprocess.run(command).returncode:
+            failed.append(name)
+    if not matched:
+        parser.error("unknown variant")
+    if failed:
+        raise SystemExit(f"failed variants: {failed}")
+
+
+if __name__ == "__main__":
+    main()
