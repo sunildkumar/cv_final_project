@@ -1,0 +1,60 @@
+{
+  "source": "597cfc86b56a1298654a12cda6416e28255c046c",
+  "plan_sha256": "85f884f148ee9c2b0797ea85b3585af3dab12d48b430504309bcae12cf38ea08",
+  "server_uv_lock_sha256": "213c96482edd8416986a445f6a25c7fb4c19b295c3c379640057b86f7db9e8e9",
+  "split_rank_rule": "raw SHA-256 of UTF-8 2026:{group_id}, ties by group_id",
+  "split_rule": "floor(0.70*N) train, through floor(0.85*N) validation, rest test before label filtering",
+  "shard_rule": "round-robin sorted scene IDs independently per split; collect each device's union sorted by scene ID",
+  "workers": [
+    {
+      "host": "bumbershoot1",
+      "index": 0,
+      "uuid": "GPU-9d7d0333-b823-a27a-69fc-70ce1a017cb4",
+      "split_scenes": {
+        "train": [1, 6, 14, 20, 25, 31, 36, 42, 48, 55, 62, 68, 77, 83, 92, 98, 105, 116, 122, 129, 139, 145, 150, 159, 167, 173, 178, 187],
+        "validation": [0, 37, 79, 110, 135, 156],
+        "test": [11, 70, 104, 134, 168, 190]
+      }
+    },
+    {
+      "host": "bumbershoot1",
+      "index": 1,
+      "uuid": "GPU-d6f4515f-7164-b3ca-620a-ac9b718e9219",
+      "split_scenes": {
+        "train": [2, 7, 15, 21, 27, 32, 38, 43, 50, 56, 63, 71, 78, 87, 94, 99, 107, 118, 123, 130, 140, 146, 152, 161, 169, 174, 180, 189],
+        "validation": [12, 47, 86, 112, 136, 160],
+        "test": [49, 73, 106, 142, 182, 191]
+      }
+    },
+    {
+      "host": "bumbershoot1",
+      "index": 2,
+      "uuid": "GPU-f5853a3d-11f2-4eb8-a689-e62bc471e8dc",
+      "split_scenes": {
+        "train": [3, 8, 16, 22, 28, 33, 39, 44, 51, 57, 65, 72, 80, 88, 95, 100, 108, 119, 124, 132, 141, 147, 153, 162, 170, 175, 181, 192],
+        "validation": [13, 53, 89, 114, 138, 179],
+        "test": [61, 84, 117, 154, 183, 194]
+      }
+    },
+    {
+      "host": "bumbershoot1",
+      "index": 3,
+      "uuid": "GPU-f7e4ab6a-cbae-86d5-300c-d0acd872e784",
+      "split_scenes": {
+        "train": [4, 9, 17, 23, 29, 34, 40, 45, 52, 58, 66, 74, 81, 90, 96, 101, 111, 120, 126, 133, 143, 148, 157, 163, 171, 176, 184, 193],
+        "validation": [19, 60, 93, 115, 151, 196],
+        "test": [64, 85, 125, 164, 185, 197]
+      }
+    },
+    {
+      "host": "bumbershoot2",
+      "index": 0,
+      "uuid": "GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6",
+      "split_scenes": {
+        "train": [5, 10, 18, 24, 30, 35, 41, 46, 54, 59, 67, 75, 82, 91, 97, 102, 113, 121, 127, 137, 144, 149, 158, 166, 172, 177, 186, 195],
+        "validation": [26, 76, 109, 131, 155, 198],
+        "test": [69, 103, 128, 165, 188, 199]
+      }
+    }
+  ]
+}

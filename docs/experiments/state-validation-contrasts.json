@@ -1,0 +1,142 @@
+{
+  "zero/pooled/hidden vs one/pooled/direct": [
+    0.009235537582214784,
+    -0.01305242925732789,
+    0.03198811418551573
+  ],
+  "zero/pooled/current_hidden vs one/pooled/direct": [
+    -0.10236730988860133,
+    -0.11800813768428044,
+    -0.08679076128874932
+  ],
+  "zero/grid/hidden vs one/grid/direct": [
+    -0.035815889842170955,
+    -0.05426317947755969,
+    -0.017073064801884922
+  ],
+  "zero/grid/current_hidden vs one/grid/direct": [
+    -0.05745555783269221,
+    -0.07420668190047512,
+    -0.040552138070012525
+  ],
+  "one/pooled/hidden vs one/pooled/direct": [
+    -0.1415115094845138,
+    -0.1723482176305746,
+    -0.11014696768472947
+  ],
+  "one/pooled/hidden vs zero/pooled/hidden": [
+    -0.15074704706672856,
+    -0.17578250483927535,
+    -0.12431316158709899
+  ],
+  "one/pooled/hidden vs one/pooled/refit": [
+    0.013411653173819534,
+    -0.013183688424855799,
+    0.039324885687498416
+  ],
+  "one/pooled/current_hidden vs one/pooled/direct": [
+    -0.2161695696796453,
+    -0.23942380199865265,
+    -0.1921426276421671
+  ],
+  "one/pooled/current_hidden vs zero/pooled/current_hidden": [
+    -0.11380225979104397,
+    -0.13612391915303393,
+    -0.09051033521724361
+  ],
+  "one/pooled/current_hidden vs one/pooled/concat": [
+    -0.03079508475021701,
+    -0.04255746469751597,
+    -0.01951067013700065
+  ],
+  "one/grid/hidden vs one/grid/direct": [
+    -0.08971115710617623,
+    -0.10685761329440792,
+    -0.07347178412622993
+  ],
+  "one/grid/hidden vs zero/grid/hidden": [
+    -0.05389526726400528,
+    -0.07827778313198377,
+    -0.030224036712198175
+  ],
+  "one/grid/hidden vs one/grid/refit": [
+    0.0016530567012888267,
+    -0.01655895948685396,
+    0.019808635749197927
+  ],
+  "one/grid/current_hidden vs one/grid/direct": [
+    -0.10470902975538676,
+    -0.12303343119144437,
+    -0.08656131986358528
+  ],
+  "one/grid/current_hidden vs zero/grid/current_hidden": [
+    -0.04725347192269455,
+    -0.06514094296724188,
+    -0.02945182532074471
+  ],
+  "one/grid/current_hidden vs one/grid/concat": [
+    -0.029074485173057087,
+    -0.060478990917329355,
+    -0.00024073788839654728
+  ],
+  "hundred/pooled/hidden vs one/pooled/direct": [
+    -0.2197817818015088,
+    -0.2631177230147317,
+    -0.18127985538439198
+  ],
+  "hundred/pooled/hidden vs zero/pooled/hidden": [
+    -0.22901731938372358,
+    -0.2718957685067223,
+    -0.19104108626274802
+  ],
+  "hundred/pooled/hidden vs hundred/pooled/refit": [
+    0.013903218086866266,
+    -0.012726592059991375,
+    0.03964910791745593
+  ],
+  "hundred/pooled/current_hidden vs one/pooled/direct": [
+    -0.31343042277366645,
+    -0.35404772561589165,
+    -0.27398903154567555
+  ],
+  "hundred/pooled/current_hidden vs zero/pooled/current_hidden": [
+    -0.21106311288506507,
+    -0.25236769224681754,
+    -0.17428494996379906
+  ],
+  "hundred/pooled/current_hidden vs hundred/pooled/concat": [
+    -0.02565576330557903,
+    -0.03662256972170491,
+    -0.015389971594899247
+  ],
+  "hundred/grid/hidden vs one/grid/direct": [
+    -0.16894972308507952,
+    -0.1996973218627285,
+    -0.14178492668852127
+  ],
+  "hundred/grid/hidden vs zero/grid/hidden": [
+    -0.1331338332429086,
+    -0.1693684866404468,
+    -0.10060088567057442
+  ],
+  "hundred/grid/hidden vs hundred/grid/refit": [
+    0.031795164969149976,
+    0.01187928479120535,
+    0.051714693189587435
+  ],
+  "hundred/grid/current_hidden vs one/grid/direct": [
+    -0.19605132863378621,
+    -0.23137524617548352,
+    -0.1663197967223259
+  ],
+  "hundred/grid/current_hidden vs zero/grid/current_hidden": [
+    -0.138595770801094,
+    -0.17147095577181334,
+    -0.11046519516324843
+  ],
+  "hundred/grid/current_hidden vs hundred/grid/concat": [
+    -0.01724583214980711,
+    -0.048704011461919154,
+    0.013092068202886943
+  ]
+}

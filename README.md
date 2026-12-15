@@ -8,6 +8,8 @@ format remain undecided.
 [Course project requirements](https://www.sainingxie.com/cv-fall2026/project/)
 and [agent instructions](AGENTS.md).
 
+See the [continuous bottle forecasting backlog](docs/bottle-forecasting-backlog.md) for proposed experiments and evaluation criteria.
+
 For research planning and approved GPU coordination, invoke
 `$research-gpu-orchestration` in Codex from this repository. The
 [project-local skill](.agents/skills/research-gpu-orchestration/SKILL.md)
@@ -117,3 +119,11 @@ now contains all 1,073 production rollouts, including task 4. See the
 verified Hub revision and recorded server evidence. Downstream experiments may
 filter task 4 as agreed: that leaves 923 videos, distinct from the earlier
 900-video quota-selected subset. Experimental splits remain unassigned.
+
+The [grouped forecasting protocol](docs/libero-grouped-forecasting.md) freezes
+647 training, 137 validation and 139 test trajectories across the nine eligible
+tasks, keeping repeated initial states together. It provides a single-video
+fitting gate, all four architectures at 10/25/100% label budgets, W&B tracking
+and a separate validation-selected test comparison. These assignments apply
+downstream; the published dataset remains unchanged. Real pretrained-feature
+training results still require Sunil's GPU execution.

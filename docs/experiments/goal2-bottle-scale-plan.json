@@ -1,0 +1,77 @@
+{
+  "protocol": "goal2-bottle-scale-v1",
+  "scene_count": 913,
+  "allocation": {
+    "train": [
+      200,
+      760,
+      [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      14
+    ],
+    "test": [
+      760,
+      910,
+      [
+        0,
+        1,
+        2
+      ],
+      14
+    ],
+    "smoke": [
+      910,
+      913,
+      [
+        0,
+        4,
+        3
+      ],
+      1
+    ]
+  },
+  "workers": [
+    {
+      "host": "bumbershoot1",
+      "index": 0,
+      "uuid": "GPU-9d7d0333-b823-a27a-69fc-70ce1a017cb4"
+    },
+    {
+      "host": "bumbershoot1",
+      "index": 1,
+      "uuid": "GPU-d6f4515f-7164-b3ca-620a-ac9b718e9219"
+    },
+    {
+      "host": "bumbershoot1",
+      "index": 2,
+      "uuid": "GPU-f5853a3d-11f2-4eb8-a689-e62bc471e8dc"
+    },
+    {
+      "host": "bumbershoot2",
+      "index": 1,
+      "uuid": "GPU-78f61f97-3526-216d-f682-95adf299afe8"
+    },
+    {
+      "host": "bumbershoot2",
+      "index": 0,
+      "uuid": "GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6"
+    }
+  ],
+  "server_uv_lock_sha256": "213c96482edd8416986a445f6a25c7fb4c19b295c3c379640057b86f7db9e8e9",
+  "reference_manifests": {
+    "production/manifest.jsonl": "1add7bc382e4d35a5913178346004ed52ecbd209f25245aaa194c4a94978e6db",
+    "smoke/manifest.jsonl": "7079ae2f631dc413f19b55338bdf5df3cd7e8f086ebc38d5a0eb935c020f480c",
+    "smoke-4090/manifest.partial.jsonl": "daf051f48bdd28b8e961c3db0659dbcb9527280377b4b581235cff83a3575d42"
+  },
+  "free_delta": {
+    "wine_bottle_1": 0.04,
+    "akita_black_bowl_1": 0.02,
+    "cream_cheese_1": 0.02,
+    "plate_1": 0.02
+  }
+}

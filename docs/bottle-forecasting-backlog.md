@@ -1,0 +1,146 @@
+# Continuous event forecasting for LIBERO bottle placement
+
+Can a model watching a robot place a wine bottle anticipate failure or completion?
+We want to answer three questions in order.
+
+1. How much does **seeing the actual future** help compared with seeing only the current clip?
+2. How much of that benefit survives when a model **predicts the future embedding**?
+3. Can **task-aware supervision** help the predictor preserve the information needed to distinguish outcomes?
+
+This backlog covers proposed work under the streaming protocol. Earlier experiments
+selected clips relative to a known release and classified placement stability.
+They answer a narrower question and do not count as completed streaming experiments.
+
+## Prediction rule
+
+At each observation time `t`, encode the latest 16 frames (0.8 s at 20 Hz).
+Predict the embedding of the clip ending at `t + H`. Feed the current and predicted
+embeddings to **one classifier shared across all observation times** for that
+model and horizon. The classifier never needs to know when release will occur.
+
+| Target | What happens in (t, t + H] |
+| --- | --- |
+| Continue | No terminal event occurs and the full interval is observed. |
+| Fail | The first terminal event is a failure. |
+| Complete | The first terminal event is a confirmed stable placement. |
+
+For example, with a 2 s horizon and completion at 6.5 s, an observation at 4 s
+gets **continue** and one at 5 s gets **complete**. Stop sampling at the terminal
+event. If footage ends early without a confirmed event, leave the target unknown.
+A known event can establish the label even when the actual future clip is missing.
+Track that case separately for oracle comparisons.
+
+## Execution order
+
+| Phase | Work | Decision |
+| --- | --- | --- |
+| P0 · Foundations | A, B | Can we label recoveries and align clips reliably? |
+| P1 · Diagnosis | C, D | Do physical probes and the actual-future oracle reveal useful signal? |
+| P2 · Forecasts | E1–E5, G1–G2 | Which predictors preserve that signal? |
+| P3 · Supervision | F | Does guiding the predictor help beyond distilling a classifier directly? |
+| P4 · Validation | H, I | Which effects hold across horizons, scenes and seeds? |
+| Stretch | E6–E8, remaining C and G variants | Pursue alternatives where earlier evidence warrants them. |
+
+Start with H = 2 s. Collect evaluation artifacts throughout. Before each fit,
+record data and cache versions, scene splits, baselines, metrics, seeds, budget,
+stopping rule and validation checkpoint selection. Reserve fresh test scenes
+for fixed comparisons. The backlog does not authorize runs.
+
+## A. Dataset and task definition
+
+- [ ] A1. Include all rollouts, including missed grasps, tips, off-target drops and unstable placements. Retain failure subtypes for analysis.
+- [ ] A2. Detect distinct closing attempts near the bottle using gripper commands, opening, contact and lift. Reset the miss count on a confirmed lift.
+- [ ] A3. Compare three consecutive misses, the first unrecovered miss and timeout. Measure later recoveries and inspect cases with no attempt. Decide how to handle time limits before fitting.
+- [ ] A4. Review 30–50 annotated videos covering detections, recoveries, ambiguous cases and suspected misses. Record disagreements.
+- [ ] A5. Freeze terminal event definitions, confirmation times and tie handling. Generate the three targets above, allowing recovery before a terminal event.
+- [ ] A6. Use the same H for the future clip endpoint and the classification window.
+- [ ] A7. Keep all attempts from a scene in one split. Audit class frequencies, temporal shortcuts and leakage from release or episode length.
+- [ ] A8. Count missing future clips by outcome and horizon. Compare oracle and baseline on identical eligible windows and report full streaming coverage separately.
+
+## B. Embedding infrastructure
+
+- [ ] B1. Cache chronological embeddings per rollout, reusing verified clips.
+- [ ] B2. Support configurable observation stride and exact horizon offsets. Flag overlapping current and future clips.
+- [ ] B3. Preserve raw spatiotemporal tokens and pooled embeddings.
+- [ ] B4. Align frame indices with simulator telemetry and event annotations.
+- [ ] B5. Build trajectory loaders with causal inputs, terminal masks and explicit missing-target handling.
+
+## C. Representation quality
+
+- [ ] C1. Compare raw and mean-centered cosine similarity, within- versus between-trajectory distances, variance and effective dimensionality. Visualize trajectories by outcome. Estimate centering on training scenes.
+- [ ] C2. Probe bottle position and orientation, gripper position and opening, grasp, tipping and cabinet support. Fit on real embeddings and evaluate the same probes on real and predicted futures against matched telemetry.
+- [ ] C3. Compare V-JEPA 2 mean pooling, learned attention pooling, raw-token Transformers and embedding differences. Consider DINOv2/DINOv3 image features and fine-tuned V-JEPA 2 if probes expose limitations.
+
+## D. Classification baselines and oracle
+
+| ID | Approach | Input |
+| --- | --- | --- |
+| D1 | Majority class | Training class frequencies |
+| D2 | Temporal shortcut check | Elapsed time only |
+| D3 | Single-frame classifier | Latest image embedding |
+| D4 | Current-only MLP | Current pooled embedding |
+| D5 | Direct Transformer | Raw current tokens |
+| D6 | Persistence control | Current embedding twice |
+| D7 | Ground-truth (GT) oracle | Current and actual future embeddings |
+| D8 | Future-only oracle | Actual future embedding |
+
+Match classifier capacity and training budget where possible. D6 and D7 isolate
+the effect of substituting the true future in the same input shape. D7 and D8
+require future footage and serve only as diagnostics.
+
+## E. Future embedding predictors
+
+- [ ] E1. Copy the current embedding unchanged.
+- [ ] E2. Predict a residual with an MLP over the pooled current embedding.
+- [ ] E3. Predict a pooled future embedding from raw current tokens with a Transformer.
+- [ ] E4. Predict the full future token grid with a token-to-token Transformer.
+- [ ] E5. Sample futures from a conditional variational autoencoder (CVAE) using only current information at inference. Compare mean embeddings, mean class probabilities and distribution statistics.
+- [ ] E6. Adapt pretrained JEPA predictive components to forecasting.
+- [ ] E7. Propagate Transformer memory tokens between clips.
+- [ ] E8. Propagate a gated recurrent unit (GRU) hidden state between clips.
+
+## F. Task-aware embedding prediction
+
+- [ ] F1. Establish standard embedding mean squared error (MSE).
+- [ ] F2. Weight feature errors by the linear oracle's future-feature importance.
+- [ ] F3. Add KL divergence between frozen oracle predictions using actual versus predicted future features. Allow gradients through the predicted input.
+- [ ] F4. Match intermediate activations of a multilayer oracle.
+- [ ] F5. Add auxiliary prediction of future physical state from simulator labels.
+- [ ] F6. Combine reconstruction, oracle distillation and physical supervision.
+- [ ] F7. Distill a current-only classifier directly to isolate the contribution of explicit embedding prediction.
+
+Train teachers on training scenes only. Check for over-specialization to the
+teacher with independent downstream classifiers and physical probes.
+
+## G. Downstream training strategy
+
+- [ ] G1. Freeze the predictor and fit a new classifier.
+- [ ] G2. Substitute predicted futures into the frozen GT classifier.
+- [ ] G3. Fit the classifier, then jointly fine-tune both stages.
+- [ ] G4. Optimize classification and forecasting jointly from initialization.
+- [ ] G5. Compare current plus predicted future against predicted future alone.
+
+## H. Scaling and ablations
+
+- [ ] H1. Compare aligned horizons of 0.5, 1, 2, 3 and 4 s. The 0.5 s setting shares 6 of 16 frames between clips at 20 Hz.
+- [ ] H2. Compare original and expanded training sets on common held-out scenes.
+- [ ] H3. Vary model width and depth.
+- [ ] H4. Vary observation clip duration.
+- [ ] H5. Test historical context and propagated state.
+- [ ] H6. Sweep auxiliary loss weights.
+- [ ] H7. Compare class-balanced sampling and weighted loss. Keep evaluation prevalence natural.
+- [ ] H8. Check regularization and training duration against validation curves.
+- [ ] H9. Replicate selected comparisons across seeds.
+
+## I. Evaluation and visualization
+
+- [ ] I1. Use macro-F1 as the proposed primary metric and report balanced accuracy.
+- [ ] I2. Report class counts, per-class precision and recall, and confusion matrices.
+- [ ] I3. Measure warning time before failure alongside the fraction of failures warned about.
+- [ ] I4. Measure false alarms per rollout with a fixed rule for repeated alerts.
+- [ ] I5. Break down results by failure mode, including missed grasps.
+- [ ] I6. Plot performance against forecast horizon with coverage and class prevalence.
+- [ ] I7. Inspect training and validation curves for underfitting and overfitting.
+- [ ] I8. Visualize predicted versus actual embedding trajectories.
+- [ ] I9. Render streaming examples with class probabilities, warning times and confirmed events.
+- [ ] I10. Bootstrap paired differences by scene to keep related rollouts and windows together.

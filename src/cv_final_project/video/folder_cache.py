@@ -181,7 +181,7 @@ def _folder_examples(folder, fps, ranges, cutoff):
     return examples
 
 
-def _read_clips(video, ranges, frames_per_clip):
+def _read_clips(video, ranges, frames_per_clip, *, intra_only=False):
     if any(end - start + 1 != frames_per_clip for start, end in ranges):
         raise ValueError(f"encoder requires {frames_per_clip} real frames per clip: {video.path}")
     indices = {i - video.frame_offset for start, end in ranges for i in range(start, end + 1)}
@@ -198,11 +198,15 @@ def _read_clips(video, ranges, frames_per_clip):
                 raise ValueError(f"expected exactly one video stream: {video.path}")
             for index, frame in enumerate(container.decode(container.streams.video[0])):
                 count = index + 1
+                if intra_only and (not frame.key_frame or frame.pict_type != av.video.frame.PictureType.I):
+                    raise ValueError(f"expected intra-only video at frame {index}: {video.path}")
                 if frame.pts is None or frame.time_base is None:
                     raise ValueError(f"missing frame timestamp: {video.path}")
                 time_base = Fraction(frame.time_base)
                 pts = frame.pts * time_base
                 if first_pts is None:
+                    if intra_only and pts != 0:
+                        raise ValueError(f"expected zero-based timestamp: {video.path}")
                     first_pts = pts
                 elif pts <= previous_pts or abs(pts - first_pts - index / video.fps) >= time_base:
                     raise ValueError(f"frame cadence mismatch at frame {index}: {video.path}")

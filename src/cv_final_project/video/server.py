@@ -112,7 +112,7 @@ def ensure_assets(output, revision="main"):
     return report
 
 
-def write_rgb_video(path, frames, fps):
+def write_rgb_video(path, frames, fps, *, intra_only=False):
     """Write one recorded RGB episode, including initial and final observations."""
     frames = np.asarray(frames)
     if frames.ndim != 4 or frames.dtype != np.uint8 or frames.shape[-1] != 3 or len(frames) < 1:
@@ -124,6 +124,8 @@ def write_rgb_video(path, frames, fps):
         stream.width, stream.height = frames.shape[2], frames.shape[1]
         stream.pix_fmt = "yuv420p"
         stream.options = {"crf": "18"}
+        if intra_only:
+            stream.options = {"g": "1", "bf": "0", "tune": "zerolatency", "qp": "18", "threads": "2"}
         for index, rgb in enumerate(frames):
             frame = av.VideoFrame.from_ndarray(rgb, format="rgb24")
             frame.pts, frame.time_base = index, Fraction(1, fps)

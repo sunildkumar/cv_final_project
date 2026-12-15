@@ -43,18 +43,25 @@ class FrozenVJEPAEncoder:
         result.model_id, result.revision = model_id, sha
         return result
 
-    def encode(self, clips):
-        """uint8 [N,C,F,H,W] -> detached CPU float32 [N,D]."""
+    def encode(self, clips, *, tokens=False):
+        """uint8 [N,C,F,H,W] -> detached CPU float32 [N,D] or raw [N,T,D]."""
+        outputs = []
+        for features in self.token_batches(clips):
+            output = features.float() if tokens else features.float().mean(dim=1)
+            outputs.append(output.cpu().numpy())
+        return np.concatenate(outputs)
+
+    def token_batches(self, clips):
+        """Yield detached device tensors [N,tokens,D] in native encoder order."""
         import torch
         clips = np.asarray(clips)
         if clips.ndim != 5 or clips.dtype != np.uint8 or clips.shape[1] != 3:
             raise ValueError("encoder expects uint8 RGB clips [N,3,F,H,W]")
         if min(clips.shape) < 1 or clips.shape[2] != self.frames_per_clip:
             raise ValueError(f"encoder requires {self.frames_per_clip} sampled frames per clip")
-        outputs = []
         self.model.eval()
-        with torch.no_grad():
-            for start in range(0, len(clips), self.clip_batch_size):
+        for start in range(0, len(clips), self.clip_batch_size):
+            with torch.no_grad():
                 # Processor takes [F,C,H,W] per video; time sampling stays in our loader.
                 videos = [torch.from_numpy(np.ascontiguousarray(c.transpose(1, 0, 2, 3)))
                           for c in clips[start:start + self.clip_batch_size]]
@@ -65,15 +72,14 @@ class FrozenVJEPAEncoder:
                     raise ValueError("expected encoder token tensor [N,tokens,D]; checkpoint adapter needs review")
                 if features.shape[1] == 0 or not torch.isfinite(features).all():
                     raise ValueError("encoder returned empty/nonfinite features")
-                outputs.append(features.float().mean(dim=1).cpu().numpy())
-        return np.concatenate(outputs)
+            yield features
 
 
-def cache_features(manifest, config: WindowConfig, split, encoder, output, max_windows=None):
+def cache_features(manifest, config: WindowConfig, split, encoder, output, max_windows=None, *, episode_ids=None):
     """One file/window, no video-wide pooling, exact provenance, no silent overwrites."""
     if max_windows is not None and (type(max_windows) is not int or max_windows < 1):
         raise ValueError("max_windows must be positive")
-    dataset = VideoWindowDataset(manifest, config, split)
+    dataset = VideoWindowDataset(manifest, config, split, episode_ids=episode_ids)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     count = len(dataset) if max_windows is None else min(max_windows, len(dataset))
@@ -94,6 +100,8 @@ def cache_features(manifest, config: WindowConfig, split, encoder, output, max_w
         records.append({"file": filename, "episode_id": sample["episode_id"],
                         "window_start_frame": sample["window_start_frame"], "observed_shape": list(observed.shape),
                         "valid_future_targets": int(mask.sum())})
+        if episode_ids is not None:
+            records[-1]["payload_sha256"] = hashlib.sha256((output / filename).read_bytes()).hexdigest()
     packages = {}
     for name in ("numpy", "av", "torch", "transformers", "torchvision"):
         try:

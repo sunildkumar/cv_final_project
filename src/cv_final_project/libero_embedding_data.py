@@ -58,7 +58,7 @@ class LiberoEmbeddingDataset(CachedEmbeddingDataset):
     """
 
     def __init__(self, source_manifest, cache_manifests, *, split,
-                 split_manifest=None, target_manifest=None, require_future=False):
+                 split_manifest=None, target_manifest=None, require_future=False, payload_hashes=None):
         _, source_digest = read_json(source_manifest)
         try:
             episodes, dataset_source = read_manifest(source_manifest)
@@ -107,12 +107,22 @@ class LiberoEmbeddingDataset(CachedEmbeddingDataset):
                 expected = {"episode_id": episode_id, "task": episode.task, "camera": episode.camera,
                             "window_start_frame": start, "cutoff_seconds": episode.timestamps[cutoff],
                             "observed_times": observed_times, "future_times": future_times, "future_mask": mask}
-                rows.append({"file": payload_path(path.parent, window.get("file")), "metadata": metadata,
-                             "expected": expected, "observed_shape": shape,
-                             "future_shape": (len(config.future_offsets_seconds), shape[1]),
-                             "original_split": original_split,
-                             "episode_interval": (str(Path(episode.video_path).resolve()), episode.video_offset_seconds,
-                                                  episode.video_offset_seconds + episode.timestamps[-1])})
+                row = {
+                    "file": payload_path(path.parent, window.get("file")), "metadata": metadata,
+                    "expected": expected, "observed_shape": shape,
+                    "future_shape": (len(config.future_offsets_seconds), shape[1]),
+                    "original_split": original_split,
+                    "episode_interval": (
+                        str(Path(episode.video_path).resolve()), episode.video_offset_seconds,
+                        episode.video_offset_seconds + episode.timestamps[-1],
+                    ),
+                }
+                if payload_hashes is not None:
+                    sha = payload_hashes.get(sample_id)
+                    if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+                        raise ValueError(f"missing or invalid cache payload checksum for {sample_id}")
+                    row["payload_sha256"] = sha
+                rows.append(row)
         self._initialize(rows, profiles, digests, split, split_manifest, target_manifest, require_future)
         self.provenance["source_manifest_sha256"] = source_digest
         self.provenance["dataset_source"] = dataset_source

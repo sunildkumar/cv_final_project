@@ -31,6 +31,10 @@ def test_frozen_encoder_chunking_pooling_dtype_and_no_grad():
     encoder = FrozenVJEPAEncoder(model, TestProcessor(), device="cpu", clip_batch_size=1, frames_per_clip=2)
     clips = np.full((3, 3, 2, 8, 8), 100, dtype=np.uint8)
     result = encoder.encode(clips)
+    tokens = encoder.encode(clips, tokens=True)
+    assert tokens.shape == (3, 2, 4)
+    np.testing.assert_allclose(tokens[:, 1]-tokens[:, 0], 1, atol=1e-6)
+    np.testing.assert_array_equal(tokens.mean(1), result)
     assert result.shape == (3, 4) and result.dtype == np.float32
     assert not model.training and all(not p.requires_grad for p in model.parameters())
     assert all(p.grad is None for p in model.parameters())
