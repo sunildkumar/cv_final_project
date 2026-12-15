@@ -274,3 +274,41 @@ binds the exact files, split and cohort coverage, outcomes, and terminal
 subtypes. Select the H2 legacy training cohort from the exact v1 episode
 register bound by the plan. Both training conditions use the same expanded
 validation episodes and matched windows.
+
+From an approved clean checkout on the named host, set the shell variables
+to the reviewed source, accepted artifact paths and digests, and admitted
+device. First obtain the condition-and-seed qualification receipt.
+
+```bash
+bash scripts/bottle-scale-followups-worker.sh "$stage" "$release" "$source" "$host" "$gpu" "$uuid" \
+    "$condition" "$seed" qualify "$index_sha256" "$events_sha256" "$labels_sha256" "$audit_sha256" none
+```
+
+Review `$stage/$condition-seed$seed-qualification/qualified.json` and the
+corresponding `receipts/$condition-seed$seed-qualify` records. The proof
+must show each component changed model parameters, produced finite
+validation scores and fit within the admitted device budget. After review,
+pin the proof hash and dispatch that matching condition and seed.
+
+```bash
+proof=$(sha256sum "$stage/$condition-seed$seed-qualification/qualified.json" | cut -d' ' -f1)
+bash scripts/bottle-scale-followups-worker.sh "$stage" "$release" "$source" "$host" "$gpu" "$uuid" \
+    "$condition" "$seed" fit "$index_sha256" "$events_sha256" "$labels_sha256" "$audit_sha256" "$proof"
+```
+
+The worker checks the current physical UUID, locks, occupancy, pinned
+source and software lock, and existing proof before fitting. Save the
+common run root with one `$condition-seed$seed` output per fit. Replay
+the existing run archives and produce the paired comparison in the locked
+training environment.
+
+```bash
+python -m cv_final_project.bottle_scale_followups_summary "$stage" > "$stage/summary.json"
+```
+
+Use the per-arm `predictor.jsonl`, `duplicate.jsonl`, `forecast.jsonl`
+and `oracle.jsonl` or `direct.jsonl` histories to compare learning curves
+by capacity, training size and seed. W&B uses the same condition and arm
+keys for epoch metrics. Compare train-to-validation gaps and whether
+validation loss is still improving by the fixed final epoch. Treat any
+late-epoch degradation as a result under the fixed training budget.
