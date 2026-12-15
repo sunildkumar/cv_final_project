@@ -163,7 +163,13 @@ def summarize(root):
                 ):
                     raise ValueError(f"invalid {arm} probabilities at {path}")
                 predictions[arm][seed] = values.argmax(axis=1)
-    return dict(bootstrap(reference["target"], reference["scene"], predictions), runs=runs)
+    summary = bootstrap(reference["target"], reference["scene"], predictions)
+    for arm, method in summary["methods"].items():
+        for seed, metrics in method["per_seed"].items():
+            np.testing.assert_allclose(
+                metrics["macro_f1"], runs[seed][arm]["validation"]["macro_f1"], atol=1e-12, rtol=0,
+            )
+    return dict(summary, runs=runs)
 
 
 def bootstrap(target, scene, predictions, draws=BOOTSTRAP_DRAWS):
@@ -219,14 +225,17 @@ def main():
     args.output.mkdir(exist_ok=False, parents=True)
     config = static_config(40, args.seed)
     del config["profiles"]["current"]
-    config["profiles"]["oracle"].update(kind="linear", trial=None)
+    oracle_profile = config["profiles"]["oracle"]
+    oracle_profile.update(kind="linear", trial=None)
+    for unused in ("width", "depth", "dropout"):
+        del oracle_profile["cfg"][unused]
     config.update(
         git=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         global_sha256=digest, torch=str(torch.__version__), device="cpu", threads=torch.get_num_threads(),
         training_windows=int(raw["train"].sum()), validation_windows=len(membership["row"]),
         split_scenes=coverage["split_scenes"], objectives=list(CONTROLS),
         weighting="centered L2 magnitude across the three logits for the future columns, mean one",
-        shuffle_seed=args.seed,
+        shuffle_seed=args.seed, selection="fixed final epochs",
     )
     save_json(args.output / "config.json", config)
     save_json(args.output / "coverage.json", coverage)
