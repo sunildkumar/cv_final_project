@@ -3,6 +3,7 @@
 from collections import Counter
 from functools import lru_cache
 import hashlib
+import os
 
 import numpy as np
 import torch
@@ -10,7 +11,6 @@ from torch import nn
 from torch.utils.data import Dataset
 
 HORIZON = 64
-OFFSET = HORIZON // 16
 
 
 class Block(nn.Module):
@@ -31,11 +31,11 @@ class Block(nn.Module):
 
 
 class TokenHead(nn.Module):
-    def __init__(self, auxiliary=False, width=1024, heads=16, dropout=.1):
+    def __init__(self, auxiliary=False, width=1024, heads=16, dropout=.1, depth=2):
         super().__init__()
         self.cls = nn.Parameter(torch.empty(1, 1, width))
         nn.init.normal_(self.cls, std=.02)
-        self.blocks = nn.Sequential(Block(width, heads, dropout), Block(width, heads, dropout))
+        self.blocks = nn.Sequential(*(Block(width, heads, dropout) for _ in range(depth)))
         self.norm = nn.LayerNorm(width)
         self.classifier = nn.Linear(width, 1)
         # Construct last so adding the auxiliary task never changes shared initialization.
@@ -53,11 +53,12 @@ class TokenHead(nn.Module):
 
 
 class PooledHead(nn.Module):
-    def __init__(self, width=1024, hidden=4528, dropout=.1):
+    def __init__(self, width=1024, hidden=4528, dropout=.1, depth=2):
         super().__init__()
-        self.layers = nn.Sequential(nn.Linear(width, hidden), nn.GELU(), nn.Dropout(dropout),
-                                    nn.Linear(hidden, hidden), nn.GELU(), nn.Dropout(dropout),
-                                    nn.Linear(hidden, 1))
+        layers = []
+        for i in range(depth):
+            layers.extend((nn.Linear(width if i == 0 else hidden, hidden), nn.GELU(), nn.Dropout(dropout)))
+        self.layers = nn.Sequential(*layers, nn.Linear(hidden, 1))
 
     def forward(self, x):
         return self.layers(x).squeeze(-1), None
@@ -75,17 +76,20 @@ def shared_digest(model):
     return digest.hexdigest()
 
 
-def examples(rows):
+def examples(rows, horizon=HORIZON):
     """One record per active clip. Classification and auxiliary masks are explicit."""
+    if horizon not in (16, 32, 64, 96):
+        raise ValueError("unsupported horizon")
+    offset = horizon // 16
     result = []
     for row in rows:
         n, onset = row["frames"], row["onset_frame"]
         for i, f in enumerate(range(15, n - 1, 16)):
-            valid = f + HORIZON < n
+            valid = f + horizon < n
             result.append(dict(episode_id=row["episode_id"], cutoff_frame=f, index=i,
-                               label=int(onset is not None and f + HORIZON >= onset),
+                               label=int(onset is not None and f + horizon >= onset),
                                before=onset is None or f < onset, valid=valid,
-                               pair=valid and i + OFFSET < n // 16))
+                               offset=offset, pair=valid and i + offset < n // 16))
     return result
 
 
@@ -103,6 +107,13 @@ def weights(records):
 @lru_cache(maxsize=128)
 def mapped(path):
     return np.load(path, mmap_mode="r", allow_pickle=False)
+
+
+def release_pages(path):
+    """Best-effort Linux hint for disposable local pages, preserving the shared base cache."""
+    if hasattr(os, "posix_fadvise"):
+        with open(path, "rb") as stream:
+            os.posix_fadvise(stream.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
 
 
 class Clips(Dataset):
@@ -132,9 +143,17 @@ class Clips(Dataset):
     def __getitem__(self, index):
         r = self.records[index]
         e, i = r["episode_id"], r["index"]
-        array = self.means[e] if self.arm == "pooled" else mapped(self.rows[e]["path"])
+        row = self.rows[e]
+        local = row.get("local_extra", False) and self.arm != "pooled"
+        if local:
+            array = np.load(row["path"], mmap_mode="r", allow_pickle=False)
+        else:
+            array = self.means[e] if self.arm == "pooled" else mapped(row["path"])
         item = dict(index=index, x=torch.from_numpy(array[i].copy()), label=float(r["label"]),
                     weight=self.weights[index], pair=r["pair"])
         if self.arm == "aux":
-            item["future"] = torch.from_numpy(array[i + OFFSET if r["pair"] else i].copy())
+            item["future"] = torch.from_numpy(array[i + r["offset"] if r["pair"] else i].copy())
+        if local:
+            del array
+            release_pages(row["path"])
         return item
