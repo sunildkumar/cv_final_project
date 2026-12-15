@@ -13,15 +13,15 @@ They answer a narrower question and do not count as completed streaming experime
 
 ## Progress on December 15, 2026
 
-**Next decision — when should an unsuccessful grasp count as terminal failure?**
-No missed-grasp rule has been adopted. The held-out test scenes remain sealed.
+**Next experiment — forecast embeddings and measure how much of the oracle gain survives.**
+Use the first confirmed pre-release miss without a later lift. The held-out test scenes remain sealed.
 
 - [x] [Pilot on cached features](experiments/bottle-cache-pilot.md) · Six probes on 7,309 training and 1,485 validation windows. For the MLP, validation bottle error was 3.57 cm with global pooling, 3.31 cm with a 4×4 grid and 3.08 cm with attention. Keep the raw tokens so pooling can change.
 - [x] [Grasp detector and review queue](experiments/bottle-grasp-audit.md) · Sunil reviewed 3 of 30 clips. The [15 cm detector comparison](experiments/bottle-continuous-cache.md#human-review) matches the three observed sequences. The 10 cm detector missed one attempt.
 - [x] [Expanded event inventory](experiments/bottle-continuous-cache.md#candidate-events) · The 15 cm detector flagged three misses in only 40 of 2,030 missed-lift rollouts. One additional rollout (scene 693, attempt 4) recovered after three flags and finished upright.
 - [x] [Raw extraction and receipt audit](experiments/bottle-continuous-cache.md) · All 3,500 training and 150 validation rollouts are present. Reused 38,834 clips and encoded 49,729. All ten workers exited successfully. All 73 sampled reused rows matched bitwise.
 - [x] [Cache ready](experiments/bottle-continuous-cache.md#published-artifacts) · Verified all raw file hashes, both pooled file hashes, all row mappings and pair counts at five horizons. Checked both reductions against raw tokens on 12 clips.
-- [ ] After review, freeze A5, audit A7–A8, then compare current only, persistence and GT on matched 2 s windows (D4/D6/D7). There are 71,105 training and 2,858 validation pairs before label and terminal filtering. The horizon ablation and streaming model fits are pending.
+- [x] [Two-second pilot](experiments/bottle-stream-pilot.md) · D1/D2/D4/D6/D7 complete on 33,043 training and 1,429 validation windows. Validation macro-F1 was 80.6% for current and 94.0% for current plus true future. Predicted futures and other horizons remain pending.
 
 ## Prediction rule
 
@@ -80,7 +80,7 @@ for fixed comparisons. The backlog does not authorize runs.
 - [x] A2. Detect distinct closing attempts near the bottle using gripper commands, opening, contact and lift. Reset the miss count on a confirmed lift.
 - [ ] A3. Compare three consecutive misses, the first unrecovered miss and timeout. Measure later recoveries and inspect cases with no attempt. Decide how to handle time limits before fitting.
 - [ ] A4. Review 30–50 annotated videos covering detections, recoveries, ambiguous cases and suspected misses. Record disagreements.
-- [ ] A5. Freeze terminal event definitions, confirmation times and tie handling. Generate the three targets above, allowing recovery before a terminal event.
+- [x] A5. Freeze terminal event definitions, confirmation times and tie handling. Generate the three targets above, allowing recovery before a terminal event.
 - [x] A6. Use the same H for the future clip endpoint and the classification window.
 - [ ] A7. Keep all attempts from a scene in one split. Audit class frequencies, temporal shortcuts and leakage from release or episode length.
 - [ ] A8. Count missing future clips by outcome and horizon. Compare oracle and baseline on identical eligible windows and report full streaming coverage separately.
