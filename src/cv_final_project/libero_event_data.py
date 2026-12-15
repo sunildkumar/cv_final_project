@@ -13,6 +13,8 @@ from .video.collection import digest
 def verify_bundle(path):
     path = Path(path).resolve()
     bundle = read_json(path)
+    if bundle.get("schema_version") != 2:
+        raise ValueError("grouped bundle requires payload checksums; bind caches into a fresh directory")
     pairs = [(bundle["protocol"], bundle["protocol_sha256"]), (bundle["source"], bundle["source_sha256"]),
              (bundle["target"], bundle["target_sha256"])] + list(zip(bundle["caches"], bundle["cache_sha256s"], strict=True))
     for file, sha in pairs:
@@ -35,8 +37,9 @@ class EventDataset(Dataset):
             raise ValueError("invalid split or label budget")
         self.split, self.budget = split, budget
         self._cache = {}  # validated CPU features, loaded once per fit rather than every epoch
+        payload_hashes = {sid: meta.get("payload_sha256") for sid, meta in self.bundle["samples"].items()}
         self.base = LiberoEmbeddingDataset(self.bundle["source"], self.bundle["caches"], split=split,
-                                           target_manifest=self.bundle["target"])
+                                           target_manifest=self.bundle["target"], payload_hashes=payload_hashes)
         self.allowed = set(self.protocol["label_budgets"][budget])
         self.sample_ids = [r["metadata"]["sample_id"] for r in self.base._rows]
         # Membership is checked without opening test payloads during fit.
@@ -51,6 +54,11 @@ class EventDataset(Dataset):
         first = self.base[0]
         if (not self.protocol["fixture"] and first["observed_embeddings"].shape != (2, 1024)):
             raise ValueError("production inputs must match frozen V-JEPA [2,1024] profile")
+
+    def verify_payloads(self):
+        """Verify this split's bytes even when reusing already completed fits."""
+        for row in self.base._rows:
+            self.base._archive_source(row)
 
     def __len__(self):
         return len(self.base)

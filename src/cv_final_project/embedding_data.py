@@ -7,6 +7,7 @@ are separate supervision. This module never reads videos or runs an encoder.
 from copy import deepcopy
 from fractions import Fraction
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 from zipfile import BadZipFile
@@ -268,9 +269,18 @@ class CachedEmbeddingDataset(Dataset):
         # Check first payload now; subsequent payloads are checked lazily on CPU.
         self._arrays(self._rows[0])
 
+    def _archive_source(self, row):
+        if "payload_sha256" not in row:
+            return row["file"]
+        payload = row["file"].read_bytes()
+        if hashlib.sha256(payload).hexdigest() != row["payload_sha256"]:
+            raise ValueError(f"cache payload checksum mismatch: {row['file']}")
+        # Decode the exact bytes that were checked.
+        return BytesIO(payload)
+
     def _arrays(self, row):
         try:
-            with np.load(row["file"], allow_pickle=False) as archive:
+            with np.load(self._archive_source(row), allow_pickle=False) as archive:
                 for key, expected in row["expected"].items():
                     actual, wanted = archive[key], np.asarray(expected)
                     if (actual.dtype.kind != wanted.dtype.kind or actual.shape != wanted.shape

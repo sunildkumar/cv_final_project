@@ -126,6 +126,25 @@ def test_actual_cpu_gate_twelve_fits_sealed_test_and_resume(event_bundles, tmp_p
     selection = fit_all(full_bundle, gate_root / "report.json", fits, tracking="disabled")
     assert len(selection["rows"]) == 12
     assert fit_all(full_bundle, gate_root / "report.json", fits, tracking="disabled", resume=True) == selection
+    # Change valid-shaped embeddings without editing their cache manifest.
+    for split in ("train", "validation", "test"):
+        dataset = EventDataset(full_bundle, split)
+        payload = dataset.base._rows[-1]["file"]
+        original = payload.read_bytes()
+        with np.load(payload, allow_pickle=False) as archive:
+            arrays = dict(archive.items())
+        arrays["observed_embeddings"] = arrays["observed_embeddings"] + 1
+        np.savez_compressed(payload, **arrays)
+        with pytest.raises(ValueError, match="payload checksum mismatch"):
+            dataset[len(dataset) - 1]
+        with pytest.raises(ValueError, match="payload checksum mismatch"):
+            if split == "test":
+                evaluate_selections(full_bundle, fits / "selection.json",
+                                    tmp_path / "corrupt-test", tracking="disabled")
+            else:
+                fit_all(full_bundle, gate_root / "report.json", fits, tracking="disabled", resume=True)
+        assert not (tmp_path / "corrupt-test").exists()
+        payload.write_bytes(original)
     result = evaluate_selections(full_bundle, fits / "selection.json", tmp_path / "evaluation", tracking="disabled")
     assert len(result["comparisons"]) == 12 and set(result["task_prior_baselines"]) == {"10", "25", "100"}
     assert all(np.isfinite(r["metrics"]["macro_task_average_precision"]) for r in result["comparisons"])

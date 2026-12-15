@@ -8,12 +8,28 @@ fi
 phase=$1
 release_root=$2
 run_root=$3
+case "$phase" in
+  gate|fit|test) ;;
+  *) echo "unknown phase: $phase" >&2; exit 2 ;;
+esac
 protocol=configs/libero-grouped-v1.json
-: "${CUDA_VISIBLE_DEVICES:?Expose exactly one leased physical GPU UUID}"
+if [[ ! ${CUDA_VISIBLE_DEVICES:-} =~ ^GPU-[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]; then
+  echo 'Set CUDA_VISIBLE_DEVICES to exactly one leased physical GPU UUID.' >&2
+  exit 2
+fi
 export CUBLAS_WORKSPACE_CONFIG=:4096:8
 export WANDB_ENTITY=cv-final-project
 export WANDB_PROJECT=libero-forecasting
 export WANDB_BASE_URL=https://api.wandb.ai
+# Check the same CUDA runtime used by encoding before staging or producing caches.
+if [[ "$phase" == gate || "$phase" == fit ]]; then
+  uv run --project encoder-cu128 --locked python - <<'PY_GPU'
+import torch
+
+if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
+    raise SystemExit("The encoder runtime must see exactly one available CUDA GPU.")
+PY_GPU
+fi
 mkdir -p "$run_root"
 
 encode_split() {
@@ -69,5 +85,4 @@ test)
     --bundle "$run_root/full-bound/bundle.json" --selection "$run_root/fits/selection.json" \
     --output "$run_root/test" --device cuda:0 --tracking online
   ;;
-*) echo "unknown phase: $phase" >&2; exit 2 ;;
 esac

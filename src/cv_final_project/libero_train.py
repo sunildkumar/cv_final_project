@@ -386,6 +386,9 @@ def fit_all(bundle_path, gate_report, output, *, device="cpu", tracking="online"
 def _fit_all_locked(bundle_path, gate_report, output, *, device, tracking, resume):
     _, protocol = verify_bundle(bundle_path)
     identity = runtime_identity(protocol, device)
+    if resume and any(output.glob("labels-*/*/report.json")):
+        for split in ("train", "validation"):
+            EventDataset(bundle_path, split).verify_payloads()
     for budget in ("10", "25", "100"):
         for name in MODELS:
             folder = output / f"labels-{budget}" / name
@@ -456,8 +459,11 @@ def test_all(bundle_path, selection_path, output, *, device="cpu", tracking="onl
         if not protocol["fixture"] and report["identity"]["git_commit"] != identity["git_commit"]:
             raise ValueError("test must execute the exact qualified fitting revision")
     output = Path(output)
-    output.mkdir(parents=True, exist_ok=False)
+    if output.exists():
+        raise FileExistsError(output)
     test = EventDataset(bundle_path, "test")
+    test.verify_payloads()
+    output.mkdir(parents=True, exist_ok=False)
     comparisons = []
     common_predictions = None
     for row in selection["rows"]:
