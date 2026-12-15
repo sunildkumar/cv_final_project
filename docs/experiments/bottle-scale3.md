@@ -183,3 +183,15 @@ and auditable output across parts. The initial payload rate projects
 about 36.5 GB for the 2,570 added scenes. The shared mount reported
 3.0 TiB and about 6.33 billion inodes available. Both the scale output and
 the existing v1 raw cache report the same filesystem device from Floodcity.
+
+At 22:27 UTC parts 00–03 were sealed, verifying that both Bumbershoot2
+workers could reload the runtime and complete a second full part. At
+22:58 UTC those workers had logged 921 attempts in total, with four
+parts sealed and no failures. Bumbershoot1 still returned no route to
+host. Previously qualified Floodcity GPU 2 became idle. Known preceding
+compute processes were gone, live memory was 4 MiB with no compute apps,
+and both official locks were available. Its pinned production worker
+entered `sc3-collect-8` at 22:58:57 UTC under PID 3105252, physical UUID
+`GPU-8a91270a-7895-efc2-ee25-18d4439e055e`, and the same source and
+campaign. The worker recorded its owner and began model startup. The new
+board's sustained production rate remains unmeasured.
