@@ -272,7 +272,7 @@ def stage(release, protocol_path, output, *, gate=False, verify_videos=True):
     return {"episodes": len(selected), "gate": gate}
 
 
-def bind(stage_path, caches, output):
+def bind(stage_path, caches, output, *, fit_only=False, portable=False):
     """Require complete, exact window coverage before exposing any feature data."""
     stage_path, output = Path(stage_path).resolve(), Path(output)
     if output.exists():
@@ -295,10 +295,16 @@ def bind(stage_path, caches, output):
     expected = {t["sample_id"]: {**t, "episode_id": r["episode_id"], "split": r["split"],
                                "group": r["group"], "task_id": r["task_id"]}
                 for r in rows for t in window_targets(r, config, protocol["horizon_seconds"])}
+    if fit_only:
+        if staged["gate"]:
+            raise ValueError("fit-only bundle requires a full stage")
+        expected = {sid: record for sid, record in expected.items() if record["split"] != "test"}
     paths, hashes, profiles, seen = [], [], [], set()
+    parallel_runs = set()
     for cache in caches:
         cache = Path(cache).resolve()
         report = read_json(cache)
+        parallel_runs.add((report.get("parallel_plan_sha256"), report.get("gate_sha256")))
         if report.get("manifest_sha256") != staged["source_sha256"] or report.get("dataset_source") != dataset_source:
             raise ValueError("cache uses another source/provenance")
         if report.get("window_config") != protocol["window_config"]:
@@ -319,19 +325,28 @@ def bind(stage_path, caches, output):
             if (relative.is_absolute() or ".." in relative.parts
                     or payload == cache.parent or not payload.is_relative_to(cache.parent)):
                 raise ValueError("cache payload escapes its manifest directory")
-            expected[sid]["payload_sha256"] = digest(payload)
+            payload_sha = digest(payload)
+            if "payload_sha256" in w and w["payload_sha256"] != payload_sha:
+                raise ValueError(f"cache payload differs from encoder receipt: {sid}")
+            expected[sid]["payload_sha256"] = payload_sha
             seen.add(sid)
         paths.append(str(cache))
         hashes.append(digest(cache))
     if seen != set(expected) or len({stable_hash(p) for p in profiles}) != 1:
         raise ValueError("cache inventory incomplete or encoder profiles differ")
+    if len(parallel_runs) != 1:
+        raise ValueError("cache splits belong to different parallel plans or gate reports")
     output.mkdir(parents=True)
     write_json(output / "targets.json", {"schema_version": 1, "cache_manifest_sha256s": hashes,
                "definition": "[task_success_within_3s, supervision_mask]; censor tails and post-success cutoffs",
                "records": [{"sample_id": sid, "target": t["target"]} for sid, t in sorted(expected.items())]})
-    bundle = {"schema_version": 2, "protocol": str(protocol_path), "protocol_sha256": digest(protocol_path),
-              "source": str(stage_path / "episodes.json"), "source_sha256": staged["source_sha256"],
-              "caches": paths, "cache_sha256s": hashes, "target": str((output / "targets.json").resolve()),
+    def reference(path):
+        return os.path.relpath(path, output.resolve()) if portable else str(Path(path).resolve())
+
+    bundle = {"schema_version": 2, "protocol": reference(protocol_path), "protocol_sha256": digest(protocol_path),
+              "source": reference(stage_path / "episodes.json"), "source_sha256": staged["source_sha256"],
+              "caches": [reference(path) for path in paths], "cache_sha256s": hashes,
+              "target": reference(output / "targets.json"),
               "target_sha256": digest(output / "targets.json"), "gate": staged["gate"], "profile": profiles[0],
               "samples": {sid: {k: t[k] for k in ("episode_id", "split", "group", "task_id", "payload_sha256")}
                           for sid, t in sorted(expected.items())}}
@@ -355,13 +370,15 @@ def main(argv=None):
         else:
             p.add_argument("--stage", type=Path, required=True)
             p.add_argument("--cache-manifests", type=Path, nargs="+", required=True)
+            p.add_argument("--fit-only", action="store_true")
+            p.add_argument("--portable", action="store_true", help="store bundle-relative paths")
     args = parser.parse_args(argv)
     if args.command == "freeze":
         result = freeze(args.release, args.output)["audit"]
     elif args.command == "stage":
         result = stage(args.release, args.protocol, args.output, gate=args.gate)
     else:
-        result = bind(args.stage, args.cache_manifests, args.output)
+        result = bind(args.stage, args.cache_manifests, args.output, fit_only=args.fit_only, portable=args.portable)
     print(json.dumps(result, indent=2))
 
 

@@ -15,6 +15,9 @@ def verify_bundle(path):
     bundle = read_json(path)
     if bundle.get("schema_version") != 2:
         raise ValueError("grouped bundle requires payload checksums; bind caches into a fresh directory")
+    for key in ("protocol", "source", "target"):
+        bundle[key] = str((path.parent / bundle[key]).resolve())
+    bundle["caches"] = [str((path.parent / cache).resolve()) for cache in bundle["caches"]]
     pairs = [(bundle["protocol"], bundle["protocol_sha256"]), (bundle["source"], bundle["source_sha256"]),
              (bundle["target"], bundle["target_sha256"])] + list(zip(bundle["caches"], bundle["cache_sha256s"], strict=True))
     for file, sha in pairs:

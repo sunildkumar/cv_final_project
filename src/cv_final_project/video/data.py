@@ -162,9 +162,14 @@ def decode_rgb(path: str | Path, times: np.ndarray, tolerance_seconds: float) ->
 class VideoWindowDataset:
     """Lazy map-style dataset. No file handles or GPU state survive __getitem__."""
 
-    def __init__(self, manifest: str | Path, config: WindowConfig, split: str):
+    def __init__(self, manifest: str | Path, config: WindowConfig, split: str, *, episode_ids=None):
         episodes, self.source = read_manifest(manifest)
         self.episodes = [e for e in episodes if e.split == split]
+        if episode_ids is not None:
+            requested = set(episode_ids)
+            self.episodes = [e for e in self.episodes if e.episode_id in requested]
+            if {e.episode_id for e in self.episodes} != requested:
+                raise ValueError("episode selection differs from the requested split")
         if not self.episodes:
             raise ValueError(f"no episodes assigned to split {split!r}")
         self.config = config

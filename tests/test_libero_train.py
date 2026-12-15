@@ -10,7 +10,7 @@ torch = pytest.importorskip("torch")
 from cv_final_project.libero_event_data import EventDataset
 from cv_final_project.libero_protocol import MODELS, bind, read_json
 from cv_final_project.libero_train import (
-    average_precision, event_metrics, fit_all, losses, new_model, single_video,
+    average_precision, event_metrics, fit_all, fit_one, losses, new_model, seal, single_video,
     test_all as evaluate_selections,
 )
 from cv_final_project.video.collection import write_json
@@ -150,7 +150,7 @@ def test_actual_cpu_gate_twelve_fits_sealed_test_and_resume(event_bundles, tmp_p
     assert all(np.isfinite(r["metrics"]["macro_task_average_precision"]) for r in result["comparisons"])
     assert (tmp_path / "evaluation/comparison.md").exists()
     # Alter one already-selected checkpoint: fail before any test dataset opens.
-    Path(selection["rows"][0]["checkpoint"]).write_bytes(b"changed")
+    (fits / selection["rows"][0]["checkpoint"]).write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed after binding"):
         evaluate_selections(full_bundle, fits / "selection.json", tmp_path / "must-not-exist", tracking="disabled")
     assert not (tmp_path / "must-not-exist").exists()
@@ -175,3 +175,47 @@ def test_parallel_fit_resume_cannot_rename_an_active_attempt(tmp_path):
     (root / ".fit.lock").mkdir(parents=True)
     with pytest.raises(FileExistsError):
         fit_all(tmp_path / "unused-bundle", tmp_path / "unused-gate", root, resume=True, tracking="disabled")
+
+
+
+def test_independent_fits_seal_before_test_cache_is_present(event_bundles, tmp_path):
+    gate_bundle, full_bundle = event_bundles
+    report_dir = tmp_path / "fit-gate"
+    single_video(gate_bundle, report_dir, tracking="disabled")
+    gate = report_dir / "report.json"
+    full = read_json(full_bundle)
+    train, validation, held_out = map(Path, full["caches"])
+    fit_root = tmp_path / "train-bound"
+    # Hide the held-out features entirely while fitting and sealing.
+    hidden = held_out.parent.with_name("hidden-test")
+    held_out.parent.rename(hidden)
+    bind(tmp_path / "full-stage", [train, validation], fit_root, fit_only=True, portable=True)
+    fit_bundle = fit_root / "bundle.json"
+    # Relocating the bundle and its referenced files as a directory tree keeps it valid.
+    from shutil import copytree
+    relocated = tmp_path / "relocated"
+    relocated.mkdir()
+    for path in (tmp_path / "full-stage", train.parent, validation.parent, fit_root):
+        copytree(path, relocated / path.name)
+    (relocated / "protocol.json").write_bytes((tmp_path / "protocol.json").read_bytes())
+    worker_bundle = relocated / fit_root.name / "bundle.json"
+    assert worker_bundle.read_bytes() == fit_bundle.read_bytes()
+    assert len(EventDataset(worker_bundle, "train")) == len(EventDataset(fit_bundle, "train"))
+    distributed = tmp_path / "distributed-fits"
+    for budget in ("10", "25", "100"):
+        for model in MODELS:
+            worker_root = relocated / "fits"
+            fit_one(worker_bundle, gate, worker_root, model, budget, tracking="disabled")
+    worker_root.rename(distributed)
+    selection_path = distributed / "sealed.json"
+    opened = seal(fit_bundle, distributed, selection_path)
+    assert len(opened["rows"]) == 12
+    with pytest.raises(FileNotFoundError):
+        evaluate_selections(full_bundle, selection_path, tmp_path / "too-soon",
+                            tracking="disabled", fit_bundle_path=fit_bundle)
+    hidden.rename(held_out.parent)
+    with pytest.raises(ValueError, match="complete twelve-fit frozen selection"):
+        evaluate_selections(full_bundle, selection_path, tmp_path / "wrong-identity", tracking="disabled")
+    results = evaluate_selections(full_bundle, selection_path, tmp_path / "held-out",
+                                  tracking="disabled", fit_bundle_path=fit_bundle)
+    assert len(results["comparisons"]) == 12
