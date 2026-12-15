@@ -191,3 +191,86 @@ the qualification and exact resource plan are reviewed. Use discrete
 condition-by-seed jobs so an unsuccessful job can be diagnosed and retried
 without mixing output archives. Configure each W&B run with the
 `cv-final-project` entity, exact source, settings, input hashes and seed.
+
+### B-scale execution and handoff
+
+This execution plan is pending review and exact Scale3 input digests.
+Use a separate clean checkout for encoding and publication. Leave the
+active Scale3 producer checkout at its pinned revision. The shared output
+must be on the same filesystem as the immutable v1 cache for read-only token
+aliases. Use the existing locked `encoder-cu128` environment and the v1
+encoder revision, deterministic clip grid, BF16 execution and batch size of
+four. Worker admission uses the existing shared and local GPU locks.
+Qualification replays four legacy clips and applies the v1 admission bounds.
+Production does not start until the sealed data plan and successful device
+proofs have been reviewed.
+
+The planner binds the exact published development index hash and the
+existing v1 raw index pin. It verifies all 3,650 matching episode identities
+before creating the expanded plan. For legacy data it verifies video and
+raw array hashes before linking the existing immutable arrays into the
+expanded loader namespace. Their contents are only read. It encodes the
+12,850 added videos. An incomplete episode directory is kept for diagnosis.
+Only reconcile a failed claim after confirming its process exited and the
+lease released. The plan reports the exact projected additional bytes.
+Using the legacy average clip count, the initial estimates are about
+1.19 TiB of additional raw tokens and 26 GiB of pooled arrays. Confirm the
+exact projection and live shared storage before admitting encoding workers.
+
+Set `stage` to a new shared directory, `collection` to the released Scale3
+development index, `collection_sha` to its independently verified digest
+and `v1` to the released continuous cache directory.
+
+```bash
+export PYTHONPATH="$PWD/src" CUDA_VISIBLE_DEVICES=''
+export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/s5-encoder-parallel-cu128"
+uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
+run() { "$uv" run --project encoder-cu128 --locked --no-sync python -u "$@"; }
+run -m cv_final_project.video.bottle_scale3_cache plan "$stage" "$collection_sha" \
+    --index "$collection" --legacy "$v1/index.json"
+plan_sha=$(sha256sum "$stage/plan.json" | cut -d' ' -f1)
+source=$(git rev-parse HEAD)
+```
+
+Run the following in a detached session on each admitted device, with
+`gpu` its physical index and `uuid` its UUID. After checking the successful
+exit and proof, set `proof` to the qualification directory and write the
+same approval gate used by the v1 cache.
+
+```bash
+scripts/bottle-scale3-cache-worker.sh "$stage" "$plan_sha" "$source" "$gpu" "$uuid" qualify
+test ! -e "$stage/$uuid.approved.json"
+printf '{"run":"%s","sha256":"%s"}\n' "$(basename "$proof")" \
+    "$(sha256sum "$proof/qualification.json" | cut -d' ' -f1)" > "$stage/$uuid.approved.json"
+scripts/bottle-scale3-cache-worker.sh "$stage" "$plan_sha" "$source" "$gpu" "$uuid" build
+```
+
+After complete episode coverage and lease reconciliation, publish and verify
+the release in order. The raw index publication hashes new and legacy
+payloads. Pooled derivation also verifies hashes on every raw input, and
+the alignment audit independently compares both pooled views with direct
+FP64 averaging on first and last rows from three episodes per split and
+cohort. The allowed numerical difference is `atol=1e-5, rtol=1e-5`.
+The alignment audit replays recorded collection telemetry, re-derives
+legacy candidate events, and compares legacy targets and future availability
+exactly by episode and end frame.
+
+```bash
+run -m cv_final_project.video.bottle_scale3_cache publish "$stage" "$plan_sha"
+raw_sha=$(sha256sum "$stage/index.json" | cut -d' ' -f1)
+run -m cv_final_project.bottle_raw_derive --raw-index "$stage/index.json" \
+    --raw-index-sha256 "$raw_sha" --output "$stage/pooled" --workers 8
+run -m cv_final_project.bottle_scale3_alignment "$stage" "$v1/pooled/index.json" \
+    "$HOME/cv-bottle-raw-events/outputs/events.json"
+```
+
+Consumers load `pooled/index.json` and `alignment/events.json` with the
+existing schema. `alignment/labels-h40.npz` contains `current`, `future`,
+`target`, `train`, `scene`, `end` and `episode` arrays. The `episode` index
+addresses the pooled episode list. `current` and `future` index both pooled
+arrays. A future row index of −1 marks an unavailable clip, and a target of
+−1 marks an unknown outcome. The `alignment/audit.json` release receipt
+binds the exact files, split and cohort coverage, outcomes, and terminal
+subtypes. Select the H2 legacy training cohort from the exact v1 episode
+register bound by the plan. Both training conditions use the same expanded
+validation episodes and matched windows.

@@ -157,3 +157,13 @@ Slot 7 twice and slot 9 once failed CUDA placement. The four failed
 qualification directories are preserved next to v1 under failed-qual-*.
 Do not use them as qualification evidence. BS1 later lost its SSH route,
 and FC2 acquired other jobs. No incomplete pilot belongs in production.
+
+### Production underway
+
+Bumbershoot2 indices 0 and 1 passed qualification and started production at
+about 20:27 UTC on December 15 in detached sessions `sc3-collect-4` and
+`sc3-collect-5`. Their qualification payloads were 15.3 and 16.3 MB.
+At 21:13 UTC both were completing their first parts. Additional launches
+remain contingent on live admission and release. The configured BS1
+SSH route returned no route to host, and FC2 was occupied. FC0, FC1 and
+FC3 are excluded from production.
