@@ -11,4 +11,4 @@ read -r mem util < <(nvidia-smi -i "$gpu" --query-gpu=memory.used,utilization.gp
 ((mem < 64 && util == 0))
 export CUDA_VISIBLE_DEVICES="$gpu" OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2 HF_HUB_OFFLINE=1
 export PYTHONPATH="$PWD/src"
-exec uv run --locked --no-sync --project encoder-cu128 python -u -m cv_final_project.task3_tokens "$@"
+exec uv run --locked --no-sync --project encoder-cu128 python -u -m "${TOKEN_MODULE:-cv_final_project.task3_tokens}" "$@"

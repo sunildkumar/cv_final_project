@@ -6,6 +6,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, ROUND_CEILING
 import fcntl
+from http.client import HTTPException
 import json
 import math
 import os
@@ -146,17 +147,29 @@ def request(root, row):
             raise
         # A failed attempt remains visible for manual review. Never rebill it.
         write_json(receipt, dict(error=f"HTTP {error.code}"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, HTTPException):
         print(key, "unknown request outcome, retaining budget reservation", flush=True)
         return
     pending.unlink()
 
 
-def annotate(root, rows, budget):
+def remaining_credit():
+    def get(endpoint):
+        req = Request("https://openrouter.ai/api/v1/"+endpoint,
+                      headers={"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"]})
+        with urlopen(req,timeout=30) as response:
+            return json.load(response,parse_float=Decimal)["data"]
+    account = get("credits")
+    balance = account["total_credits"]-account["total_usage"]
+    key = get("key")["limit_remaining"]
+    return min(balance,key) if key is not None else balance
+
+
+def annotate(root, rows, budget, *, live_credit=False, floor=Decimal("1"), workers=5):
     """Account for paid responses and unresolved requests before every batch."""
     folder = root / "responses"
     folder.mkdir(exist_ok=True)
-    with (root / ".lock").open("a") as guard, ThreadPoolExecutor(5) as pool:
+    with (root / ".lock").open("a") as guard, ThreadPoolExecutor(workers) as pool:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         todo = [r for r in rows if not (root / "results" / f"{identifier(r)}.json").exists()
                 and not (folder / f"{identifier(r)}.json").exists()
@@ -166,7 +179,13 @@ def annotate(root, rows, budget):
             for path in folder.glob("*.json"):
                 usage = read(path).get("response", {}).get("usage", {})
                 spent += Decimal(str(usage.get("cost", RESERVE)))
-            size = min(5, int((budget - spent) / RESERVE))
+            allowance = budget - spent
+            if live_credit:
+                remaining = remaining_credit()
+                pending = RESERVE * len(list(folder.glob("*.pending")))
+                allowance = min(allowance, remaining - floor - pending)
+                print("available USD before reserve", remaining, flush=True)
+            size = min(workers, int(allowance / RESERVE))
             if size < 1:
                 raise RuntimeError("budget reservation exhausted")
             print("accounted USD", spent, "remaining", len(todo), flush=True)
