@@ -94,3 +94,11 @@ def test_refuses_unpinned_plan(tmp_path):
     plan.write_text("{}")
     with pytest.raises(ValueError, match="SHA-256 differs"):
         events.build_inventory(plan, "0" * 64)
+
+
+def test_only_assessment_angle_accepts_roundoff():
+    key = "tilt_at_assessment_deg"
+    assert events._matches(key, 42.758184111444464, 42.75818411144447)
+    assert not events._matches(key, 42., 42.000001)
+    assert not events._matches(key, None, 0.)
+    assert not events._matches("release_frame", 42, 42 + 1e-12)

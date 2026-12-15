@@ -4,6 +4,8 @@ import json
 import numpy as np
 import pytest
 
+pytest.importorskip("torch")
+
 from cv_final_project.bottle_raw_derive import derive_cache
 from cv_final_project.bottle_raw_loader import TOKEN_SHAPE, pool_tokens
 

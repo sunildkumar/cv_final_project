@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import asdict
 import hashlib
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -42,6 +43,13 @@ def _load_rows(path, sha256):
     return sorted(rows, key=lambda row: row["episode_id"])
 
 
+def _matches(key, stored, computed):
+    # arccos may round differently across CPUs. All event decisions stay exact.
+    if key == "tilt_at_assessment_deg" and stored is not None and computed is not None:
+        return math.isclose(stored, computed, rel_tol=0, abs_tol=1e-10)
+    return stored == computed
+
+
 def _read_episode(row):
     video = Path(row["video_path"])
     if not video.is_absolute() or video.resolve(strict=True) != video:
@@ -76,7 +84,7 @@ def _read_episode(row):
 
     with np.load(directory / "observables.npz", allow_pickle=False) as observables:
         placement = bottle_outcomes.label(observables)
-    if any(receipt[key] != value for key, value in placement.items()):
+    if any(not _matches(key, receipt[key], value) for key, value in placement.items()):
         raise ValueError(f"frozen placement labels differ from audited telemetry: {directory}")
     return receipt, signals
 
