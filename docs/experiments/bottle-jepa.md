@@ -115,6 +115,18 @@ includes `proof.json` in qualification or `results.json` and a W&B URL
 in build, plus model states and `s2026.npz` with the matched row IDs,
 scene IDs, labels and class probabilities for all arms.
 
+## Run monitoring
+
+- [ ] Confirm the CPU qualification exits successfully at the pinned revision.
+  Audit the proof for five head fits, three predictor fits, released mask
+  coverage, native API parity, core initialization identity, and frozen versus
+  updated core fingerprints.
+- [ ] Confirm the existing continuation admits the build using that proof,
+  then record its start, W&B URL and first timed training milestones.
+- [ ] Confirm the build exits successfully. Verify all fixed epochs, the
+  five matched validation arrays and their metrics, the source and data
+  identities, and the exact result artifact before reporting scores.
+
 ## Results
 
 GPU qualification and assessment pending.
