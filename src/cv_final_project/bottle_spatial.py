@@ -208,6 +208,7 @@ def main():
         raise RuntimeError("spatial diagnostic requires one admitted GPU")
     device = torch.device("cuda:0")
     torch.set_float32_matmul_precision("highest")
+    torch.cuda.set_device(device)
     torch.cuda.reset_peak_memory_stats(device)
     qualify = args.mode == "qualify"
     seeds = SEEDS[:1] if qualify else SEEDS
