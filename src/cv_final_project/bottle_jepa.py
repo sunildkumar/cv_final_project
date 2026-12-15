@@ -16,7 +16,7 @@ from torch.nn import functional as F
 from .bottle_spatial import SpatialClassifier, fit_component, initialized, load_grids
 from .bottle_stream_predictors import FEATURE_DIM, GRID_SIZE
 from .stream_tune import save_json
-from .stream_tune_data import LABELS_SHA256, POOLED_INDEX_SHA256, _fit_normalization, _verify
+from .stream_tune_data import LABELS_SHA256, POOLED_INDEX_SHA256, SCENE_COUNTS, WINDOW_COUNTS, _fit_normalization, _verify
 from .stream_tune_loop import class_weights, score
 from .video.bottle_oracle_cache import FUTURE_OFFSET
 from .video.encoder import MODEL_ID, MODEL_REVISION
@@ -61,7 +61,7 @@ class PooledPredictor(nn.Module):
         embeddings = self.core.embeddings
         context = embeddings.predictor_embeddings(current)
         targets = embeddings.mask_tokens[ACTIVE_MASK].expand(len(current), GRID_SIZE, -1)
-        tokens = torch.cat((context, targets.to(context.dtype)), dim=1)
+        tokens = torch.cat((context, targets), dim=1)
         positions = torch.cat((self.current_positions, self.future_positions))
         positions = positions[None, :].expand(len(current), -1)
         # Context then target is already the sorted order of the native indices.
@@ -293,6 +293,7 @@ def main():
         raise RuntimeError("expected one admitted GPU")
     device = torch.device("cuda:0")
     torch.set_float32_matmul_precision("highest")
+    torch.cuda.init()
     torch.cuda.reset_peak_memory_stats(device)
     qualify = args.mode == "qualify"
     config = dict(
@@ -301,6 +302,7 @@ def main():
         transformers=TRANSFORMERS_VERSION, torch=str(torch.__version__), cuda=torch.version.cuda,
         device=torch.cuda.get_device_name(device), horizon_frames=FUTURE_OFFSET,
         labels_sha256=LABELS_SHA256, pooled_index_sha256=POOLED_INDEX_SHA256,
+        windows=WINDOW_COUNTS, scenes=SCENE_COUNTS, snapshot=str(args.snapshot.resolve()),
         predictor_batch=BATCH, head_batch=256, lr=LR, weight_decay=WEIGHT_DECAY,
         predictor_epochs=1 if qualify else PREDICTOR_EPOCHS, head_epochs=1 if qualify else HEAD_EPOCHS,
         precision="BF16 predictor autocast with FP32 parameters; FP32 classifier",
