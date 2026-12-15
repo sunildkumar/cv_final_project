@@ -10,6 +10,7 @@ import numpy as np
 import torch
 import wandb
 
+from cv_final_project.bottle_stream_direct import fit_direct
 from cv_final_project.bottle_stream_fit import _fit_arm, _matched_rows, _normalization, _standardize
 from cv_final_project.bottle_stream_forecast_fit import fit_predictor
 from cv_final_project.bottle_stream_predictors import make_predictor
@@ -61,7 +62,8 @@ def compare(reference, path):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("kind", choices=["mlp", "transformer", "cvae", "guided", "grid"])
+    cli.add_argument("kind", choices=["mlp", "transformer", "cvae", "guided", "grid", "current", "direct"])
+    cli.add_argument("--seed", type=int, default=2026)
     for key in ("pilot", "pooled", "output"):
         cli.add_argument(key, type=Path)
     a = cli.parse_args()
@@ -93,47 +95,58 @@ def main():
     np.testing.assert_array_equal(fut, cur + 4)
     norm = _normalization(global_features, cur[:n])
     x = _standardize(global_features, cur, *norm)
-    future = _standardize(global_features, fut, *norm)
-    oracle = load_oracle(a.pilot / "D7.pt")
-    with torch.no_grad():
-        replay = oracle(x[n:], future[n:]).argmax(1).numpy()
-    np.testing.assert_array_equal(replay, reference["D7_prediction"])
+    regression = a.kind not in ("current", "direct", "grid")
+    if regression:
+        future = _standardize(global_features, fut, *norm)
+        oracle = load_oracle(a.pilot / "D7.pt")
+        with torch.no_grad():
+            replay = oracle(x[n:], future[n:]).argmax(1).numpy()
+        np.testing.assert_array_equal(replay, reference["D7_prediction"])
     grid = None
-    if a.kind in ("grid", "transformer"):
+    if a.kind in ("grid", "transformer", "direct"):
         cells = features("4x4")
         grid_norm = _normalization(cells, cur[:n])
         grid = _standardize(cells, cur, *grid_norm).reshape(len(rows), 16, 1024)
-    torch.manual_seed(2026)
-    model = None if a.kind == "grid" else make_predictor(a.kind)
+    torch.manual_seed(a.seed)
+    model = make_predictor(a.kind) if regression else None
     config = dict(kind=a.kind, git=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-                  pilot=FILES, pooled=INDEX, seed=2026, horizon_frames=40, train=n, validation=len(val),
+                  pilot=FILES, pooled=INDEX, seed=a.seed, horizon_frames=40, train=n, validation=len(val),
                   epochs=20, lr=0.0003, optimizer="AdamW", weight_decay=0.01, batch_size=256,
-                  predictor=str(model), predictor_selection="minimum validation MSE",
+                  predictor="end-to-end SpatialTransformer" if a.kind == "direct" else str(model),
+                  predictor_selection="minimum validation MSE" if regression else None,
                   classifier="128 GELU dropout 0.1 inverse frequency CE",
                   classifier_selection="maximum validation macro-F1", device="cpu",
                   guided_kl_weight=1., cvae_kl_weight=.01, cvae_samples=16)
     write(out / "config.json", config)
-    name = f"forecast-{a.kind}-bottle-h2-seed2026-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    name = f"forecast-{a.kind}-bottle-h2-seed{a.seed}-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     with wandb.init(entity="cv-final-project", project="libero-forecasting", name=name,
                     config=config, dir=str(out), mode="online") as run:
         print(run.url, flush=True)
         if model is None:
             labels = torch.from_numpy(arrays["target"][rows])
-            weights = n / (3 * labels[:n].bincount().float())
-            flat = grid.flatten(1)
-            with (out / "grid.jsonl").open("x") as log:
-                scores, prob = _fit_arm("grid", (flat[:n],), (flat[n:],),
-                                        (labels[:n], labels[n:]), weights, grid_norm,
-                                        out, log, run.log, input_name="direct spatial grid")
+            if a.kind == "direct":
+                scores, prob = fit_direct(x, grid, labels, n, a.seed, out, run.log)
+            else:
+                counts = np.bincount(labels[:n].numpy(), minlength=3)
+                weights = torch.from_numpy((n / (3 * counts)).astype(np.float32))
+                flat, stats, name = x, norm, "current"
+                if a.kind == "grid":
+                    weights = n / (3 * labels[:n].bincount().float())
+                    flat, stats, name = grid.flatten(1), grid_norm, "direct spatial grid"
+                with (out / f"{a.kind}.jsonl").open("x") as log:
+                    scores, prob = _fit_arm(a.kind, (flat[:n],), (flat[n:],),
+                                            (labels[:n], labels[n:]), weights, stats,
+                                            out, log, run.log, input_name=name, seed=a.seed)
             np.savez(out / "validation.npz", row=val, scene=arrays["scene"][val],
                      target=labels[n:].numpy(), fresh=prob.argmax(1))
             result = {"fresh": scores}
         else:
-            predicted, stats = fit_predictor(model, x, future, grid, n, oracle, out, run.log)
+            predicted, stats = fit_predictor(model, x, future, grid, n, oracle, out, run.log, seed=a.seed)
             write(out / "forecast.json", stats)
             np.save(out / "predicted.npy", predicted.numpy())
-            result = evaluate(x, predicted, arrays, oracle, out, run.log, *norm)
+            result = evaluate(x, predicted, arrays, oracle, out, run.log, *norm, seed=a.seed)
             result["forecast"] = stats
+        # This diagnostic references the original pilot, always seed 2026.
         result["comparison"] = compare(reference, out / "validation.npz")
         for arm, metric in result["comparison"].items():
             np.testing.assert_allclose(metric["macro_f1"], result[arm]["validation"]["macro_f1"])

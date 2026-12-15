@@ -71,8 +71,13 @@ def fit_predictor(
     oracle,
     output: Path,
     log: Callable[[dict], None],
+    *,
+    seed: int = SEED,
 ) -> tuple[torch.Tensor, dict]:
-    """Return selected-model predictions in row order and write epoch and checkpoint artifacts."""
+    """Return selected-model predictions in row order and write epoch and checkpoint artifacts.
+
+    The seed controls shuffling and training randomness. The caller initializes the model.
+    """
     if x.ndim != 2 or x.shape != future.shape or not 0 < n_train < len(x):
         raise ValueError("matched current and future features require nonempty train and validation splits")
     if grid is not None and len(grid) != len(x):
@@ -81,11 +86,11 @@ def fit_predictor(
     output = Path(output)
     epochs_file = "epochs.jsonl"
     checkpoint = "checkpoint.pt"
-    generator = torch.Generator(device="cpu").manual_seed(SEED)
+    generator = torch.Generator(device="cpu").manual_seed(seed)
     optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
     best_mse = float("inf")
     with torch.random.fork_rng(devices=[]), (output / epochs_file).open("x") as epochs:
-        torch.random.default_generator.manual_seed(SEED)
+        torch.random.default_generator.manual_seed(seed)
         for epoch in range(1, EPOCHS + 1):
             training = _train_epoch(model, x, future, grid, n_train, oracle, optimizer, generator)
             validation = _evaluate(model, x, future, grid, n_train, len(x))

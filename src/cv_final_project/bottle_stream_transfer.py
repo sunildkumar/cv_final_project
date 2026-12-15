@@ -78,6 +78,8 @@ def evaluate(
     log: Callable[[dict], None],
     mean: np.ndarray,
     scale: np.ndarray,
+    *,
+    seed: int = pilot.SEED,
 ) -> dict:
     """Fit a fresh classifier and score the fixed D7 on standardized forecast rows.
 
@@ -121,7 +123,7 @@ def evaluate(
     with (output / epochs_file).open("x") as epochs:
         fresh, probabilities = pilot._fit_arm(
             "transfer_fresh", training_inputs, validation_inputs, targets, weights,
-            (mean, scale), output, epochs, log, input_name="predicted_future",
+            (mean, scale), output, epochs, log, input_name="predicted_future", seed=seed,
         )
     validation_file = "validation.npz"
     with (output / validation_file).open("xb") as handle:

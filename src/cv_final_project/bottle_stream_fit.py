@@ -115,13 +115,13 @@ def _evaluate(model, inputs, targets, weights):
 
 
 def _fit_arm(arm, train, validation, targets, weights, normalization, output, epochs, log, *,
-             input_name=None):
+             input_name=None, seed: int = SEED):
     if input_name is None:
         input_name = ARMS[arm]
     dimension = sum(values.shape[1] for values in train)
-    generator = torch.Generator(device="cpu").manual_seed(SEED)
+    generator = torch.Generator(device="cpu").manual_seed(seed)
     with torch.random.fork_rng(devices=[]):
-        torch.random.default_generator.manual_seed(SEED)
+        torch.random.default_generator.manual_seed(seed)
         model = nn.Sequential(
             nn.Linear(dimension, HIDDEN_DIM, device="cpu"), nn.GELU(), nn.Dropout(DROPOUT),
             nn.Linear(HIDDEN_DIM, CLASSES, device="cpu"),
