@@ -18,18 +18,18 @@ from torch.utils.data import DataLoader
 from .models.streaming import StreamingForecaster
 from .task3_data import OFFSETS, TIMEOUT_CUTOFFS, TIMEOUT_STEPS, clock_scores, collate, inventory, load_split
 from .task3_metrics import Epoch, classification, cutoff_metrics, operating_points, select_threshold
-from .task3_monitor import alert_threshold, monitor_metrics, monitor_rows
+from .task3_monitor import alert_threshold, forecast_metrics, monitor_metrics, monitor_rows
 from .video.collection import digest
 
 
 class Forecaster(pl.LightningModule):
-    def __init__(self, model_options, pos_weight, weight, lr, target="completion", static=False):
+    def __init__(self, model_options, pos_weight, weight, lr, target="completion", static=False, offsets=OFFSETS):
         super().__init__()
         self.save_hyperparameters()
         self.model = StreamingForecaster(**model_options)
         self.register_buffer("pos_weight", torch.tensor(float(pos_weight)))
-        self.train_epoch = Epoch()
-        self.val_epoch = Epoch()
+        self.train_epoch = Epoch(self.hparams.offsets)
+        self.val_epoch = Epoch(self.hparams.offsets)
 
     def configure_optimizers(self):
         return torch.optim.AdamW(self.parameters(), lr=self.hparams.lr)
@@ -63,11 +63,11 @@ class Forecaster(pl.LightningModule):
 
     def on_train_epoch_end(self):
         self.log_epoch("train_", self.train_epoch)
-        self.train_epoch = Epoch()
+        self.train_epoch = Epoch(self.hparams.offsets)
 
     def on_validation_epoch_end(self):
         self.log_epoch("val_", self.val_epoch)
-        self.val_epoch = Epoch()
+        self.val_epoch = Epoch(self.hparams.offsets)
 
 
 def loader(sequences, config, shuffle=False):
@@ -89,7 +89,7 @@ def write_curve(path, labels, scores):
 @torch.inference_mode()
 def evaluate(checkpoint, train, sequences, config, output, thresholds=None, onsets=None):
     model = Forecaster.load_from_checkpoint(checkpoint, map_location="cpu", weights_only=True).eval()
-    epoch = Epoch()
+    epoch = Epoch(model.hparams.offsets)
     for batch in loader(sequences, config):
         model.step(batch, epoch)
     labels, scores = epoch.labels_scores()
@@ -108,8 +108,10 @@ def evaluate(checkpoint, train, sequences, config, output, thresholds=None, onse
     if onsets is not None:
         events, matched = {}, {}
         for source, values in (("model", scores), ("clock", clock)):
-            summary, events[source], matched[source] = monitor_metrics(
-                epoch.windows, values, onsets, thresholds[source])
+            args = (epoch.windows, values, onsets, thresholds[source])
+            horizon = config.get("horizon_frames")
+            result = monitor_metrics(*args) if horizon is None else forecast_metrics(*args, horizon)
+            summary, events[source], matched[source] = result
             prefix = "" if source == "model" else "clock_"
             metrics.update({prefix + k: v for k, v in summary.items()})
         write_json(output / "alerts.json", events)
@@ -122,15 +124,26 @@ def evaluate(checkpoint, train, sequences, config, output, thresholds=None, onse
         for frame, row in cutoffs.items():
             metrics.update({f"frame_{frame}_{k}": v for k, v in row.items()})
         write_json(output / "cutoffs.json", cutoffs)
-    with (output / "predictions.csv").open("w", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(["episode_id", "cutoff_frame", "label", "score", "clock_score"])
-        for row, baseline in zip(epoch.windows, clock, strict=True):
-            writer.writerow((*row, baseline))
+    write_predictions(output / "predictions.csv", epoch.windows, clock)
+    if config.get("horizon_frames") is not None:
+        # Frozen sensitivity replay. Only eligibility changes, including for the clock.
+        active = [dict(s, valid=s["active"]) for s in sequences]
+        expanded = Epoch(model.hparams.offsets)
+        for batch in loader(active, config):
+            model.step(batch, expanded)
+        write_predictions(output / "active_predictions.csv", expanded.windows, clock_scores(train, active).astype(float))
     write_curve(output / "precision_recall.csv", labels, scores)
     write_curve(output / "clock_precision_recall.csv", labels, clock)
     write_json(output / "metrics.json", metrics)
     return metrics, thresholds
+
+
+def write_predictions(path, windows, clock):
+    with path.open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["episode_id", "cutoff_frame", "label", "score", "clock_score"])
+        for row, baseline in zip(windows, clock, strict=True):
+            writer.writerow((*row, baseline))
 
 
 def loggers(args, config):
@@ -141,6 +154,8 @@ def loggers(args, config):
             variant = "timeout-" + variant
         elif config.get("target") == "monitor":
             variant = "monitor-" + variant
+            if config.get("horizon_frames") is not None:
+                variant = f"h{config['horizon_frames']}-" + variant
             if config.get("static"):
                 variant = "reset-" + variant
             if config.get("moderate"):
@@ -183,20 +198,24 @@ def fit(args, rows, identity):
         raise ValueError("training needs both classes")
     monitoring = args.target == "monitor"
     pos_weight = 1.0 if monitoring else (len(labels) - positives) / positives
+    h = args.horizon_frames
+    if h == 0 and args.weight:
+        raise ValueError("zero-horizon residual is redundant")
+    offsets = OFFSETS if h is None else ((h // 16,) if h else ())
     options = dict(backbone=args.backbone, hidden_dim=args.width, depth=args.depth,
                    dropout=args.dropout, memory_tokens=args.memory_tokens, num_heads=args.heads,
-                   num_future_offsets=len(OFFSETS) if args.weight else 0)
+                   num_future_offsets=len(offsets) if args.weight else 0)
     static = rows[0].get("frame_source") == "reset"
     if any((r.get("frame_source") == "reset") != static for r in rows):
         raise ValueError("mixed reset and streaming inputs")
     if static and (args.encoder != "dinov2" or not monitoring):
         raise ValueError("reset requires DINO monitor")
     identity.update(static=static, moderate=rows[0]["episode_id"].startswith("task3-moderate/"))
-    model = Forecaster(options, pos_weight, args.weight, args.lr, args.target, static)
+    model = Forecaster(options, pos_weight, args.weight, args.lr, args.target, static, offsets)
     config = dict(vars(args), manifest=str(args.manifest), output=str(args.output), **identity,
                   train_hash=train_hash, val_hash=val_hash, pos_weight=pos_weight, model=options,
-                  parameters=sum(p.numel() for p in model.parameters()), future_offsets=OFFSETS,
-                  clip_frames=16, stride=16, horizon_seconds=3 if args.target == "completion" else None,
+                  parameters=sum(p.numel() for p in model.parameters()), future_offsets=offsets,
+                  clip_frames=16, stride=16, horizon_seconds=3 if args.target == "completion" else (None if h is None else h / 20),
                   supervision_end_frame=TIMEOUT_CUTOFFS[-1] if timeout else None,
                   evaluation_frames=TIMEOUT_CUTOFFS if timeout else None,
                   train_positives=positives, train_negatives=len(labels) - positives,
@@ -222,6 +241,8 @@ def fit(args, rows, identity):
 def held_out(args, rows, identity):
     selected = json.loads((args.fit / "selection.json").read_text())
     config = selected["config"]
+    if config.get("horizon_frames") != args.horizon_frames:
+        raise ValueError("changed forecast horizon")
     checkpoint = args.fit / selected["checkpoint"]
     if digest(checkpoint) != selected["checkpoint_hash"] or identity["manifest_hash"] != config["manifest_hash"]:
         raise ValueError("checkpoint or manifest changed since validation")
@@ -249,6 +270,7 @@ def main(argv=None):
     train = commands.add_parser("fit")
     test = commands.add_parser("test")
     for command in (train, test):
+        command.add_argument("--horizon-frames", type=int)
         command.add_argument("--labels", help="Frozen Gemini onset JSONL for monitor mode")
         command.add_argument("--manifest", type=Path, required=True)
         command.add_argument("--output", type=Path, required=True)
@@ -271,7 +293,10 @@ def main(argv=None):
     train.add_argument("--seed", type=int, default=2026)
     train.add_argument("--device", choices=["cpu", "gpu"], default="cpu")
     args = parser.parse_args(argv)
-    rows = inventory(args.manifest)
+    h = args.horizon_frames
+    if h is not None and (not args.labels or h < 0 or h % 16):
+        parser.error("forecasting requires labels and nonnegative whole-clip horizons")
+    rows = [dict(r, horizon_frames=h) for r in inventory(args.manifest)]
     root = Path(__file__).resolve().parents[2]
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     hardware = torch.cuda.get_device_name(0) if getattr(args, "device", "cpu") == "gpu" else "cpu"

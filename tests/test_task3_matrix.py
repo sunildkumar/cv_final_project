@@ -42,3 +42,13 @@ def test_production_plan_requires_matched_encoders_and_grouped_scenes(tmp_path):
     manifest.write_text("".join(json.dumps(r) + "\n" for r in rows))
     with pytest.raises(ValueError, match="split"):
         freeze(tmp_path)
+
+
+def test_forecast_matrix():
+    import argparse
+
+    assert matrix["horizon_frames"]("4.8") == 96
+    with pytest.raises(argparse.ArgumentTypeError):
+        matrix["horizon_frames"]("0.81")
+    assert len(list(matrix["variants"]("include", 64))) == 10
+    assert len(list(matrix["variants"]("include", 0))) == 6

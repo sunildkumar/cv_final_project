@@ -87,10 +87,10 @@ def cutoff_metrics(windows, clock=None, thresholds=None):
     return results, selected, summary
 
 
-def future_errors(x, lengths, future, *, early_only=False):
+def future_errors(x, lengths, future, *, early_only=False, offsets=OFFSETS):
     """Return valid clip pairs only. Follow-up availability is independent of BCE censoring."""
     steps = torch.arange(x.size(1), device=x.device)
-    for head, offset in enumerate(OFFSETS):
+    for head, offset in enumerate(offsets):
         valid = steps[None, offset:] < lengths[:, None]
         if early_only:
             valid = valid[:, :TIMEOUT_STEPS]
@@ -103,9 +103,9 @@ def future_errors(x, lengths, future, *, early_only=False):
 
 
 class Epoch:
-    def __init__(self):
+    def __init__(self, offsets=OFFSETS):
         self.windows = []
-        self.totals = {offset: np.zeros(5) for offset in OFFSETS}
+        self.totals = {offset: np.zeros(5) for offset in offsets}
         self.bce_sum = 0.0
         self.denominator = 0
 
@@ -128,7 +128,7 @@ class Epoch:
         if future is not None:
             errors = []
             for offset, mse, diagnostics in future_errors(
-                    batch["x"], batch["length"], future, early_only=early_only):
+                    batch["x"], batch["length"], future, early_only=early_only, offsets=self.totals):
                 if mse.numel():
                     errors.append(mse)
                     sums = [v.detach().sum().item() for v in (mse, *diagnostics)]

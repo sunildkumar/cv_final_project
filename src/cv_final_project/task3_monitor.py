@@ -60,8 +60,10 @@ def monitor_rows(rows, labels_path, *, smoke=False):
 def monitor_targets(row):
     cutoffs = torch.arange(15, row["frames"], 16)
     frame = row["onset_frame"]
-    positive = cutoffs >= frame if frame is not None else torch.zeros_like(cutoffs, dtype=torch.bool)
-    return torch.stack((positive, cutoffs < row["frames"] - 1), dim=1).float()
+    target = cutoffs + (row.get("horizon_frames") or 0)
+    positive = target >= frame if frame is not None else torch.zeros_like(cutoffs, dtype=torch.bool)
+    active = cutoffs < row["frames"] - 1
+    return torch.stack((positive, active & (target < row["frames"])), dim=1).float()
 
 
 def balance(sequences):
@@ -157,4 +159,40 @@ def monitor_metrics(windows, scores, onsets, threshold):
         metrics["median_detected_delay"] = float(np.median(delays[np.isfinite(delays)]))
     timing, matched = timing_controls(windows, scores, onsets)
     metrics.update(timing)
+    return metrics, events, matched
+
+def forecast_metrics(windows, scores, onsets, threshold, horizon_frames):
+    """First alerts are evaluated at observation time against unrounded onset."""
+    labels = np.asarray([w[2] for w in windows])
+    scores = np.asarray(scores, dtype=float)
+    metrics = classification(labels, scores, threshold)
+    timing, matched = timing_controls(windows, scores, onsets)
+    metrics.update(timing)
+    before = np.asarray([onsets[e] is None or Decimal(f) < Decimal(str(onsets[e])) * 20
+                         for e, f, *_ in windows])
+    y = labels[before]
+    metrics.update(preonset_windows=len(y), preonset_positives=int(y.sum()))
+    if y.any():
+        metrics["preonset_ap"] = average_precision(y, scores[before])
+    counts = dict(too_early=0, timely=0, late=0, missed=0, false_alarms=0)
+    events = {}
+    groups = group_scores(windows, scores)
+    if set(groups) != set(onsets):
+        raise ValueError("missing rollout predictions")
+    for episode, onset in onsets.items():
+        frame = min((f for f, score in groups[episode] if score >= threshold), default=None)
+        first = None if frame is None else frame / 20
+        lead = None
+        if onset is None:
+            counts["false_alarms"] += first is not None
+        elif frame is None:
+            counts["missed"] += 1
+        else:
+            delta = Decimal(str(onset)) * 20 - frame
+            lead = float(delta / 20)
+            counts["too_early" if delta > horizon_frames else "timely" if delta > 0 else "late"] += 1
+        events[episode] = dict(onset=onset, first_alert=first, lead=lead)
+    successes = sum(t is None for t in onsets.values())
+    metrics.update(counts, successes=successes, failures=len(events) - successes,
+                   success_false_alarm_rate=counts["false_alarms"] / successes)
     return metrics, events, matched
