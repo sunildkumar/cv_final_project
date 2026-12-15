@@ -11,6 +11,18 @@ This backlog covers proposed work under the streaming protocol. Earlier experime
 selected clips relative to a known release and classified placement stability.
 They answer a narrower question and do not count as completed streaming experiments.
 
+## Progress on December 15, 2026
+
+**Next decision — review the 30 annotated clips (A4) before fitting any classifier.**
+No missed-grasp rule has been adopted. The held-out test scenes remain sealed.
+
+- [x] [Pilot on cached features](experiments/bottle-cache-pilot.md) · Six probes on 7,309 training and 1,485 validation windows. For the MLP, validation bottle error was 3.57 cm with global pooling, 3.31 cm with a 4×4 grid and 3.08 cm with attention. Keep the raw tokens so pooling can change.
+- [x] [Grasp detector and review queue](experiments/bottle-grasp-audit.md) · Prepared 30 annotated clips. Human review is pending.
+- [x] [Expanded event inventory](experiments/bottle-continuous-cache.md#candidate-events) · The 15 cm detector flagged three misses in only 40 of 2,030 missed-lift rollouts. One additional rollout (scene 693, attempt 4) recovered after three flags and finished upright.
+- [x] [Raw extraction and receipt audit](experiments/bottle-continuous-cache.md) · All 3,500 training and 150 validation rollouts are present. Reused 38,834 clips and encoded 49,729. All ten workers exited successfully. All 73 sampled reused rows matched bitwise.
+- [ ] Verify every raw file digest, publish the index and check the global and 4×4 views against the raw tokens. Full-file verification is running.
+- [ ] After review, freeze A5, audit A7–A8, then compare current only, persistence and GT on matched 2 s windows (D4/D6/D7). There are 71,105 training and 2,858 validation pairs before label and terminal filtering. The horizon ablation and streaming model fits are pending.
+
 ## Prediction rule
 
 At each observation time `t`, encode the latest 16 frames (0.8 s at 20 Hz).
@@ -64,28 +76,31 @@ for fixed comparisons. The backlog does not authorize runs.
 
 ## A. Dataset and task definition
 
-- [ ] A1. Include all rollouts, including missed grasps, tips, off-target drops and unstable placements. Retain failure subtypes for analysis.
-- [ ] A2. Detect distinct closing attempts near the bottle using gripper commands, opening, contact and lift. Reset the miss count on a confirmed lift.
+- [x] A1. Include all development rollouts, including missed grasps, tips, off-target drops and unstable placements. Retain failure subtypes for analysis.
+- [x] A2. Detect distinct closing attempts near the bottle using gripper commands, opening, contact and lift. Reset the miss count on a confirmed lift.
 - [ ] A3. Compare three consecutive misses, the first unrecovered miss and timeout. Measure later recoveries and inspect cases with no attempt. Decide how to handle time limits before fitting.
 - [ ] A4. Review 30–50 annotated videos covering detections, recoveries, ambiguous cases and suspected misses. Record disagreements.
 - [ ] A5. Freeze terminal event definitions, confirmation times and tie handling. Generate the three targets above, allowing recovery before a terminal event.
-- [ ] A6. Use the same H for the future clip endpoint and the classification window.
+- [x] A6. Use the same H for the future clip endpoint and the classification window.
 - [ ] A7. Keep all attempts from a scene in one split. Audit class frequencies, temporal shortcuts and leakage from release or episode length.
 - [ ] A8. Count missing future clips by outcome and horizon. Compare oracle and baseline on identical eligible windows and report full streaming coverage separately.
 
 ## B. Embedding infrastructure
 
-- [ ] B1. After P0, organize verified clips chronologically and encode only the gaps needed for the selected representation and horizons.
-- [ ] B2. Support configurable observation stride and exact horizon offsets. Flag overlapping current and future clips.
+- [x] B1. After P0, organize verified clips chronologically and encode only the gaps needed for the selected representation and horizons.
+- [x] B2. Support configurable observation stride and exact horizon offsets. Flag overlapping current and future clips. The raw cache supports multiples of 10 frames. At H = 0.5 s, six frames overlap.
 - [ ] B3. Preserve raw spatiotemporal tokens and pooled embeddings.
-- [ ] B4. Align frame indices with simulator telemetry and event annotations.
+- [x] B4. Align frame indices with simulator telemetry and candidate event annotations. Final labels depend on A5.
 - [ ] B5. Build trajectory loaders with causal inputs, terminal masks and explicit missing-target handling.
 
 ## C. Representation quality
 
-- [ ] C1. Compare raw and mean-centered cosine similarity, within- versus between-trajectory distances, variance and effective dimensionality. Visualize trajectories by outcome. Estimate centering on training scenes.
-- [ ] C2. Probe bottle position and orientation, gripper position and opening, grasp, tipping and cabinet support. Fit on real embeddings and evaluate the same probes on real and predicted futures against matched telemetry.
-- [ ] C3. Compare V-JEPA 2 mean pooling, learned attention pooling, raw-token Transformers and embedding differences. Consider DINOv2/DINOv3 image features and fine-tuned V-JEPA 2 if probes expose limitations.
+- [x] C1a. Measure raw and train-centered cosine similarity (0.995 and 0.583), other-scene control (0.024 centered), variance and effective dimensionality on the cached pilot.
+- [ ] C1b. Compare within- and between-trajectory distances and visualize trajectories by outcome.
+- [x] C2a. Probe bottle position and orientation, gripper position and opening, grasp, tipping and cabinet support on real current embeddings.
+- [ ] C2b. Evaluate the same probes on real and predicted futures against matched telemetry.
+- [x] C3a. Compare V-JEPA 2 mean pooling, 4×4 grids and learned attention pooling with linear and MLP readouts.
+- [ ] C3b. Compare raw-token Transformers and embedding differences. Consider DINOv2/DINOv3 image features and fine-tuned V-JEPA 2 if probes expose limitations.
 
 ## D. Classification baselines and oracle
 

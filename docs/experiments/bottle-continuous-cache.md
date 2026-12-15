@@ -86,3 +86,81 @@ receipt marks an episode ready. A worker exits after scanning all claims,
 which does not establish that other workers have completed. Preserve failed
 claims. After verifying owner exit and lock release, move only the affected
 incomplete folder outside the episode directory for diagnosis before a retry.
+
+## Audit and downstream use
+
+Use a second clean checkout at `6c9aa6175fa6cbb74bfabd50ebb9b88311a7bccd`.
+Retain the absolute stage, digest and worker revision from above. This command
+waits for ten finish markers, checks all worker exits and receipt provenance,
+compares original FP16 rows for one eligible episode per worker, verifies every
+file hash before publishing, then rechecks the payloads while pooling.
+
+```bash
+cd ~/cv-bottle-raw-audit
+bash scripts/finish-bottle-raw-cache.sh "$stage" "$digest" "$head" 10 "$(git rev-parse HEAD)"
+```
+
+With the same Python environment, point PYTHONPATH at the audit checkout's
+`src`. Use an explicit horizon for both the classifier and embedding target.
+The following example requests two seconds.
+
+```python
+from pathlib import Path
+from cv_final_project.bottle_raw_loader import RawTokenCache
+
+stage = Path.home() / "cv-bottle-raw-cache/outputs/v1"
+cache = RawTokenCache(stage / "index.json", expected_plan_sha256=
+    "7f65a8a6b5df112d098ecb777cd06b5776863d6d54be7465d4fcf64fdc05dc60")
+pair = next(cache.iter_pairs(40, split="train", pooling="4x4"))
+assert pair.future_end - pair.current_end == 40
+raw = cache.tokens(pair.episode.episode_id, pair.current_end)
+assert raw.shape == (2048, 1024)
+```
+
+The loader accepts `full`, `global`, `2x2`, `4x4`, `8x8` and `16x16`.
+For repeated fits, `pooled/index.json` maps clip ends to contiguous row
+ranges in FP32 `spatial_4x4.npy` and `global.npy`. The latter averages
+16 equal-area cell means. Direct global reduction may differ by FP32 rounding.
+Use one reduction order across experimental arms. The earliest six overlapping
+frames of the 0.5 s future clip are already observed at inference time.
+Exact pairs require complete future footage and can omit terminal predictions.
+Report coverage before selecting evaluation cohorts. Keep current-only
+observations with missing future footage available separately.
+
+## Candidate events
+
+Run separately at `e6f24c189f75567f0a5628267b3a0ad713027d2a`.
+Reuse the shell function above and the development plan, with CPU only.
+
+```bash
+cd ~/cv-bottle-raw-events
+export PYTHONPATH="$PWD/src"
+mkdir -p outputs
+run -m cv_final_project.bottle_raw_events --plan "$stage/plan.json" --sha256 "$digest" --output outputs/events.json
+```
+
+The first inventory stopped at scene 5, attempt 3. Recomputed assessment tilt
+differed from the receipt by about 7.1e-15 degrees. Allow 1e-10 degrees of
+absolute error for this diagnostic only. Event frames, discrete outcomes and
+source hashes must still match exactly. The detector records possible misses
+and later recoveries for review. No terminal missed-grasp rule has been chosen.
+
+The completed inventory at `~/cv-bottle-raw-events/outputs/events.json`
+has SHA-256 `b1aa132168bea65c94ff803a619035cf4adb5e6d226eb1454abc28d3ae0ab85b`.
+Use the 15 cm detector stored in the inventory. Count a rollout once if its
+`candidates.three_misses_confirmed_frames` is nonempty. Compare with its
+recorded `label_status` and inspect `three_misses_with_later_lift_frames`.
+
+| Split | Missed lift | Three misses among missed lifts | Three misses followed by a lift | Stable upright overall |
+| --- | ---: | ---: | ---: | ---: |
+| Training | 1,961 | 38 | 1 | 1,073 |
+| Validation | 69 | 2 | 0 | 57 |
+
+Only 40 of 2,030 missed-lift rollouts (1.97%) meet this criterion.
+In training episode `goal2-scene-0693-attempt-4`, candidate misses occurred
+at frames 53, 100 and 152, followed by a confirmed lift at 185, release at
+231 and stable placement at 271. These are detector outputs, pending human
+review. The 141 individual candidate misses with a later lift across the
+two splits occurred in 134 distinct episodes. Several misses can precede
+the same lift. The class mix also differs across splits. Avoid extrapolating
+validation prevalence to the full training collection.
