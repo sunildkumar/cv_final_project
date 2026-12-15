@@ -34,6 +34,10 @@ ARMS = {
 def _matched_rows(features, arrays):
     if features.ndim != 2 or features.shape[1] != FEATURE_DIM or features.dtype != np.float32:
         raise ValueError(f"expected float32 pooled features with {FEATURE_DIM} columns")
+    return _matched_label_rows(arrays, len(features))
+
+
+def _matched_label_rows(arrays, feature_count=None):
     n = len(arrays["target"])
     for key in ("current", "future", "target", "train", "scene", "end", "episode"):
         values = arrays[key]
@@ -43,7 +47,9 @@ def _matched_rows(features, arrays):
     if not np.isin(arrays["target"], (-1, *Target)).all():
         raise ValueError("unknown target code")
     for key in ("current", "future"):
-        if np.any((arrays[key] < -1) | (arrays[key] >= len(features))):
+        if np.any(arrays[key] < -1) or (
+            feature_count is not None and np.any(arrays[key] >= feature_count)
+        ):
             raise ValueError(f"pooled feature index out of bounds: {key}")
     if any(np.any(arrays[key] < 0) for key in ("scene", "episode", "end")):
         raise ValueError("negative scene, episode or endpoint")
@@ -108,7 +114,10 @@ def _evaluate(model, inputs, targets, weights):
     return scores, probabilities
 
 
-def _fit_arm(arm, train, validation, targets, weights, normalization, output, epochs, log):
+def _fit_arm(arm, train, validation, targets, weights, normalization, output, epochs, log, *,
+             input_name=None):
+    if input_name is None:
+        input_name = ARMS[arm]
     dimension = sum(values.shape[1] for values in train)
     generator = torch.Generator(device="cpu").manual_seed(SEED)
     with torch.random.fork_rng(devices=[]):
@@ -160,13 +169,13 @@ def _fit_arm(arm, train, validation, targets, weights, normalization, output, ep
     checkpoint = f"{arm}.pt"
     with (output / checkpoint).open("xb") as handle:
         torch.save({
-            "arm": arm, "input": ARMS[arm], "input_dim": dimension, "hidden_dim": HIDDEN_DIM,
+            "arm": arm, "input": input_name, "input_dim": dimension, "hidden_dim": HIDDEN_DIM,
             "dropout": DROPOUT, "class_order": best_validation["class_order"],
             "epoch": best_epoch, "model_state_dict": best_state,
             "mean": torch.from_numpy(normalization[0]), "scale": torch.from_numpy(normalization[1]),
         }, handle)
     return {
-        "input": ARMS[arm], "best_epoch": best_epoch, "checkpoint": checkpoint,
+        "input": input_name, "best_epoch": best_epoch, "checkpoint": checkpoint,
         "train": best_train, "validation": best_validation,
     }, best_probabilities
 
