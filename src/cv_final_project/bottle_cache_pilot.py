@@ -70,6 +70,8 @@ def build(cache, root, output):
     rows = {r["episode_id"]: r for r in map(json.loads, manifest.read_text().splitlines())}
     output.mkdir(parents=True, exist_ok=False)
     batches = []
+    strict_failures = 0
+    max_delta = 0.
     for i, episode in enumerate(episodes):
         r = episode.row
         src = rows[r["episode_id"]]
@@ -88,8 +90,16 @@ def build(cache, root, output):
                 raise ValueError(f"corrupt {k} for {r['episode_id']}")
         for k in ("current", "future"):
             batch[k] = episode.array(k)[idx]
-        grid = spatial_bins(episode.array("tokens")[idx])
-        np.testing.assert_allclose(grid.mean(1), batch["current"], atol=1e-4, rtol=1e-5)
+        tokens = episode.array("tokens")[idx]
+        grid = spatial_bins(tokens)
+        # The original means preceded FP16 serialization. Bound the resulting
+        # per-coordinate rounding error by the mean absolute token magnitude.
+        delta = np.abs(grid.mean(1) - batch["current"])
+        strict_failures += int((delta > 1e-4 + 1e-5 * np.abs(batch["current"])).sum())
+        max_delta = max(max_delta, float(delta.max()))
+        bound = np.abs(tokens).mean(1, dtype=np.float32) * 0.0005 + 1e-5
+        if not np.all(delta <= bound):
+            raise ValueError(f"token/mean mismatch at {r['episode_id']}")
         batch["bins"] = grid.astype(np.float16)
         batch["frame"] = frames
         for k in ("split", "group_id", "episode_id"):
@@ -106,7 +116,8 @@ def build(cache, root, output):
         counts[split] = dict(windows=expected, scenes=len(set(data["group_id"][mask])),
                              episodes=len(set(data["episode_id"][mask])),
                              **{k: int(data[k][mask].sum()) for k in ("grasped", "tipped", "supported")})
-    report = dict(counts=counts, validation=diagnostics(data), identity=identity)
+    report = dict(counts=counts, validation=diagnostics(data), identity=identity,
+                  strict_component_failures=strict_failures, max_delta=max_delta)
     path = output / "aligned.npz"
     np.savez(path, **data)
     report["sha256"] = _sha256(path)
