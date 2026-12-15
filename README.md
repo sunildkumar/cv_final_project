@@ -8,6 +8,8 @@ format remain undecided.
 [Course project requirements](https://www.sainingxie.com/cv-fall2026/project/)
 and [agent instructions](AGENTS.md).
 
+See the [continuous bottle forecasting backlog](docs/bottle-forecasting-backlog.md) for proposed experiments and evaluation criteria.
+
 For research planning and approved GPU coordination, invoke
 `$research-gpu-orchestration` in Codex from this repository. The
 [project-local skill](.agents/skills/research-gpu-orchestration/SKILL.md)
