@@ -11,6 +11,18 @@ This backlog covers proposed work under the streaming protocol. Earlier experime
 selected clips relative to a known release and classified placement stability.
 They answer a narrower question and do not count as completed streaming experiments.
 
+## Active tickets and queue
+
+| Ticket | Status and owner | Scope and acceptance checks |
+| --- | --- | --- |
+| F2 result reporting | Fits complete, reporting in progress. Horizons agent. | Replay the three saved CPU probability archives on identical H40 validation windows. Verify unit-mean weights and their exact permutations, and publish per-seed F1, both paired scene intervals, reconstruction metrics and W&B links. |
+| E6 monitoring | Running. Physical agent and root. | Monitor the qualified CPU V-JEPA comparison through completion. Confirm released mask slot 0, native-forward parity, frozen state, matched validation membership and recorded results for random, frozen and fine-tuned arms before closing. |
+| Scale3 monitoring | Running. Scale3 agent and root. | Reconcile worker receipts and completed parts against the fixed development plan. Require the validated sealed merge with 3,000 training and 300 validation scenes and five attempts per scene before closing collection. |
+| C2c future tipping and support probes | Queued first among new probe experiments. Physical agent when available. | Freeze the tipping and cabinet-support target definitions and eligible windows, then compare identical readouts on current, real-future and forecast embeddings. Verify common scene membership and report support, metrics and uncertainty for both outcomes. |
+| I8 single-rollout embedding trajectory | Assigned and in progress. Trajectory agent. | Select one eligible validation video before projection. Fit a common PCA on training currents only. Plot past, current, matched actual futures and matched predicted futures with time direction, and verify video, checkpoint, endpoints and projection. |
+| C1b broader trajectory diagnostics | Queued after the target readouts and I8. Trajectory agent after I8. | Freeze temporal alignment, distance metric, baseline and scene aggregation. Compare within- versus between-trajectory distances, stratify by outcome and report support and uncertainty on held-out development scenes. |
+| Weighted/pretrained PR preparation and verification | In progress. Horizons agent owns the draft and F2 evidence. Physical and trajectory agents own their experiment reports. | Commit scoped ticket records first. Replay F2 summaries, record test evidence and failures in the per-PR Agent Log, and open a draft against the diagnostics branch with exact source, data, headline results and artifact links. Keep E6 and I8 pending until their evidence is available. |
+
 ## Progress on December 15, 2026
 
 - [x] [Fit audit](experiments/bottle-fit-audit.md) · Three seeds, 30 validation scenes. Current 78.91%, best forecast 79.49%, true future 93.77% macro-F1. Neither guidance nor cross-fitting showed a clear gain.
@@ -105,10 +117,10 @@ for fixed comparisons. The backlog does not authorize runs.
 ## C. Representation quality
 
 - [x] C1a. Measure raw and train-centered cosine similarity (0.995 and 0.583), other-scene control (0.024 centered), variance and effective dimensionality on the cached pilot.
-- [ ] C1b. Compare within- and between-trajectory distances and visualize trajectories by outcome.
+- [ ] C1b. Compare within- and between-trajectory distances by outcome. Queued after C2c and I8.
 - [x] C2a. Probe bottle position and orientation, gripper position and opening, grasp, tipping and cabinet support on real current embeddings.
 - [x] C2b. Probe future bottle pose, gripper position, opening and grasp on real and predicted global embeddings.
-- [ ] C2c. Extend future probes to tipping and cabinet support.
+- [ ] C2c. Extend future probes to tipping and cabinet support. First queued probe experiment.
 - [x] C3a. Compare V-JEPA 2 mean pooling, 4×4 grids and learned attention pooling with linear and MLP readouts.
 - [ ] C3b. Compare raw-token Transformers and embedding differences. Consider DINOv2/DINOv3 image features and fine-tuned V-JEPA 2 if probes expose limitations.
 
@@ -139,14 +151,14 @@ require future footage and serve only as diagnostics.
 - [ ] E4b. Predict the full future token grid with a token-to-token Transformer.
 - [x] E5a. Average 16 prior samples from a conditional variational autoencoder (CVAE) using only current information at inference.
 - [ ] E5b. Compare mean embeddings, mean class probabilities and distribution statistics.
-- [ ] E6. Adapt pretrained JEPA predictive components to forecasting.
+- [ ] E6. [Adapt the pretrained JEPA predictor](experiments/bottle-jepa.md) to two-second forecasts. Qualified on CPU. Monitoring continues.
 - [ ] E7. Propagate Transformer memory tokens between clips.
 - [ ] E8. Propagate a gated recurrent unit (GRU) hidden state between clips.
 
 ## F. Task-aware embedding prediction
 
 - [x] F1. Establish standard embedding mean squared error (MSE).
-- [ ] F2. Weight feature errors by the linear oracle's future-feature importance.
+- [ ] F2. [Weight feature errors by the linear oracle's future-feature importance](experiments/bottle-weighted.md). Three paired seeds finished. Result reporting and verification are tracked above.
 - [x] F3. Add KL divergence between frozen oracle predictions using actual versus predicted future features. Allow gradients through the predicted input.
 - [ ] F4. Match intermediate activations of a multilayer oracle.
 - [ ] F5. Add auxiliary prediction of future physical state from simulator labels.
@@ -185,6 +197,6 @@ teacher with independent downstream classifiers and physical probes.
 - [x] I5. Break down results by failure mode, including missed grasps.
 - [x] I6. Plot performance against forecast horizon with coverage and class prevalence.
 - [x] I7. Inspect training and validation curves for underfitting and overfitting.
-- [ ] I8. Visualize predicted versus actual embedding trajectories.
+- [ ] I8. [Visualize one validation trajectory with training-only PCA](experiments/bottle-trajectory.md). Assigned.
 - [ ] I9. Render streaming examples with class probabilities, warning times and confirmed events.
 - [x] I10. Bootstrap paired differences by scene to keep related rollouts and windows together.
