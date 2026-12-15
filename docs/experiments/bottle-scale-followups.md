@@ -207,12 +207,18 @@ proofs have been reviewed.
 
 The planner binds the exact published development index hash and the
 existing v1 raw index pin. It verifies all 3,650 matching episode identities
-before creating the expanded plan. For legacy data it verifies video and
-raw array hashes before linking the existing immutable arrays into the
-expanded loader namespace. Their contents are only read. It encodes the
-12,850 added videos. An incomplete episode directory is kept for diagnosis.
-Only reconcile a failed claim after confirming its process exited and the
-lease released. The plan reports the exact projected additional bytes.
+before creating the expanded plan. The plan binds one clean source
+revision and rejects any video hash shared by training and validation.
+Before GPU admission, verify the shared filesystem, legacy array inode,
+size and modification timestamp, and video and raw array hashes. The
+plan checks free bytes against the exact missing raw plus full pooled
+payload and a five-percent reserve of at least 1 GiB. It also checks a
+conservative inode budget and records both capacity observations.
+Publications rehash the immutable legacy arrays before creating aliases
+inside the expanded loader namespace. Readers map these aliases
+read-only, and no code changes the legacy arrays or their permissions. It encodes the
+12,850 added videos. An incomplete episode directory is kept for diagnosis. The plan reports
+the exact projected additional bytes.
 Using the legacy average clip count, the initial estimates are about
 1.19 TiB of additional raw tokens and 26 GiB of pooled arrays. Confirm the
 exact projection and live shared storage before admitting encoding workers.
@@ -243,6 +249,23 @@ test ! -e "$stage/$uuid.approved.json"
 printf '{"run":"%s","sha256":"%s"}\n' "$(basename "$proof")" \
     "$(sha256sum "$proof/qualification.json" | cut -d' ' -f1)" > "$stage/$uuid.approved.json"
 scripts/bottle-scale3-cache-worker.sh "$stage" "$plan_sha" "$source" "$gpu" "$uuid" build
+```
+
+If a build exits early, keep its original logs and receipts. From the
+original worker host, run the following with its build directory name.
+The reconciliation command verifies boot and process start identity,
+checks live occupancy and UUID, and holds both official locks during
+recovery. It retains receipts whose payloads pass the complete hash and
+shape audit, archives only incomplete or invalid claims under
+`failed-claims/`, and binds accepted work to the original source and
+start and finish evidence. A new build claims only the now-unclaimed
+episodes. If interruption preceded the owner receipt, stop builders and
+reconcile their leases before manually archiving that ownerless directory.
+A failed wrapper's valid artifacts remain eligible only with the recorded
+reconciliation proof.
+
+```bash
+run -m cv_final_project.video.bottle_scale3_cache reconcile "$stage" "$plan_sha" --run "$failed_run"
 ```
 
 After complete episode coverage and lease reconciliation, publish and verify

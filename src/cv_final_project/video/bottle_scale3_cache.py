@@ -4,8 +4,11 @@ import argparse
 from collections import Counter
 import json
 import os
+import re
+import shutil
 from pathlib import Path
 import socket
+import subprocess
 from tempfile import TemporaryDirectory
 
 from ..bottle_raw_loader import RawTokenCache
@@ -35,15 +38,55 @@ def atomic_json(path, data):
 
 
 def role_counts(rows):
-    groups = {}
+    groups, videos = {}, {}
     for row in rows:
         group = row["group_id"]
-        if groups.setdefault(group, row["split"]) != row["split"]:
+        split = row["split"]
+        if groups.setdefault(group, split) != split:
             raise ValueError(f"scene crosses roles: {group}")
+        if videos.setdefault(row["video_sha256"], split) != split:
+            raise ValueError(f"video hash crosses roles: {group}")
     counts = Counter(row["group_id"] for row in rows)
     if any(count != 5 for count in counts.values()):
         raise ValueError("incomplete five-attempt group")
     return dict(Counter(groups.values()))
+
+
+def source_identity(path):
+    stat = path.stat()
+    return dict(device=stat.st_dev, inode=stat.st_ino, bytes=stat.st_size, mtime_ns=stat.st_mtime_ns)
+
+
+def verify_legacy(row, stage, *, verify_hashes):
+    source = Path(row["tokens_path"])
+    before = source_identity(source)
+    if (before != row["tokens_identity"] or before["device"] != stage.stat().st_dev
+            or not source.is_file() or source.resolve(strict=True) != source):
+        raise ValueError(f"legacy array or shared filesystem changed: {source}")
+    if verify_hashes and (digest(source) != row["tokens_sha256"]
+                          or digest(Path(row["video_path"])) != row["video_sha256"]
+                          or source_identity(source) != before):
+        raise ValueError(f"legacy raw array or video failed integrity verification: {source}")
+
+
+def require_capacity(stage, plan, completed_bytes=0):
+    budget = plan["payload_budget"]
+    remaining = max(0, budget["new_raw_bytes"] - completed_bytes) + budget["pooled_bytes"]
+    # Allow for NPY headers, manifests, stdout, atomic payloads and the label audit.
+    reserve = max(2**30, remaining // 20)
+    free = shutil.disk_usage(stage).free
+    fs = os.statvfs(stage)
+    if free < remaining + reserve:
+        raise ValueError(f"cache needs {remaining + reserve} free bytes, observed {free}")
+    if fs.f_files and fs.f_favail < budget["conservative_new_inodes"]:
+        raise ValueError("insufficient free inodes for the expanded cache")
+    return dict(free_bytes=free, minimum_free_bytes=remaining + reserve, free_inodes=fs.f_favail)
+
+
+def approved_source(plan):
+    if git_revision() != plan["source"]:
+        raise ValueError("executed source differs from reviewed cache plan")
+
 
 
 def make_plan(index_path, index_sha, legacy_path, stage):
@@ -76,7 +119,7 @@ def make_plan(index_path, index_sha, legacy_path, stage):
             if any(getattr(source, key) != row[key] for key in fields) or list(source.ends) != row["ends"]:
                 raise ValueError(f"legacy token/footage identity differs: {episode_id}")
             row.update(tokens_path=str(source.path), tokens_sha256=source.sha256,
-                       reuse={str(end): i for i, end in enumerate(row["ends"])})
+                       tokens_identity=source_identity(source.path), reuse={str(end): i for i, end in enumerate(row["ends"])})
         elif row["cohort"] != "scale3":
             raise ValueError(f"unrecognized development source: {episode_id}")
         rows.append(row)
@@ -98,13 +141,21 @@ def make_plan(index_path, index_sha, legacy_path, stage):
         raise ValueError("expanded cohort schedule differs")
     new_clips = sum(c["windows"] - c["reused"] for c in counts.values())
     all_clips = sum(c["windows"] for c in counts.values())
-    budget = dict(new_raw_bytes=new_clips * TOKEN_BYTES, pooled_bytes=all_clips * 17 * 1024 * 4)
+    budget = dict(new_raw_bytes=new_clips * TOKEN_BYTES, pooled_bytes=all_clips * 17 * 1024 * 4,
+                  conservative_new_inodes=5 * len(rows) + 2048)
     plan = dict(schema_version=1, role="development", protocol=PROTOCOL, index_sha256=index_sha,
+                source=git_revision(),
                 legacy_raw_index_sha256=LEGACY_INDEX, encoder=MODEL_ID, encoder_revision=MODEL_REVISION,
                 fps=FPS, frames_per_clip=FRAMES, stride_frames=STRIDE,
                 token_shape=list(TOKEN_SHAPE), token_dtype=TOKEN_DTYPE.name,
                 counts=counts, payload_budget=budget, episodes=rows)
     stage.mkdir(parents=True, exist_ok=True)
+    if (stage / "plan.json").exists():
+        raise FileExistsError(stage / "plan.json")
+    plan["preflight"] = require_capacity(stage, plan)
+    for row in rows:
+        if row["cohort"] == "legacy-development":
+            verify_legacy(row, stage, verify_hashes=True)
     atomic_json(stage / "plan.json", plan)
     print(json.dumps({"counts": counts, "budget": budget}, sort_keys=True))
 
@@ -117,7 +168,15 @@ def work(stage, plan_sha, plan, run, mode):
                     host=socket.gethostname(), runtime=package_versions())
     if torch.cuda.device_count() != 1 or not torch.cuda.is_bf16_supported():
         raise RuntimeError("expected one admitted BF16 GPU")
+    approved_source(plan)
     if mode == "build":
+        recorded = (stage / "episodes").glob("*/receipt.json")
+        completed_bytes = sum(Path(path.parent / "tokens.npy").stat().st_size
+                              for path in recorded if (path.parent / "tokens.npy").is_file())
+        require_capacity(stage, plan, completed_bytes)
+        for row in plan["episodes"]:
+            if row["cohort"] == "legacy-development":
+                verify_legacy(row, stage, verify_hashes=False)
         gate = read(stage / f"{uuid}.approved.json")
         prior = stage / gate["run"]
         proof = read(prior / "qualification.json", gate["sha256"])
@@ -151,8 +210,7 @@ def work(stage, plan_sha, plan, run, mode):
 def reuse_episode(stage, row):
     """Alias a verified, read-only v1 array to the loader's within-stage path."""
     source = Path(row["tokens_path"])
-    if digest(Path(row["video_path"])) != row["video_sha256"] or digest(source) != row["tokens_sha256"]:
-        raise ValueError(f"legacy payload differs: {row['episode_id']}")
+    verify_legacy(row, stage, verify_hashes=True)
     destination = stage / "legacy" / row["episode_id"]
     destination.mkdir(parents=True, exist_ok=True)
     target = destination / "tokens.npy"
@@ -167,6 +225,123 @@ def reuse_episode(stage, row):
     return dict(**record, path=str(target.relative_to(stage)), sha256=row["tokens_sha256"])
 
 
+def build_start(stage, name, plan_sha, source):
+    if not re.fullmatch(r"(?:floodcity|bumbershoot[12])-\d-build\.[A-Za-z0-9]+", name):
+        raise ValueError(f"invalid build receipt name: {name}")
+    run = stage / name
+    start = dict(line.split("=", 1) for line in (run / "start").read_text().splitlines() if "=" in line)
+    if (start["mode"] != "build" or start["plan"] != plan_sha or start["source"] != source
+            or not re.fullmatch(r"GPU-[a-f0-9-]+", start["uuid"])):
+        raise ValueError(f"cache worker launch identity differs: {run}")
+    return run, start
+
+
+def check_receipt(folder, start):
+    owner = read(folder / "owner.json")
+    receipt = read(folder / "receipt.json")
+    identity = ("run", "source", "host", "gpu", "runtime", "plan_sha256")
+    if (any(receipt[key] != owner[key] for key in identity)
+            or (receipt["host"], receipt["gpu"], receipt["source"], receipt["plan_sha256"])
+            != (start["host"], start["uuid"], start["source"], start["plan"])):
+        raise ValueError(f"cache receipt owner differs: {folder}")
+    return receipt
+
+
+def released(start):
+    host = socket.gethostname().split(".")[0]
+    if host != start["host"]:
+        raise ValueError("reconcile on the original worker host")
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    pid = int(start["pid"])
+    if pid <= 1:
+        raise ValueError("invalid worker wrapper PID")
+    if boot == start["boot"]:
+        try:
+            proc = Path(f"/proc/{pid}/stat").read_text()
+        except FileNotFoundError:
+            pass
+        else:
+            if proc.rsplit(")", 1)[1].split()[19] == start["start"]:
+                raise RuntimeError("original build wrapper is still running")
+    status = subprocess.check_output(
+        ["nvidia-smi", "-i", start["index"], "--query-gpu=uuid,memory.used,utilization.gpu",
+         "--format=csv,noheader,nounits"], text=True,
+    ).strip().split(", ")
+    apps = subprocess.check_output(
+        ["nvidia-smi", "-i", start["uuid"], "--query-compute-apps=pid", "--format=csv,noheader"],
+        text=True,
+    ).strip()
+    if len(status) != 3 or status[0] != start["uuid"] or int(status[1]) > 64 or int(status[2]) or apps:
+        raise RuntimeError("original GPU identity or idle check failed")
+
+
+def reconcile(stage, plan_sha, plan, run_name):
+    """Keep independently verified receipts and archive incomplete claims after release."""
+    from .collection_parallel import _lease
+
+    approved_source(plan)
+    run, start = build_start(stage, run_name, plan_sha, plan["source"])
+    uuid = start["uuid"]
+    local = Path(f"/run/lock/cv-final-project-{uuid}.lock")
+    shared = Path.home() / ".local/share/cv_final_project/gpu-leases" / f"{uuid}.lock"
+    if any(not path.is_file() or path.is_symlink() for path in (local, shared)):
+        raise ValueError("required existing GPU lock files are absent")
+    finish = run / "finish"
+    if finish.exists() and finish.read_text().startswith("exit=0 "):
+        raise ValueError("successful runs do not need reconciliation")
+
+    with _lease(local), _lease(shared):
+        released(start)
+        recover_claims(stage, plan_sha, plan, run, start)
+
+
+def recover_claims(stage, plan_sha, plan, run, start):
+    """Reconcile payloads while the caller holds the released worker's locks."""
+    finish = run / "finish"
+    archive = stage / "failed-claims" / run.name
+    archive.mkdir(parents=True, exist_ok=True)
+    records = {"retained": {}, "archived": {path.name: digest(path / "failure.json")
+                                             for path in archive.iterdir()}}
+    for row in plan["episodes"]:
+        if row["cohort"] != "scale3":
+            continue
+        folder = stage / "episodes" / row["episode_id"]
+        owner = folder / "owner.json"
+        if not owner.exists() or read(owner).get("run") != run.name:
+            continue
+        try:
+            receipt = check_receipt(folder, start)
+            if receipt["run"] != run.name:
+                raise ValueError("receipt points to a different build")
+            audit_episode(stage, row, plan_sha)
+        except (ValueError, FileNotFoundError, KeyError) as error:
+            pending = archive / folder.name
+            if pending.exists():
+                raise FileExistsError(pending) from error
+            write_json(folder / "failure.json", dict(error=str(error)))
+            folder.rename(pending)
+            records["archived"][folder.name] = digest(pending / "failure.json")
+        else:
+            records["retained"][folder.name] = digest(folder / "receipt.json")
+    atomic_json(run / "reconciled.json", dict(**records, start_sha256=digest(run / "start"),
+                                              finish_sha256=digest(finish) if finish.exists() else None))
+
+
+def verify_worker(stage, folder, plan_sha, source):
+    owner = read(folder / "owner.json")
+    run, start = build_start(stage, owner["run"], plan_sha, source)
+    receipt = check_receipt(folder, start)
+    finish = run / "finish"
+    if not finish.exists() or not finish.read_text().startswith("exit=0 "):
+        reconciled = read(run / "reconciled.json")
+        if (reconciled["start_sha256"] != digest(run / "start")
+                or reconciled["finish_sha256"] != (digest(finish) if finish.exists() else None)
+                or reconciled["retained"].get(folder.name) != digest(folder / "receipt.json")):
+            raise ValueError(f"receipt was not retained by release reconciliation: {folder}")
+    return receipt["run"]
+
+
+
 def publish(stage, plan_sha, plan):
     from concurrent.futures import ThreadPoolExecutor
 
@@ -176,23 +351,9 @@ def publish(stage, plan_sha, plan):
     if (stage / "index.json").exists():
         raise FileExistsError(stage / "index.json")
 
-    for row in new:
-        folder = stage / "episodes" / row["episode_id"]
-        owner = read(folder / "owner.json")
-        receipt = read(folder / "receipt.json")
-        identity = ("run", "source", "host", "gpu", "runtime", "plan_sha256")
-        if any(receipt[key] != owner[key] for key in identity):
-            raise ValueError(f"cache receipt owner differs: {folder}")
-        run_name = receipt["run"]
-        if Path(run_name).name != run_name or "-build." not in run_name:
-            raise ValueError(f"invalid build receipt name: {folder}")
-        run = stage / run_name
-        start = dict(line.split("=", 1) for line in (run / "start").read_text().splitlines() if "=" in line)
-        if (start["mode"] != "build" or start["plan"] != plan_sha
-                or (start["host"], start["uuid"], start["source"])
-                != (receipt["host"], receipt["gpu"], receipt["source"])
-                or not (run / "finish").read_text().startswith("exit=0 ")):
-            raise ValueError(f"cache worker exit or launch identity differs: {folder}")
+    approved_source(plan)
+    builds = sorted({verify_worker(stage, stage / "episodes" / row["episode_id"],
+                                   plan_sha, plan["source"]) for row in new})
 
     def register(row):
         if row["cohort"] == "scale3":
@@ -204,13 +365,13 @@ def publish(stage, plan_sha, plan):
     with ThreadPoolExecutor(max_workers=4) as pool:
         records = list(pool.map(register, plan["episodes"]))
     atomic_json(stage / "index.json", dict(**{key: value for key, value in plan.items() if key != "episodes"},
-                                           plan_sha256=plan_sha, episodes=records))
+                                           plan_sha256=plan_sha, builds=builds, episodes=records))
     print(digest(stage / "index.json"))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("plan", "qualify", "build", "publish"))
+    parser.add_argument("mode", choices=("plan", "qualify", "build", "reconcile", "publish"))
     parser.add_argument("stage", type=Path)
     parser.add_argument("digest")
     parser.add_argument("--index", type=Path)
@@ -227,6 +388,10 @@ def main():
             raise ValueError("expected reviewed Scale3 development cache plan")
         if args.mode == "publish":
             publish(args.stage, args.digest, plan)
+        elif args.mode == "reconcile":
+            if args.run is None:
+                parser.error("reconcile needs the original worker run directory name")
+            reconcile(args.stage, args.digest, plan, args.run.name)
         else:
             work(args.stage, args.digest, plan, args.run, args.mode)
 
