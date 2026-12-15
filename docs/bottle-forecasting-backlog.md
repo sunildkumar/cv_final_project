@@ -19,9 +19,9 @@ They answer a narrower question and do not count as completed streaming experime
 | E6 monitoring | Running. Physical agent and root. | Monitor the qualified CPU V-JEPA comparison through completion. Confirm released mask slot 0, native-forward parity, frozen state, matched validation membership and recorded results for random, frozen and fine-tuned arms before closing. |
 | Scale3 monitoring | Running. Scale3 agent and root. | Reconcile worker receipts and completed parts against the fixed development plan. Require the validated sealed merge with 3,000 training and 300 validation scenes and five attempts per scene before closing collection. |
 | C2c future tipping and support probes | Queued first among new probe experiments. Physical agent when available. | Freeze the tipping and cabinet-support target definitions and eligible windows, then compare identical readouts on current, real-future and forecast embeddings. Verify common scene membership and report support, metrics and uncertainty for both outcomes. |
-| I8 single-rollout embedding trajectory | Assigned and in progress. Trajectory agent. | Select one eligible validation video before projection. Fit a common PCA on training currents only. Plot past, current, matched actual futures and matched predicted futures with time direction, and verify video, checkpoint, endpoints and projection. |
+| I8 single-rollout embedding trajectory | Completed. Trajectory agent. | Select one eligible validation video before projection. Fit a common PCA on training currents only. Plot past, current, matched actual futures and matched predicted futures with time direction, and verify video, checkpoint, endpoints and projection. |
 | C1b broader trajectory diagnostics | Queued after the target readouts and I8. Trajectory agent after I8. | Freeze temporal alignment, distance metric, baseline and scene aggregation. Compare within- versus between-trajectory distances, stratify by outcome and report support and uncertainty on held-out development scenes. |
-| Weighted/pretrained PR preparation and verification | In progress. Horizons agent owns the draft and F2 evidence. Physical and trajectory agents own their experiment reports. | Commit scoped ticket records first. Replay F2 summaries, record test evidence and failures in the per-PR Agent Log, and open a draft against the diagnostics branch with exact source, data, headline results and artifact links. Keep E6 and I8 pending until their evidence is available. |
+| Weighted/pretrained PR preparation and verification | In progress. Horizons agent owns the draft and F2 evidence. Physical and trajectory agents own their experiment reports. | Commit scoped ticket records first. Replay F2 summaries, record test evidence and failures in the per-PR Agent Log, and open a draft against the diagnostics branch with exact source, data, headline results and artifact links. Keep E6 pending until its evidence is available. |
 
 ## Progress on December 15, 2026
 
@@ -197,6 +197,6 @@ teacher with independent downstream classifiers and physical probes.
 - [x] I5. Break down results by failure mode, including missed grasps.
 - [x] I6. Plot performance against forecast horizon with coverage and class prevalence.
 - [x] I7. Inspect training and validation curves for underfitting and overfitting.
-- [ ] I8. [Visualize one validation trajectory with training-only PCA](experiments/bottle-trajectory.md). Assigned.
+- [x] I8. [Visualize one validation trajectory with training-only PCA](experiments/bottle-trajectory.md). Scene 0000 attempt 4, 11 matched forecasts.
 - [ ] I9. Render streaming examples with class probabilities, warning times and confirmed events.
 - [x] I10. Bootstrap paired differences by scene to keep related rollouts and windows together.

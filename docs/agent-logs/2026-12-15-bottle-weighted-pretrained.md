@@ -46,4 +46,22 @@ membership field against H40, and verified exact weight permutations and
 unit means. The design and measured outcomes appear in the
 [F2 report](../experiments/bottle-weighted.md). It uses 700 training and
 30 validation scenes and 1,429 matched development validation windows.
-No test data was accessed. JEPA and I8 remain pending in this draft.
+No test data was accessed. JEPA remains pending in this draft.
+
+
+## I8 trajectory
+
+The trajectory agent froze the selection and projection rules before coding,
+then used Git, SSH, locked uv, PyTorch and NumPy for Bumbershoot2 CPU replay
+and Matplotlib for the local figure. The first render placed the horizontal
+axis label over the legend and overlapped two time labels. The agent moved
+the labels and inspected the corrected render.
+
+The CPU replay regenerated the released labels from the event inventory,
+matched all 1,429 saved validation row IDs, and recovered standardized MSE
+0.41594258 versus 0.41594255 in the fit audit. The trajectory agent checked
+the selected source video against its cache SHA-256 and 20 Hz receipt and
+confirmed exact 40-frame offsets for all 11 target pairs. Training-only PCA
+retained 34.28% of training-current variance in two components. The CPU
+suite independently returned 613 passed and 9 skipped. No human verification
+of I8 is recorded. [I8 report](../experiments/bottle-trajectory.md)
