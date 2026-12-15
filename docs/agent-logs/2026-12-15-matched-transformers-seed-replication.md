@@ -19,7 +19,14 @@ changed for this experiment.
 
 ## Verification and evidence
 
-[Report](../experiments/bottle-matched-transformers.md). Verification pending.
+[Report](../experiments/bottle-matched-transformers.md). All nine runs finished on Floodcity. The full locked CPU suite passed
+574 tests with 9 skips. Focused tests compared initialization and verified
+Transformer and classifier updates beyond weight decay. The default uv cache
+was inaccessible to a sandboxed worker, which used a writable temporary cache.
+Recomputed metrics from saved labels and predictions for all nine runs,
+checked identical validation membership, source, and epoch selections, and
+visually inspected the paired score and loss plots. Seed 2026 reproduced
+all original MLP and forecast classifications.
 
 ## Remaining limitations
 

@@ -70,8 +70,12 @@ def test_direct_fit_updates_both_components_and_selects_earliest_best_epoch(tmp_
     assert checkpoint["seed"] == seed
     with torch.random.fork_rng(devices=[]):
         model = bottle_stream_direct._DirectClassifier(seed)
-    for parameter in ("transformer.readout.weight", "transformer.projection.weight", "head.0.weight"):
+    for parameter in ("transformer.readout.weight", "head.0.weight"):
         assert not torch.equal(model.state_dict()[parameter], checkpoint["model_state_dict"][parameter])
+    # Discount AdamW decay to verify that gradients reach the token projection.
+    decay = 1 - pilot.LEARNING_RATE * pilot.WEIGHT_DECAY
+    decay_only = model.transformer.projection.weight.detach() * decay * decay
+    assert not torch.allclose(checkpoint["model_state_dict"]["transformer.projection.weight"], decay_only)
     model.load_state_dict(checkpoint["model_state_dict"])
     with torch.no_grad():
         logits = model.eval()(x[4:], grid[4:])

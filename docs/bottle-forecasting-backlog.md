@@ -13,7 +13,7 @@ They answer a narrower question and do not count as completed streaming experime
 
 ## Progress on December 15, 2026
 
-**Next comparison — repeat the spatial Transformer against a direct Transformer with matched inputs across seeds.**
+**Matched spatial comparison complete.** The two-second forecast advantage did not hold consistently across seeds.
 Use the first confirmed pre-release miss without a later lift. The held-out test scenes remain sealed.
 
 - [x] [Pilot on cached features](experiments/bottle-cache-pilot.md) · Six probes on 7,309 training and 1,485 validation windows. For the MLP, validation bottle error was 3.57 cm with global pooling, 3.31 cm with a 4×4 grid and 3.08 cm with attention. Keep the raw tokens so pooling can change.
@@ -23,6 +23,7 @@ Use the first confirmed pre-release miss without a later lift. The held-out test
 - [x] [Cache ready](experiments/bottle-continuous-cache.md#published-artifacts) · Verified all raw file hashes, both pooled file hashes, all row mappings and pair counts at five horizons. Checked both reductions against raw tokens on 12 clips.
 - [x] [Two-second pilot](experiments/bottle-stream-pilot.md) · D1/D2/D4/D6/D7 complete on 33,043 training and 1,429 validation windows. Validation macro-F1 was 80.6% for current and 94.0% for current plus true future. Other horizons remain pending.
 - [x] [Predicted futures](experiments/bottle-stream-forecasts.md) · The spatial Transformer reached 82.09% validation macro-F1. The 1.50-point gain over current only has a paired 95% interval of −0.15 to +3.25 points.
+- [x] [Matched Transformer replication](experiments/bottle-matched-transformers.md) · Mean validation macro-F1 over seeds 2026–2028 was 81.39% direct and 81.00% forecast. Paired difference −0.39 points (95% interval −1.95 to +1.21).
 
 ## Prediction rule
 
@@ -164,7 +165,7 @@ teacher with independent downstream classifiers and physical probes.
 - [ ] H6. Sweep auxiliary loss weights.
 - [ ] H7. Compare class-balanced sampling and weighted loss. Keep evaluation prevalence natural.
 - [ ] H8. Check regularization and training duration against validation curves.
-- [ ] H9. Replicate selected comparisons across seeds.
+- [x] H9. Replicate the global, direct spatial and forecast spatial comparisons across three seeds at 2 s.
 
 ## I. Evaluation and visualization
 
