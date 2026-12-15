@@ -15,7 +15,7 @@ from .server import configure_libero, ensure_assets, preflight
 
 
 class LiberoRuntime:
-    def __init__(self, plan, output, task_id):
+    def __init__(self, plan, output, task_id, *, random_scenes=False):
         import torch
         from huggingface_hub import snapshot_download
 
@@ -61,7 +61,7 @@ class LiberoRuntime:
         cfg.pretrained_revision = plan.policy_revision
         env_cfg = LiberoEnvConfig(task=plan.suite, task_ids=[task_id], fps=plan.fps,
                                   observation_height=256, observation_width=256,
-                                  init_states=True, hard_reset=True, control_mode="relative")
+                                  init_states=not random_scenes, hard_reset=True, control_mode="relative")
         self.envs = make_env(env_cfg, n_envs=1, use_async_envs=False)
         self.env = self.envs[plan.suite][task_id]
         self._close_envs = close_envs
@@ -94,7 +94,8 @@ class LiberoRuntime:
                                "policy_id": plan.policy_id, "policy_revision": plan.policy_revision,
                                "assets": {k: assets[k] for k in ("repo_id", "revision")},
                                "camera": "observation.images.image", "orientation": "canonical LeRobot RGB; raw LIBERO rotated 180 degrees",
-                               "init_states": "benchmark states, sequential per task, wrapping modulo state count; resume replays resets",
+                               "init_states": ("seeded BDDL placements" if random_scenes else
+                                               "benchmark states, sequential per task, wrapping modulo state count; resume replays resets"),
                                "fps": plan.fps, "timestamp_source": "control step index / fps"}
         except BaseException:
             self.close()
@@ -114,19 +115,45 @@ class LiberoRuntime:
             raise RuntimeError("canonical camera must be batched uint8 NHWC RGB")
         return np.array(frame[0], copy=True)
 
-    def run(self, seed, mode, start_step):
+    def run(self, seed, mode, start_step, *, scene_seed=None, snapshot=None, noise_seed=None, noise_std=None):
         import torch
         from lerobot.envs.utils import prepare_canonical_observation
         from lerobot.processor import bind_relative_anchor, policy_output_to_transition, transition_to_policy_action
         from lerobot.utils.random_utils import set_seed
 
         set_seed(seed)
-        rng = np.random.default_rng(seed)
+        rng = np.random.default_rng(seed if noise_seed is None else noise_seed)
         self.policy.reset()
         for processor in (self.pre, self.post, self.env_pre, self.env_post):
             processor.reset()
         bind_relative_anchor(self.policy, self.pre)
-        raw, reset_info = self.env.reset(seed=[seed])
+        reset_seed = seed if scene_seed is None else scene_seed
+        if scene_seed is not None:
+            set_seed(reset_seed)
+        raw, reset_info = self.env.reset(seed=[reset_seed])
+        initial = {}
+        if scene_seed is not None:
+            # Pinned synchronous LocalVectorEnv wraps one in-process LiberoEnv.
+            wrapper = self.env._envs[0].unwrapped
+            simulator = wrapper._env
+            model = simulator.sim.model
+            if not snapshot.exists():
+                # The flattened state omits fixed fixture placements.
+                temporary = snapshot.with_suffix(".tmp.npz")
+                np.savez(temporary, state=simulator.get_sim_state(),
+                         body_pos=model.body_pos, body_quat=model.body_quat)
+                temporary.replace(snapshot)
+            with np.load(snapshot, allow_pickle=False) as saved:
+                model.body_pos[:] = saved["body_pos"]
+                model.body_quat[:] = saved["body_quat"]
+                restored = simulator.set_init_state(saved["state"])
+            canonical = self.env._canonical_observation(wrapper._format_raw_obs(restored))
+            raw = {key: np.expand_dims(value, 0) for key, value in canonical.items()}
+            state = np.array(simulator.get_sim_state(), copy=True)
+            if not np.isfinite(state).all() or simulator.check_success():
+                raise RuntimeError("invalid randomized initial state")
+            initial["initial_state"] = state
+            set_seed(seed)
         if bool(np.asarray(reset_info.get("is_success", [False]))[0]):
             raise RuntimeError("initially successful episode is unsuitable for prospective labels")
         frames = [self._frame(raw)]
@@ -141,7 +168,8 @@ class LiberoRuntime:
                 action = transition_to_policy_action(policy_output_to_transition(self.policy.select_action(observation)))
             action = self.env_post({"action": self.post(action)})["action"].detach().cpu().numpy()
             executed = perturb_action(action, mode=mode, step=step, start_step=start_step,
-                                      noise_std=self.plan.noise_std, rng=rng)
+                                      noise_std=self.plan.noise_std if noise_std is None else noise_std, rng=rng,
+                                      preserve_gripper=scene_seed is not None)
             if not self.env.single_action_space.contains(executed[0]):
                 raise RuntimeError("postprocessed action outside simulator bounds")
             raw, reward, term, trunc, info = self.env.step(executed)
@@ -158,7 +186,7 @@ class LiberoRuntime:
             truncated.append(bool(trunc[0]))
             if ok or term[0] or trunc[0]:
                 break
-        return {"frames": np.asarray(frames), "actions": np.asarray(actions),
+        return {**initial, "frames": np.asarray(frames), "actions": np.asarray(actions),
                 "proposed_actions": np.asarray(proposed), "success": np.asarray(success, dtype=bool),
                 "rewards": np.asarray(rewards), "terminated": terminated, "truncated": truncated}
 
