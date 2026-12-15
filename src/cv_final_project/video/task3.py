@@ -55,6 +55,38 @@ class Plan:
             }
 
 
+@dataclass(frozen=True)
+class DiversityPlan:
+    qualification: bool
+    policy_id: str
+    policy_revision: str
+    assets_revision: str
+    suite: str = "libero_10"
+    fps: int = 20
+    max_steps: int = 520
+
+    @property
+    def sha256(self):
+        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+
+    def attempts(self, scene):
+        if not 0 <= scene < 60:
+            raise ValueError("diversity scene must be in [0,59]")
+        bounds = ("original", "moderate", "aggressive")[scene // 20]
+        base = (1100000 if self.qualification else 1000000) + scene * 100
+        scales = [.5, 1., 1., 1.5, 2.]
+        namespace = "task3-diversity"
+        if self.qualification:
+            scales.append(None)
+            namespace += "-qualification"
+        for attempt, scale in enumerate(scales):
+            yield dict(episode_id=f"{namespace}/scene-{scene:04d}/attempt-{attempt}",
+                       scene_id=scene, task_id=3, attempt=attempt, split="pilot", bounds=bounds,
+                       scene_seed=base, seed=base + (2 if attempt == 2 else 1),
+                       noise_seed=base + 10, noise_std=0., sampling_scale=scale,
+                       intervention="none", intervention_start_step=None)
+
+
 def collect_scene(root, plan, scene, runtime):
     directory = root / f"scene-{scene:04d}"
     directory.mkdir(parents=True, exist_ok=True)
@@ -71,13 +103,19 @@ def collect_scene(root, plan, scene, runtime):
                 expected = dict(identity, plan_sha256=plan.sha256, scene_sha256=digest(state_path),
                                 snapshot_sha256=digest(snapshot), video_sha256=digest(target / "episode.mp4"),
                                 trajectory_sha256=digest(target / "trajectory.npz"))
+                if "bounds" in identity:
+                    expected.update(observables_sha256=digest(target / "observables.npz"),
+                                    placement_sha256=digest(directory / "scene.json"))
                 if any(row.get(k) != v for k, v in expected.items()):
                     raise ValueError(f"incompatible or damaged attempt {target}")
                 continue
             start = time.monotonic()
+            options = {}
+            if "bounds" in identity:
+                options.update(bounds=identity["bounds"], sampling_scale=identity["sampling_scale"])
             result = runtime.run(identity["seed"], identity["intervention"], 0,
                                  scene_seed=identity["scene_seed"], snapshot=snapshot, noise_seed=identity["noise_seed"],
-                                 noise_std=identity["noise_std"])
+                                 noise_std=identity["noise_std"], **options)
             state = result.pop("initial_state")
             frame_hash = hashlib.sha256(result["frames"][0].tobytes()).hexdigest()
             if target.name != "attempt-0":
@@ -96,7 +134,17 @@ def collect_scene(root, plan, scene, runtime):
                 identity.update(scene_sha256=digest(state_path), snapshot_sha256=digest(snapshot),
                                 rollout_wall_seconds=time.monotonic() - start,
                                 provenance=runtime.provenance)
+                if "bounds" in identity:
+                    diagnostics = staging / "observables.npz"
+                    np.savez_compressed(diagnostics, **result.pop("observables"))
+                    identity.update(observables_sha256=digest(diagnostics),
+                                    observables_bytes=diagnostics.stat().st_size,
+                                    observer_seconds=result.pop("observer_seconds"),
+                                    placement_sha256=digest(directory / "scene.json"),
+                                    sampling_noise_sha256=result.pop("sampling_noise_sha256", []))
                 row = save_episode(staging / "episode", result, identity, plan)
+                if "bounds" in identity:
+                    diagnostics.replace(staging / "episode/observables.npz")
                 (staging / "episode").rename(target)
             print(row["episode_id"], row["stop_reason"], row["steps"], flush=True)
 
@@ -107,15 +155,24 @@ def main():
     parser.add_argument("--gpu", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--scenes", type=int, nargs="+", required=True)
-    parser.add_argument("--low-noise", type=float, required=True)
-    parser.add_argument("--moderate-noise", type=float, required=True)
+    parser.add_argument("--low-noise", type=float)
+    parser.add_argument("--moderate-noise", type=float)
+    parser.add_argument("--diversity", choices=["qualification", "pilot"])
     parser.add_argument("--pilot", action="store_true")
     args = parser.parse_args()
     if len(set(args.scenes)) != len(args.scenes) or any(not 0 <= i < 200 for i in args.scenes):
         parser.error("provide distinct scenes in [0,199]")
     pins = CollectionPlan.read(Path(__file__).resolve().parents[3] / "configs/video/libero-collection.json")
-    plan = Plan(args.low_noise, args.moderate_noise, args.pilot, pins.policy_id,
-                pins.policy_revision, pins.assets_revision)
+    if args.diversity:
+        if args.pilot or args.low_noise is not None or args.moderate_noise is not None or max(args.scenes) >= 60:
+            parser.error("diversity requires scenes 0–59 and no legacy options")
+        plan = DiversityPlan(args.diversity == "qualification", pins.policy_id,
+                             pins.policy_revision, pins.assets_revision)
+    else:
+        if args.low_noise is None or args.moderate_noise is None:
+            parser.error("legacy collection requires --low-noise and --moderate-noise")
+        plan = Plan(args.low_noise, args.moderate_noise, args.pilot, pins.policy_id,
+                    pins.policy_revision, pins.assets_revision)
     args.output.mkdir(parents=True, exist_ok=True)
     with (args.output / ".plan.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
