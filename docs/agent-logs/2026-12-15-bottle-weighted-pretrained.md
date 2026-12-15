@@ -83,3 +83,23 @@ five tip failures with terminal confirmation after 4.75 s. Within-rollout
 distances were smaller in both groups. Cross-outcome contrast intervals
 included zero. No human verification or test access is recorded.
 [C1b experiment report](../experiments/bottle-trajectory-cohort.md)
+
+## C2c future state readouts
+
+The horizons agent committed the ticket and frozen protocol before writing
+the probe. Root approved the protocol before fitting and requested
+reconciliation with the earlier terminal-tip diagnostic. The agent reused
+the receipt and telemetry checks and frozen forecast inference, then ran
+the study on Floodcity CPU with three threads. The first SSH alias timed
+out before the run. The working Floodcity alias connected, and the pinned
+worker and replay exited successfully.
+
+Eight focused CPU tests passed. The initial full-suite attempt could not
+start the PyTorch shared-memory manager and the offline W&B worker under
+the sandbox. The same full-suite command outside the sandbox passed 665
+tests and skipped 6. Local replay exactly matched the server summary and
+all validation membership fields in the physical and two-second archives.
+All 84 terminal-tip failure windows belonged to the 194 future tilt
+positives. The readout metric increased for support, and the agent
+documented the post-hoc association with elapsed time. No test data or
+human result replay is recorded. [C2c experiment report](../experiments/bottle-future-events.md)
