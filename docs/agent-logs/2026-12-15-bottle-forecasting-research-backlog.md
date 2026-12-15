@@ -1,6 +1,6 @@
 # 2026-12-15 — Bottle forecasting; Research backlog
 
-PR: pending
+PR: [#80](https://github.com/sunildkumar/cv_final_project/pull/80)
 
 ## Work and tooling
 
