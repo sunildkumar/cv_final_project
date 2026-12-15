@@ -28,3 +28,12 @@ Three synthetic loader tests passed locally. See the
 ## Remaining limitations
 
 No test scoring, new embedding extraction or adopted failure rule in this pilot.
+
+The initial fccdbfb alignment check stopped on a 0.00014287 difference. The
+8a4472e retry checks the FP16 rounding bound while counting failures of the
+original check. The Sol streaming agent reviewed the alignment and probe code.
+The first full local test hit a sandbox block on PyTorch shared-memory sockets.
+The unsandboxed retry passed 498 with 9 skipped. Three additional sensitivity
+tests passed. The [grasp audit](../experiments/bottle-grasp-audit.md) contains
+the observed counts and near-threshold limitations. Codex inspected sample
+frames and matched every review video's length to its receipt metadata.
