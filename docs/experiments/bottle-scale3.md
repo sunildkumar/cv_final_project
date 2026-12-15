@@ -167,3 +167,19 @@ At 21:13 UTC both were completing their first parts. Additional launches
 remain contingent on live admission and release. The configured BS1
 SSH route returned no route to host, and FC2 was occupied. FC0, FC1 and
 FC3 are excluded from production.
+
+By 21:23 UTC both first parts passed their full collection audits. Each
+contains 33 independent starts and 165 attempts.
+
+| Host and index | Part | Attempts | Startup through audit | Payload bytes | Manifest SHA-256 |
+| --- | --- | ---: | ---: | ---: | --- |
+| Bumbershoot2 0 | 00 | 165 | 3,240.84 s | 478,272,567 | `bbf62475d0a819c404bd6126a5080109a8bc98aa264a5d275bb0591782873175` |
+| Bumbershoot2 1 | 01 | 165 | 3,170.38 s | 458,824,895 | `75804259aa84175ae9007b56208bdd4967088e40e0eee8bec7313f718f3cf08c` |
+
+Both workers claimed fresh parts and began their second runtime
+initializations. The observed first-part pace projects about 35 hours
+remaining on two continuously available boards, assuming similar runtime
+and auditable output across parts. The initial payload rate projects
+about 36.5 GB for the 2,570 added scenes. The shared mount reported
+3.0 TiB and about 6.33 billion inodes available. Both the scale output and
+the existing v1 raw cache report the same filesystem device from Floodcity.
