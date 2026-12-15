@@ -113,11 +113,11 @@ row IDs, scene IDs, labels and class probabilities for all arms.
 
 ## Run monitoring
 
-- [ ] Confirm the CPU qualification exits successfully at the pinned revision.
+- [x] Confirm the CPU qualification exits successfully at the pinned revision.
   Audit the proof for five head fits, three predictor fits, released mask
   coverage, native API parity, core initialization identity, and frozen versus
   updated core fingerprints.
-- [ ] Confirm the existing continuation admits the build using that proof,
+- [x] Confirm the existing continuation admits the build using that proof,
   then record its start, W&B URL and first timed training milestones.
 - [ ] Confirm the build exits successfully. Verify all fixed epochs, the
   five matched validation arrays and their metrics, the source and data
@@ -125,5 +125,35 @@ row IDs, scene IDs, labels and class probabilities for all arms.
 
 ## Results
 
-Transfer runs pending. Two earlier GPU attempts on Floodcity stopped
-before fitting during CUDA memory initialization or feature allocation.
+Two earlier GPU attempts on Floodcity stopped before fitting during CUDA
+memory initialization or feature allocation.
+
+### CPU qualification
+
+The seed-2026 qualification ran on Bumbershoot2 at reduced priority with
+12 CPU threads, from 20:47:35 to 21:20:28 UTC on December 15, 2026
+(32 min 53 s, exit 0). Its proof SHA-256 is
+`b8cbe84173909c34ae2a613e689b978405956be008cb3ae0354e5c0d9259fd1f`.
+All three predictor fits and five classifiers completed one epoch.
+On the qualification replay, the sparse and native forward outputs had a
+maximum absolute difference of zero, and the active mask contained all
+384 expected nonzero entries. The frozen and fine-tuned cores shared an
+initial fingerprint. The frozen fingerprint stayed identical and both
+trainable cores changed. The frozen arm had 2,048 trainable calibration
+parameters, and each trainable core arm had 22,088,064 trainable parameters
+including calibration.
+
+An independent read of the pinned labels and qualification probabilities
+confirmed disjoint training and validation scene membership, all 1,429
+matched validation windows in order, and 849 continue, 352 fail and
+228 complete windows on 30 validation scenes. Recomputed loss, macro-F1,
+balanced accuracy and failure precision and recall agreed with the five
+saved qualification reports. These are one-epoch checks.
+
+### Full build
+
+The continuation started the full CPU build at 21:20:36 UTC with the
+same source and exact qualification proof. The duplicate-current head wrote
+its epoch-eight checkpoint at 21:22:24 UTC, and the true-future head had
+logged seven epochs by 21:24:04 UTC. Full-fit results are pending.
+[W&B run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/0elvk19a)
