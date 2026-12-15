@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run in a detached session only after host, device and release review.
 set -euo pipefail
-[[ "$#" == 14 ]] || exit 2
+[[ "$#" == 15 ]] || exit 2
 stage=$(realpath "$1")
 release=$(realpath "$2")
 source_id=$3
@@ -16,6 +16,7 @@ events_sha256=${11}
 labels_sha256=${12}
 audit_sha256=${13}
 proof=${14}
+h2_proof=${15}
 [[ "$(hostname -s)" == "$host" && "$gpu" =~ ^[0-9]+$ && "$uuid" =~ ^GPU-[a-f0-9-]+$ ]]
 [[ "$condition" =~ ^(legacy|expanded|large)$ && "$seed" =~ ^202[678]$ && "$mode" =~ ^(qualify|fit)$ ]]
 cd "$(dirname "$0")/.."
@@ -51,6 +52,10 @@ else
     grep -Fxq "source=$source_id" "$receipt_root/$tag-qualify/start"
     extra=(--qualification "$qualification" --qualification-sha256 "$proof")
 fi
+if [[ "$condition" == large ]]; then
+    [[ "$h2_proof" =~ ^[a-f0-9]{64}$ ]]
+    extra+=(--h2-proof "$stage/h2-proof.json" --h2-proof-sha256 "$h2_proof")
+fi
 [[ ! -e "$output" ]]
 mkdir -p "$receipt_root"
 receipt="$receipt_root/$tag-$mode"
@@ -58,7 +63,7 @@ mkdir "$receipt"
 printf '%s\n' "pid=$$" "start=$(cut -d ' ' -f22 /proc/$$/stat)" "boot=$(cat /proc/sys/kernel/random/boot_id)" \
     "host=$host" "index=$gpu" "uuid=$uuid" "source=$source_id" "mode=$mode" "proof=$proof" \
     "index_sha256=$index_sha256" "events_sha256=$events_sha256" "labels_sha256=$labels_sha256" \
-    "audit_sha256=$audit_sha256" "utc=$(date -u -Is)" > "$receipt/start"
+    "audit_sha256=$audit_sha256" "h2_proof_sha256=$h2_proof" "utc=$(date -u -Is)" > "$receipt/start"
 trap 'printf "exit=%s\nutc=%s\n" "$?" "$(date -u -Is)" > "$receipt/finish"' EXIT
 set -a
 source ~/cv_final_project/.env

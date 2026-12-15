@@ -304,7 +304,7 @@ device. First obtain the condition-and-seed qualification receipt.
 
 ```bash
 bash scripts/bottle-scale-followups-worker.sh "$stage" "$release" "$source" "$host" "$gpu" "$uuid" \
-    "$condition" "$seed" qualify "$index_sha256" "$events_sha256" "$labels_sha256" "$audit_sha256" none
+    "$condition" "$seed" qualify "$index_sha256" "$events_sha256" "$labels_sha256" "$audit_sha256" none none
 ```
 
 Review `$stage/$condition-seed$seed-qualification/qualified.json` and the
@@ -316,7 +316,7 @@ pin the proof hash and dispatch that matching condition and seed.
 ```bash
 proof=$(sha256sum "$stage/$condition-seed$seed-qualification/qualified.json" | cut -d' ' -f1)
 bash scripts/bottle-scale-followups-worker.sh "$stage" "$release" "$source" "$host" "$gpu" "$uuid" \
-    "$condition" "$seed" fit "$index_sha256" "$events_sha256" "$labels_sha256" "$audit_sha256" "$proof"
+    "$condition" "$seed" fit "$index_sha256" "$events_sha256" "$labels_sha256" "$audit_sha256" "$proof" none
 ```
 
 The worker checks the current physical UUID, locks, occupancy, pinned
@@ -326,7 +326,7 @@ the existing run archives and produce the paired comparison in the locked
 training environment.
 
 ```bash
-python -m cv_final_project.bottle_scale_followups_summary "$stage" > "$stage/summary.json"
+python -m cv_final_project.bottle_scale_followups_summary "$stage" --source "$source" > "$stage/summary.json"
 ```
 
 Use the per-arm `predictor.jsonl`, `duplicate.jsonl`, `forecast.jsonl`
@@ -335,3 +335,44 @@ by capacity, training size and seed. W&B uses the same condition and arm
 keys for epoch metrics. Compare train-to-validation gaps and whether
 validation loss is still improving by the fixed final epoch. Treat any
 late-epoch degradation as a result under the fixed training budget.
+
+### H2 proof and retry handling
+
+Retain each fit and qualification directory with its `receipts` entry
+inside the same stage. After all six H2 fits complete, replay H2 before
+opening any H3 qualification or fit.
+
+```bash
+(set -o noclobber
+ python -m cv_final_project.bottle_scale_followups_summary "$stage" --source "$source" --h2 \
+     > "$stage/h2-proof.tmp") &&
+ln "$stage/h2-proof.tmp" "$stage/h2-proof.json" &&
+h2_proof=$(sha256sum "$stage/h2-proof.json" | cut -d' ' -f1)
+```
+
+Review H2 controls and record acceptance. Use the hash as the final worker
+argument for both H3 qualification and H3 fit (in place of the final
+`none` above). H3 checks the proof and independently replays the H2
+archives again, requiring matching source, release and expanded training
+and validation identities. Full H2+H3 replay also checks the H2 proof.
+The H2 proof is emitted only after all expected six runs and their
+qualifications pass. Summary checks enforce the planned profiles, epoch
+histories, optimizer update totals, archive hashes and successful receipts
+for each run. Training label row IDs are saved in `training-rows.npy` and
+bound to the summary by SHA-256. Balanced accuracy, macro-F1, failure
+precision, failure recall and weighted validation loss are independently
+recomputed from each classifier's saved probabilities. Validation folders
+with partial attempts or inconsistent source or membership fail replay.
+
+Use the worker's host, GPU UUID, boot ID, PID and process start ticks
+to reconcile interrupted attempts. Before moving or retrying a failed
+attempt, verify its worker and children exited, the GPU lease was released
+and no worker still owns either destination. Keep the result directory
+and receipt together under a unique archive path outside the canonical
+fit names, and preserve the last valid qualification for that exact
+source, proof, release and device. Use the same stage condition and seed
+names only after the failed attempt and receipt are archived. Never
+break a live lock or overwrite failed evidence. A change to source,
+device, settings or release requires fresh qualification and matched
+proofs. Record any unmatched expected scene IDs as coverage gaps and
+resolve them with the release owner before fitting or comparing results.

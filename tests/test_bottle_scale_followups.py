@@ -75,25 +75,98 @@ def test_fixed_fit_keeps_curves_probabilities_and_matching_capacity(condition, t
     assert len(logs) == 4
 
 
-def test_summary_replays_shared_membership_and_paired_scores(tmp_path):
+def _write_fit(root, condition, seed, h2_sha=None):
+    from cv_final_project import bottle_scale_followups as study
     membership = _membership()
     perfect = np.eye(3)[membership["target"]]
-    for condition in CONDITIONS:
+    tag = f"{condition}-seed{seed}"
+    qualification = root / f"{tag}-qualification"
+    training = np.arange(100, 106 if condition == "legacy" else 112, dtype=np.int64)
+    hashes = {key: "fixture" for key in study.DATA_FILES}
+    profile = study.profiles(condition, seed)
+    config = {
+        "condition": condition, "seed": seed, "git": "fixture", "gpu": "gpu",
+        "visible_devices": "GPU-fixture", "training_scenes": [1], "validation_scenes": [2, 102],
+        "training_windows": len(training), "training_counts": [len(training)//3] * 3,
+        "input_hashes": hashes, "profiles": profile, "horizon_frames": 40,
+        "validation_membership_sha256": study.membership_digest(membership),
+    }
+    if h2_sha:
+        config["h2_proof_sha256"] = h2_sha
+    for qualifying, path in ((True, qualification), (False, root / tag)):
+        path.mkdir()
+        np.save(path / "training-rows.npy", training)
+        config["training_rows_sha256"] = study.digest(path / "training-rows.npy")
+        config["qualify"] = qualifying
+        if not qualifying:
+            config["qualification_sha256"] = study.digest(qualification / "qualified.json")
+        (path / "config.json").write_text(json.dumps(config))
+        (path / "coverage.json").write_text("{}")
+        np.savez(path / "validation.npz", **membership, **dict.fromkeys(ARMS[condition], perfect))
+        validation = {metric: 1.0 for metric in ("macro_f1", "balanced_accuracy", "failure_precision", "failure_recall")}
+        validation["loss"] = 0.0
+        result = {
+            "validation_sha256": study.digest(path / "validation.npz"),
+            "training_rows_sha256": config["training_rows_sha256"],
+        }
+        for arm, spec in profile.items():
+            epochs = 1 if qualifying else spec["epoch"]
+            history = "".join(json.dumps({"epoch": epoch}) + "\n" for epoch in range(1, epochs + 1))
+            (path / f"{arm}.jsonl").write_text(history)
+            result[arm] = {
+                "epoch": epochs, "optimizer_updates": epochs,
+                "metrics": {"epoch": epochs}, "validation": validation,
+            }
+        (path / ("qualified.json" if qualifying else "results.json")).write_text(json.dumps(result))
+        mode = "qualify" if qualifying else "fit"
+        receipt = root / "receipts" / f"{tag}-{mode}"
+        receipt.mkdir(parents=True)
+        fields = {
+            "source": "fixture", "uuid": "GPU-fixture", "mode": mode,
+            **{f"{key}_sha256": value for key, value in hashes.items()},
+        }
+        if not qualifying:
+            fields["proof"] = config["qualification_sha256"]
+        if h2_sha:
+            fields["h2_proof_sha256"] = h2_sha
+        (receipt / "start").write_text("".join(f"{key}={value}\n" for key, value in fields.items()))
+        (receipt / "finish").write_text("exit=0\n")
+
+
+def test_summary_replays_h2_before_h3_and_rejects_bad_receipt(tmp_path):
+    from cv_final_project.bottle_physical import digest
+    for condition in CONDITIONS[:2]:
         for seed in SEEDS:
-            path = tmp_path / f"{condition}-seed{seed}"
-            path.mkdir()
-            (path / "config.json").write_text(json.dumps({
-                "condition": condition, "seed": seed, "qualify": False, "git": "fixture", "gpu": None,
-                "training_scenes": [1], "input_hashes": {"index": "fixture"},
-            }))
-            np.savez(path / "validation.npz", **membership, **dict.fromkeys(ARMS[condition], perfect))
-            (path / "results.json").write_text(json.dumps({
-                arm: {"validation": {"macro_f1": 1.0}} for arm in ARMS[condition]
-            }))
-    summary = summarize(tmp_path)
+            _write_fit(tmp_path, condition, seed)
+    proof = tmp_path / "h2-proof.json"
+    h2 = summarize(tmp_path, "fixture", h2=True)
+    proof.write_text(json.dumps(h2))
+    assert len(h2["runs"]) == 6
+    assert all(key.startswith("H2") for key in h2["paired_macro_f1"])
+    for seed in SEEDS:
+        _write_fit(tmp_path, "large", seed, digest(proof))
+    summary = summarize(tmp_path, "fixture")
     assert summary["cohorts"]["all"]["windows"] == 6
     assert summary["cohorts"]["added"]["windows"] == 3
     assert summary["paired_macro_f1"]["H3_change_in_forecast_gain"]["ci95"] == [0, 0]
+    (tmp_path / "receipts/legacy-seed2026-fit/finish").write_text("exit=1\n")
+    with pytest.raises(ValueError, match="did not exit successfully"):
+        summarize(tmp_path, "fixture", h2=True)
+
+
+def test_replay_rejects_false_archived_loss_and_wrong_membership(tmp_path):
+    from cv_final_project.bottle_scale_followups import replay_scores
+    _write_fit(tmp_path, "legacy", 2026)
+    path = tmp_path / "legacy-seed2026"
+    result = json.loads((path / "results.json").read_text())
+    config = json.loads((path / "config.json").read_text())
+    expected = _membership()
+    expected["end"] = expected["end"] + 10
+    with pytest.raises(AssertionError):
+        replay_scores(path, config, result, expected)
+    result["duplicate"]["validation"]["loss"] = .1
+    with pytest.raises(AssertionError):
+        replay_scores(path, config, result)
 
 
 def test_verified_loader_rebuilds_released_labels_and_shares_validation(tmp_path, monkeypatch):
@@ -154,3 +227,27 @@ def test_verified_loader_rebuilds_released_labels_and_shares_validation(tmp_path
     for key in study.MEMBERSHIP:
         np.testing.assert_array_equal(validation_old[key], validation_new[key])
     assert coverage["cohort_label_availability"]["train_legacy"]["tip"]["fail"]["available"] > 0
+
+
+def test_cuda_initialization_precedes_memory_accounting_without_gpu(monkeypatch):
+    import sys
+
+    from cv_final_project import bottle_scale_followups as study
+
+    calls = []
+
+    def stop_before_loading(*_):
+        raise RuntimeError("data load sentinel")
+
+    monkeypatch.setattr(sys, "argv", [
+        "fit", "legacy", "release", "legacy-pilot", "legacy-pooled", "out", "--seed", "2026",
+        "--device", "cuda", "--qualify",
+        *[value for flag in study.DATA_FILES for value in (f"--{flag}-sha256", "synthetic")],
+    ])
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
+    monkeypatch.setattr(torch.cuda, "set_device", lambda device: calls.append(("init", str(device))))
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda device: calls.append(("reset", str(device))))
+    monkeypatch.setattr(study, "load_data", stop_before_loading)
+    with pytest.raises(RuntimeError, match="data load sentinel"):
+        study.main()
+    assert calls == [("init", "cuda:0"), ("reset", "cuda:0")]
