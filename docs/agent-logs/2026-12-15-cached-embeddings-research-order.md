@@ -1,6 +1,6 @@
 # 2026-12-15 — Cached embeddings; Research order
 
-PR: pending
+PR: [#82](https://github.com/sunildkumar/cv_final_project/pull/82)
 
 ## Work and tooling
 
@@ -18,7 +18,7 @@ Sunil flagged the risk of spending time on an unsuitable representation.
 
 ## Verification and evidence
 
-Documentation checks only. No training or embedding extraction was launched.
+Verified all 63 entries remain and git diff --check passed. No training or embedding extraction was launched.
 
 ## Remaining limitations
 
