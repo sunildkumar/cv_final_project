@@ -186,8 +186,7 @@ recorded `label_status` and inspect `three_misses_with_later_lift_frames`.
 Only 40 of 2,030 missed-lift rollouts (1.97%) meet this criterion.
 In training episode `goal2-scene-0693-attempt-4`, candidate misses occurred
 at frames 53, 100 and 152, followed by a confirmed lift at 185, release at
-231 and stable placement at 271. These are detector outputs, pending human
-review. The 141 individual candidate misses with a later lift across the
+231 and stable placement at 271. This recovery remains unreviewed. The 141 individual candidate misses with a later lift across the
 two splits occurred in 134 distinct episodes. Several misses can precede
 the same lift. The class mix also differs across splits. Avoid extrapolating
 validation prevalence to the full training collection.
@@ -208,3 +207,20 @@ each horizon. On the first and last clips of the first, middle and last
 episodes per split (12 clips), both feature views matched direct FP64
 reductions with absolute and relative tolerance 1e-5. The published shapes
 are 88,563 × 16,384 and 88,563 × 1,024. No streaming classifier was fitted.
+
+## Human review
+
+Sunil inspected three selected videos with the original 10 cm overlays.
+The table compares his qualitative observations with the 15 cm inventory.
+Frame numbers are detector confirmations at 20 Hz. The reviewer did not
+assign timestamps or select a terminal rule.
+
+| Scene / attempt | Human observation | 15 cm detector |
+| --- | --- | --- |
+| 0003 / 4 | Three consecutive misses | Misses at 60, 95 and 287, no later lift |
+| 0025 / 1 | Recovery | Miss at 54, lift at 96 |
+| 0115 / 2 | Miss without recovery | Miss at 63, no later lift through frame 300 |
+
+The original 10 cm detector recorded no attempt for 0115 / 2. These
+selected examples support examining the wider radius. They cannot estimate
+population accuracy or establish when recovery becomes impossible.

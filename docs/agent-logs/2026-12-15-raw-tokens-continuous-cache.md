@@ -30,6 +30,10 @@ The rerun rehashed all payloads without re-encoding any video.
 Sunil requested fixed, supervision-independent features with pooling deferred
 until training. He authorized the three servers and Millcreek.
 
+Sunil reviewed three annotated examples and identified three consecutive misses,
+a recovery and an unrecovered miss. I checked these against the 15 cm inventory.
+The 10 cm overlay missed the last attempt. See the [review table](../experiments/bottle-continuous-cache.md#human-review).
+
 ## Verification and evidence
 
 Initial read-only enumeration found 88,563 windows with 38,834 reusable rows.

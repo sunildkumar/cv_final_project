@@ -13,11 +13,11 @@ They answer a narrower question and do not count as completed streaming experime
 
 ## Progress on December 15, 2026
 
-**Next decision — review the 30 annotated clips (A4) before fitting any classifier.**
+**Next decision — when should an unsuccessful grasp count as terminal failure?**
 No missed-grasp rule has been adopted. The held-out test scenes remain sealed.
 
 - [x] [Pilot on cached features](experiments/bottle-cache-pilot.md) · Six probes on 7,309 training and 1,485 validation windows. For the MLP, validation bottle error was 3.57 cm with global pooling, 3.31 cm with a 4×4 grid and 3.08 cm with attention. Keep the raw tokens so pooling can change.
-- [x] [Grasp detector and review queue](experiments/bottle-grasp-audit.md) · Prepared 30 annotated clips. Human review is pending.
+- [x] [Grasp detector and review queue](experiments/bottle-grasp-audit.md) · Sunil reviewed 3 of 30 clips. The [15 cm detector comparison](experiments/bottle-continuous-cache.md#human-review) matches the three observed sequences. The 10 cm detector missed one attempt.
 - [x] [Expanded event inventory](experiments/bottle-continuous-cache.md#candidate-events) · The 15 cm detector flagged three misses in only 40 of 2,030 missed-lift rollouts. One additional rollout (scene 693, attempt 4) recovered after three flags and finished upright.
 - [x] [Raw extraction and receipt audit](experiments/bottle-continuous-cache.md) · All 3,500 training and 150 validation rollouts are present. Reused 38,834 clips and encoded 49,729. All ten workers exited successfully. All 73 sampled reused rows matched bitwise.
 - [x] [Cache ready](experiments/bottle-continuous-cache.md#published-artifacts) · Verified all raw file hashes, both pooled file hashes, all row mappings and pair counts at five horizons. Checked both reductions against raw tokens on 12 clips.
