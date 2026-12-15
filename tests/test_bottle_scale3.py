@@ -60,3 +60,32 @@ def test_scale3_qualification_rejects_changed_manifest_or_board(scale3, tmp_path
     manifest.write_text("changed\n")
     with pytest.raises(ValueError, match="qualification proof"):
         gate(tmp_path, 0, "head", "campaign", "bumbershoot1", 0, "GPU-abc")
+
+
+def test_scale3_publisher_requires_finished_part_receipt(monkeypatch, tmp_path):
+    scripts = Path(__file__).parents[1] / "scripts"
+    monkeypatch.syspath_prepend(str(scripts))
+    publisher = runpy.run_path(str(scripts / "publish-bottle-scale3.py"))
+    write = publisher["scale3"].write_json
+    digest = publisher["digest"]
+
+    import json
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text("".join(
+        json.dumps({"scene_id": 1000, "attempt": attempt}) + "\n" for attempt in range(5)
+    ))
+    owner = dict(pid=7, boot="boot")
+    write(tmp_path / "owner.json", owner)
+    write(tmp_path / "seal.json", dict(scenes=[1000], source="head", campaign="campaign",
+                                     manifest_sha256=digest(manifest), counts={"attempts": 5},
+                                     uuid="GPU-abc", admission=owner))
+    finish = tmp_path / "lease-GPU-abc-stamp-finished.json"
+    with pytest.raises(ValueError):
+        publisher["sealed_part"](tmp_path, [1000], "head", "campaign")
+    lease = dict(scenes=[1000], source="head", gpu="GPU-abc", pid=7, boot_id="boot",
+                 host="bumbershoot1", process_start_ticks=1, plan_sha256="plan")
+    write(finish, dict(**lease, timestamp="2026-12-15T16:00:02+00:00", status="finished"))
+    write(tmp_path / "lease-GPU-abc-stamp.json",
+          dict(**lease, timestamp="2026-12-15T16:00:00+00:00", status="admitted"))
+    _, rows, elapsed = publisher["sealed_part"](tmp_path, [1000], "head", "campaign")
+    assert len(rows) == 5 and elapsed == 2
