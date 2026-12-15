@@ -29,7 +29,7 @@ FILES = dict(video_sha256="full.mp4", trajectory_sha256="full-trajectory.npz",
 NATIVE = ("actions", "proposed_actions", "success", "rewards", "terminated", "truncated")
 
 
-def make_plan(smoke):
+def make_plan(smoke, *, scene_count=None):
     pins = CollectionPlan.read(
         Path(__file__).resolve().parents[3] / "configs/video/libero-collection.json"
     )
@@ -37,7 +37,8 @@ def make_plan(smoke):
         suite="libero_goal", task_id=2, policy_id=pins.policy_id,
         policy_revision=pins.policy_revision, assets_revision=pins.assets_revision,
         fps=outcomes.FPS, max_steps=300, noise_std=0,
-        protocol="goal2-bottle-collection-v1", smoke=smoke, scene_count=3 if smoke else 200,
+        protocol="goal2-bottle-collection-v1", smoke=smoke,
+        scene_count=scene_count if scene_count is not None else (3 if smoke else 200),
         scene_seed_base=70201000 if smoke else 70202000, anchor=ANCHOR,
         noise_sds=STDS, release_lookahead=outcomes.RELEASE_LOOKAHEAD,
         future_frames=outcomes.FUTURE_FRAMES, label_frames=outcomes.LABEL_FRAMES,
@@ -191,9 +192,9 @@ def collect(args, plan):
         rt.close()
 
 
-def audit(root, plan, *, partial=False):
+def audit(root, plan, *, partial=False, scenes=None):
     rows, starts, scene_summary = [], set(), {}
-    for scene in range(plan.scene_count):
+    for scene in range(plan.scene_count) if scenes is None else scenes:
         scene_dir = root / f"scene-{scene:04d}"
         dirs = [scene_dir / f"attempt-{attempt}" for attempt in range(len(plan.noise_sds))]
         if partial and not all(d.exists() for d in dirs):
