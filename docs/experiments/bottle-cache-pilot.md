@@ -67,3 +67,72 @@ The corrected join retains counts above the original 0.0001 + 0.00001 ×
 absolute mean threshold and independently checks every component against
 0.0005 × mean absolute token value + 0.00001 for FP16 rounding and reduction.
 All three cached arrays per episode and the telemetry are also hashed.
+
+## Alignment and geometry
+
+The aligned NPZ has SHA-256
+`66f09931016e50302055e9ad865b133b75236fa243d7e034018abaa620ac11fa`.
+All 8,794 keys matched the plan, with 700 training and 150 validation episodes.
+776 of 9,005,056 pooled components exceeded the initial strict check, with
+maximum difference 0.00041008. All passed the magnitude-dependent rounding
+bound. The archived FP32 means are used for global heads. Spatial heads use
+bins derived from FP16 tokens. Their precision, parameter counts and pooling
+differ, so comparisons measure the entire recipe.
+
+On the 1,485 validation pairs mean cosine fell from 0.99505 to 0.58342 after
+centering. The centered other-scene control was 0.02419. Validation feature
+covariance had trace 33.06 and participation ratio 11.24 (squared trace
+divided by the sum of squared covariance entries). These diagnostics show
+a large shared component. Same-scene similarity can still reflect static
+geometry. Physical probes measure what we can decode.
+
+Grasped means bilateral contact and at least 3 cm of lift at the clip endpoint.
+Tipped means at least 60 degrees from vertical. Supported means target contact
+and simulator success. These instantaneous predicates differ from terminal
+failure and confirmed stable placement. Positive counts were 774/1,014/646
+in training and 184/302/180 in validation, respectively.
+
+## Results
+
+Single seed on 1,485 validation clips from 30 scenes. Distances are mean
+Euclidean error in cm, opening is mean absolute error in mm and rotation
+is mean geodesic error in degrees. The last three columns are balanced
+accuracy in percent. Relative position uses the difference of the predicted
+positions. The attention scorer learns spatial weights even with a linear
+readout.
+
+| Features and readout | Bottle | Gripper | Relative | Opening | Rotation | Grasp | Tip | Support |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Constant | 11.33 | 15.21 | 19.09 | 29.81 | 26.73 | 50.0 | 50.0 | 50.0 |
+| Global linear | 4.00 | 3.78 | 5.32 | 11.40 | 19.38 | 91.0 | 87.8 | 89.3 |
+| Global MLP | 3.57 | 4.19 | 5.42 | 9.27 | 15.63 | 98.2 | 92.6 | 97.8 |
+| Grid linear | 3.51 | 5.04 | 6.02 | 12.61 | 16.83 | 95.1 | 92.4 | 95.3 |
+| Grid MLP | 3.31 | 4.67 | 5.45 | 9.43 | 13.93 | 97.6 | 94.2 | 99.1 |
+| Attention linear | 3.20 | 4.62 | 5.60 | 13.70 | 15.20 | 97.1 | 93.0 | 99.2 |
+| Attention MLP | 3.08 | 4.81 | 5.65 | 12.08 | 12.44 | 97.8 | 93.4 | 99.2 |
+
+For the MLP, attention reduced bottle error by 0.49 cm relative to global
+pooling (exploratory paired 95% interval 0.26–0.75 cm). We replayed all
+primary estimates from saved predictions and resampled 30 scenes with
+replacement 2,000 times, weighting windows equally within each replicate,
+seed 2026, linear percentile endpoints. This interval omits seed variation
+and multiple comparisons. All arms completed 20 epochs. The grid MLP showed
+a large fit gap (1.54 cm training vs 3.31 cm validation). Attention MLP
+reached 2.05 vs 3.08 cm. Both achieved their lowest observed validation
+bottle error at the last epoch. This pilot does not establish convergence.
+
+Keep both global and spatial representations for a matched streaming pilot.
+The global linear readout did better on gripper position and relative position.
+The probes measure current state. Strong results do not establish anticipation
+of failures. The full raw-token Transformer, alternative encoders and future
+physical-state probes remain untested here.
+
+[W&B curves](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/ltxkrupj)
+and Millcreek artifacts `~/cv-bottle-cache-probes/outputs/probes/` include
+the run summary, epoch histories and per-window validation predictions.
+The alignment report is at `~/cv-bottle-cache-pilot/outputs/aligned/audit.json`.
+To reproduce the post-hoc primary check with this PR's reporting script, run
+
+```bash
+uv run --locked python scripts/check-bottle-probe-results.py ~/cv-bottle-cache-probes/outputs/probes
+```

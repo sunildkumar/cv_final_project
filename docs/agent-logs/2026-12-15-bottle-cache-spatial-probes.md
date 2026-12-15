@@ -1,6 +1,6 @@
 # 2026-12-15 — Bottle cache; Spatial probes
 
-PR: pending
+PR: [#83](https://github.com/sunildkumar/cv_final_project/pull/83)
 
 ## Work and tooling
 
@@ -37,3 +37,9 @@ The unsandboxed retry passed 498 with 9 skipped. Three additional sensitivity
 tests passed. The [grasp audit](../experiments/bottle-grasp-audit.md) contains
 the observed counts and near-threshold limitations. Codex inspected sample
 frames and matched every review video's length to its receipt metadata.
+
+All 8,794 join keys and the aligned data digest matched before fitting.
+The local W&B smoke could not open a sandbox socket. Remote online tracking
+succeeded, and the six arms completed all 120 planned epoch records. Codex
+recalculated all seven primary validation scores from saved predictions and
+bootstrapped paired differences by scene. See the pilot report for measurements.
