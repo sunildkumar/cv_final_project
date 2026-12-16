@@ -242,3 +242,9 @@ Bumbershoot2. Both had an on-link route but failed to establish the known
 SSH connection, and both cached a failed neighbor entry for BS1. The
 configured VPN alias for Floodcity also timed out before SSH startup.
 There was no verified alternate path to the qualified BS1 devices.
+
+At 00:31 UTC, Floodcity indices 1 and 3 showed no compute processes,
+4 MiB allocated and 0% GPU utilization. Both reported `GPU Recovery
+Action: Reset` in the current `nvidia-smi -q` result. No recovery action
+was performed. The owner also confirmed that indices 0 and 2 are
+reserved for other users. No Floodcity device is available for Scale3.
