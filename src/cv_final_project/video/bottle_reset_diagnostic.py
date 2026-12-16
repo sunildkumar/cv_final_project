@@ -137,6 +137,7 @@ def run(args, plan, reference):
     first = None
     comparisons = []
     try:
+        write_json(args.output / "runtime.json", runtime.provenance)
         for attempt in range(len(plan.noise_sds)):
             if digest(snapshot) != SNAPSHOT_SHA:
                 raise ValueError("diagnostic snapshot changed during replay")
