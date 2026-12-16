@@ -150,6 +150,7 @@ def processor_proof(model: Path, tokenizer, mode: str, prompt: str) -> dict:
 
 async def predict(engine, sampling, prompt, mode, frames, row, media_token_id, expected_media_tokens):
     request = input_for(prompt, mode, frames)
+    frame_digest = hashlib.sha256(memoryview(frames[-1])).hexdigest()
     started = time.monotonic()
     last = None
 
@@ -162,7 +163,7 @@ async def predict(engine, sampling, prompt, mode, frames, row, media_token_id, e
         await asyncio.wait_for(generate(), timeout=TIMEOUT)
     except TimeoutError:
         return {**row, "status": "timeout", "raw": None, "prediction": None,
-                "latency_seconds": time.monotonic() - started}
+                "latency_seconds": time.monotonic() - started, "latest_frame_sha256": frame_digest}
     elapsed = time.monotonic() - started
     if last is None or not last.finished or len(last.outputs) != 1:
         raise RuntimeError("vLLM did not return a finished single-candidate response")
@@ -176,6 +177,7 @@ async def predict(engine, sampling, prompt, mode, frames, row, media_token_id, e
         "raw": completion.text, "prediction": label, "latency_seconds": elapsed,
         "finish_reason": completion.finish_reason, "prompt_tokens": len(last.prompt_token_ids),
         "visual_tokens": visual_tokens, "completion_token_ids": list(completion.token_ids),
+        "latest_frame_sha256": frame_digest,
         "media_sha256": hashlib.sha256(memoryview(request["multi_modal_data"][mode][0] if mode == "video"
                                                    else request["multi_modal_data"][mode])).hexdigest(),
     }
@@ -217,12 +219,16 @@ async def run(args):
         rows, media_hashes = membership["rows"], membership["video_arrays"]
         if len(rows) != 1429:
             raise ValueError("Validation cohort size mismatch")
+    media_limit = {"image": 0, "video": 0}
+    media_limit[args.mode] = {"count": 1, "width": 256, "height": 256}
+    if args.mode == "video":
+        media_limit["video"]["num_frames"] = 16
     engine = AsyncLLMEngine.from_engine_args(
         AsyncEngineArgs(
             model=str(args.model), dtype="bfloat16", tensor_parallel_size=1,
             gpu_memory_utilization=0.88, max_model_len=2048, max_num_seqs=BATCH,
             max_num_batched_tokens=4096, enforce_eager=True, enable_prefix_caching=False,
-            limit_mm_per_prompt={"video": 1, "image": 1}, mm_processor_cache_gb=0,
+            limit_mm_per_prompt=media_limit, mm_processor_cache_gb=0,
             seed=SEED, disable_log_stats=True,
         )
     )
@@ -239,7 +245,7 @@ async def run(args):
         "artifact_sha256": {path.name: digest(path) for path in args.model.iterdir()
                             if path.suffix in {".json", ".jinja"}},
         "cuda": torch.version.cuda, "torch": torch.__version__,
-        "gpu_after_engine_init": gpu_memory(), "phase": args.phase,
+        "gpu_after_engine_init": gpu_memory(), "phase": args.phase, "profile_media": media_limit,
         "manifest_sha256": args.manifest_hash,
         "prompt_sha256": hashlib.sha256(PROMPT.encode()).hexdigest(),
         "source": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),

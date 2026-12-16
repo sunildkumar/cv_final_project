@@ -124,7 +124,10 @@ def summarize(inputs, arms, out):
     if {"4B-video", "4B-image"} <= ledgers.keys():
         with (out / "4B-video-image.jsonl").open("x") as file:
             for row, video, image in zip(rows, ledgers["4B-video"], ledgers["4B-image"], strict=True):
-                fields = ("prediction", "status", "raw", "prompt_tokens", "visual_tokens", "latency_seconds")
+                if video["latest_frame_sha256"] != image["latest_frame_sha256"]:
+                    raise ValueError(f"4B endpoint RGB mismatch: {row['position']}")
+                fields = ("prediction", "status", "raw", "prompt_tokens", "visual_tokens",
+                          "latency_seconds", "latest_frame_sha256")
                 paired = {
                     **row, "video": {key: video.get(key) for key in fields},
                     "image": {key: image.get(key) for key in fields},
