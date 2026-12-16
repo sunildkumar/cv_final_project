@@ -53,6 +53,19 @@ epochs and predictions, despite a near-exact first-epoch loss replay.
 The report records the observed agreement and compares only the new matched
 BS2 fits for PAPER-05a.
 
+All 18 production fits completed under the same pinned fit revision
+`37829de`. Codex audited the matching data, budget, seeds, parameter counts,
+normalizers and prediction archives, plus checkpoint replay for both
+budget conditions. See `audit-latest.json`, `audit-budget.json`, and
+`audit-normalization.log` in the BS2 results directory. At 04:20 UTC on
+December 16, both RTX 4090s reported 2 MiB memory, 0% utilization, no compute
+clients, no active project locks, and no user tmux server.
+
 ## Remaining limitations
 
-Fresh held-out evaluation is outside this work.
+Fresh held-out evaluation is outside this work. PAPER-05a's matched cohort
+omits 20 endpoints available to the at-risk streaming replay. Spatial CPU
+replay divergence in two seeds was observed across hosts and its numerical
+cause was not isolated. The stage-one budget match controls samples and
+updates, with the temporary classifier changing parameter count and target
+access differing across objectives.

@@ -160,3 +160,83 @@ The primary streaming replay uses 1,449 validation endpoints across 150
 attempts. Its 20 additional endpoints occur in five censored attempts without
 a matched future and known window target. This study's 1,429 validation rows
 support comparisons of classification and per-class errors.
+
+
+## Validation results
+
+All rows use the same 1,429 matched validation windows from 30 scenes and the
+three seed-specific fits. The seed columns link to W&B macro-F1 curves.
+Scores and balanced accuracy are percentages. The comparison is paired by
+scene across all seeds.
+
+| Method | Seed 2026 | Seed 2027 | Seed 2028 | Mean ± SD | Balanced accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Global MLP, repeated latest | [75.06](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/s663zobs) | [74.99](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/skovgfrs) | [74.06](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/wz2f8eln) | 74.71 ± 0.56 | 78.21 |
+| Global MLP, real clip | [80.59](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/k5gzd8h4) | [79.95](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/1qovs58y) | [79.81](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/lh4uni8t) | 80.11 ± 0.42 | 81.75 |
+| Spatial Transformer, repeated latest | [77.23](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/fv9opp20) | [76.75](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/zuhmp0jo) | [76.73](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/0k17tt13) | 76.90 ± 0.28 | 77.91 |
+| Spatial Transformer, real clip | [82.09](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/jw9zi9hd) | [81.53](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/l2b2g1s5) | [81.53](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/goscp2vm) | 81.72 ± 0.33 | 82.07 |
+
+Repeated latest frame minus real clip, in macro-F1 percentage points:
+
+| Contrast | 2026 | 2027 | 2028 | Mean ± SD | Paired 95% CI |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Global MLP | -5.53 | -4.95 | -5.75 | -5.41 ± 0.41 | [-7.87, -3.04] |
+| Spatial Transformer | -4.86 | -4.78 | -4.80 | -4.81 ± 0.04 | [-6.73, -2.91] |
+
+The repeated-frame intervention reduced macro-F1 for both architectures in
+all three seeds. All three classes lost mean F1. In the global MLP, fail
+recall rose from 67.23% to 67.90% while fail precision fell from 61.38% to
+54.23%. The spatial model's fail precision and recall both fell.
+
+Per-class results are means of the three seed scores in percent.
+
+| Method | Class | Windows | Precision | Recall | F1 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Global MLP, repeated latest | continue | 849 | 88.29 | 73.62 | 80.28 |
+| Global MLP, repeated latest | fail | 352 | 54.23 | 67.90 | 60.24 |
+| Global MLP, repeated latest | complete | 228 | 75.92 | 93.13 | 83.59 |
+| Global MLP, real clip | continue | 849 | 88.46 | 82.41 | 85.32 |
+| Global MLP, real clip | fail | 352 | 61.38 | 67.23 | 64.12 |
+| Global MLP, real clip | complete | 228 | 86.65 | 95.61 | 90.90 |
+| Spatial Transformer, repeated latest | continue | 849 | 84.92 | 78.92 | 81.80 |
+| Spatial Transformer, repeated latest | fail | 352 | 56.52 | 65.06 | 60.45 |
+| Spatial Transformer, repeated latest | complete | 228 | 87.20 | 89.77 | 88.46 |
+| Spatial Transformer, real clip | continue | 849 | 87.16 | 85.79 | 86.44 |
+| Spatial Transformer, real clip | fail | 352 | 65.62 | 67.14 | 66.31 |
+| Spatial Transformer, real clip | complete | 228 | 91.61 | 93.27 | 92.40 |
+
+The audit independently recomputed selected global and grid moments from
+the training rows and checked them against the saved values. All three
+seeds shared the normalizer within each visual condition and the global MLP
+checkpoints used that condition's same global moments. Every prediction
+archive passed ordered row, scene and target parity and reproduced its
+reported classes from the saved probabilities.
+
+Each run directory under the BS2 result root stores `config.json`, the
+selected checkpoint, epoch history, `results.json` and `validation.npz`.
+The prediction archives contain row and scene identifiers, targets, selected
+classes and probabilities. The root also includes `summary-latest.json`,
+`audit-latest.json` and `audit-normalization.log`. The selected epochs and
+prediction payload identities are recorded below.
+
+| Method | Seed | Epoch | Validation NPZ SHA-256 |
+| --- | ---: | ---: | --- |
+| Global MLP, repeated latest | 2026 | 17 | `03e456937555010a3c2f373f1abab5f90b8f970585226851bebf069dfb1d52aa` |
+| Global MLP, repeated latest | 2027 | 17 | `92f36132fccaa85c136da40637c387df5ec95ff69614c1529da070e5c66c9bc4` |
+| Global MLP, repeated latest | 2028 | 10 | `5ad83444f71c62fd7b1d3ee0323e4f96fff241dc96e9dfd22a6d0194d837d6d5` |
+| Global MLP, real clip | 2026 | 7 | `de09c903eb115e3f91c5cb1a9d5af3de887795ec11257895304d83fd874d6a2e` |
+| Global MLP, real clip | 2027 | 15 | `2b355c66ffe674f7d8823f9c2f22ce642feec1a33b55bfdc3ac1a94576266432` |
+| Global MLP, real clip | 2028 | 18 | `6c5ee48a142b5eadb676f15a1e7fc60126a16fd7e699420cd09867f6a723da5d` |
+| Spatial Transformer, repeated latest | 2026 | 7 | `e5323586a3c2e5008a1d1a247ce9d5a199b0736c79a8145ebb55872e83d7031d` |
+| Spatial Transformer, repeated latest | 2027 | 20 | `c474c3f6e13fbdcc02bd056e64e2bdc9216de96d2a4da3c817e6f6b5e4acddf7` |
+| Spatial Transformer, repeated latest | 2028 | 10 | `e7f4f3bc82e035dd59ec8399a2900aa89a5693147ba7b5cb26efbe968c09c85a` |
+| Spatial Transformer, real clip | 2026 | 20 | `3b9305b89364f318ab19ee616fa6dd95dc540daeee27af2287611fa5149ae215` |
+| Spatial Transformer, real clip | 2027 | 5 | `51e6cd95dbda63e5c378baa52ac7817bffcac3ddfda254559d7a52e13c32c429` |
+| Spatial Transformer, real clip | 2028 | 12 | `ae656a7d106d6d3e472f0dfb9f8c3cd215448a90a87c90ce7386b13e2d662e22` |
+
+The repeated-frame input changes temporal structure and the input
+distribution of the frozen encoder together. The size of the decline
+provides a sensitivity measure on this reused development cohort.
+These intervals cover resampled validation scenes conditional on the
+selected checkpoints. There were no held-out scores or lead-time fits in
+this experiment.
