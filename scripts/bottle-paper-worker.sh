@@ -50,6 +50,18 @@ case "$mode" in
         timeout -k 15 "$remaining" "$uv" run --project encoder-cu128 --locked --no-sync python -u \
             -m cv_final_project.bottle_paper_cache "$raw" "$pilot" "$output" "$mode" "$gpu" > "$output/worker.log" 2>&1
         ;;
+    budget-smoke|budget-fit)
+        [[ "$(sha256sum training/uv.lock | cut -d' ' -f1)" == e551df019d89cb3c744a7c8fd061d56020af8f01283a7b6a5fe4c251652b3664 ]]
+        export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/s5-lightning-cu128"
+        set -a
+        source "$HOME/cv_final_project/.env"
+        set +a
+        export WANDB_ENTITY=cv-final-project WANDB_CONSOLE=off WANDB_DISABLE_CODE=true
+        smoke=()
+        if [[ "$mode" == budget-smoke ]]; then smoke=(--smoke); fi
+        timeout -k 15 "$remaining" "$uv" run --project training --locked --no-sync python -u \
+            -m cv_final_project.bottle_paper_fit "$raw" "$pilot" "$output" "$@" "${smoke[@]}" > "$output/worker.log" 2>&1
+        ;;
     *)
         exit 2
         ;;

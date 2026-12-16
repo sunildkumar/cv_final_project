@@ -49,7 +49,7 @@ head, freeze the backbones and train a fresh identical head on current and
 transformed features for 20 epochs. Use identical initialization and shuffle
 for the two heads, with dropout 0.1. Select the earliest highest validation
 macro-F1 in stage two. Both stages use AdamW at 0.0003, weight decay 0.01,
-and 129 updates per epoch over 33,043 windows. Train at seeds 2026–2028 and
+and 130 updates per epoch over 33,043 windows. Train at seeds 2026–2028 and
 record step counts, stage-specific trainable parameters, measured stage wall
 time, and peak CUDA allocation. Temporary direct-head compute and future
 target access differ by design. Compare with archived pipelines descriptively.
