@@ -177,7 +177,7 @@ scoring on development. It does not grant fresh access.
 
 ## Bounded raw development trace
 
-The BS2 CPU trace at `f59af4e3ca410a616f68ade2a00fed3563ff0f2c` linked
+The BS2 CPU trace at `6059ee2eca4cdcee68b18135a53c3504df6838c7` linked
 two completed GPU smoke receipts from the PAPER-05a producer at
 `e86b8f30075cb33ab2775f38472133f55d43794a`. Both archived runs used the
 same eight development windows on separate RTX 4090s, at inclusive endpoints
@@ -196,9 +196,13 @@ the eight full-clip RGB hashes. The v1 pooled global row is the
 literal FP32 mean of its 16 spatial cells. Recomputing that mean was
 bitwise equal for all eight rows. This completes the join between
 archived extraction and both current inputs needed by the spatial model.
-The previous CPU replay's full pooled-file hashes supply cache provenance.
-This trace read only the receipt rows from the already verified pooled
-files, with no second multi-gigabyte checksum pass.
+The revised trace rehashes both complete pooled NPYs against the pinned
+metadata before it copies samples from the same open files. It rejects a
+change in file metadata during verification and sampling. It also matches
+both sampled feature hashes against the first CPU trace. The archived GPU
+receipts provide bitwise 4×4 parity and bind the pooled artifact as a whole.
+They contain endpoint RGB hashes and no independent per-row feature
+digests. The whole-file check binds the current samples to those receipts.
 
 Using the restored training normalizers and selected model hashes, the
 CPU scorer replayed the four validation rows for both spatial arms across
@@ -220,9 +224,9 @@ with `TRACE_OUT` set to a new path:
 ```
 
 Trace evidence is
-`bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-freeze.Tpz9tb/outputs/raw-development-trace.json`
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-freeze.Tpz9tb/outputs/raw-development-trace-reverified.json`
 with SHA-256
-`6f76d31c83cb019335c956f865cff272685f1ed1d303ac4df478f45dec8dcaaa`.
+`e96c6f8d3c884712dfbdc41b07129563a951d5a509d4300dcce70b8e3ab2d879`.
 The [machine-readable candidate](bottle-paper-07-candidate.json) binds
 these receipts, current model identities and pending release gates.
 Its canonical identity is SHA-256 over sorted, compact UTF-8 JSON
@@ -247,3 +251,8 @@ roles, and rejects an enabled release state before artifact lookup.
 Synthetic fixtures cover conflicting membership, a mixed development
 register, duplicates, incorrect video boundaries, and path injection.
 The original development-only archive and extraction guards are unchanged.
+
+The review regression changes a spatial row and its corresponding global
+mean while preserving their relationship. Whole-file digest validation
+rejects both modified files before sampling. The negative test and 18 other
+focused tests passed on BS2. The validation subset retained exact parity.

@@ -64,3 +64,13 @@ assessment executor still requires acceptance for its separate role and
 specific hardware/runtime profile. No final arm selection, sealed run plan,
 or release exists. Optional controls and reviewers' onset package
 have independent dependencies.
+
+The independent review found that the first raw trace inherited a prior
+whole-file verification without rebinding the open NPY payloads. The
+corrected trace rehashes both files and samples through the same open file
+handles, checks for mutation during both operations, and matches the
+sampled hashes to the earlier trace. The paired-grid/global mutation
+regression and 18 related tests passed on BS2. The corrected replay exited
+zero. The candidate now defines the 40-frame bound as timely, retains
+too-early first alerts, and distinguishes pre-confirmation and native
+censoring risk time. No release or test access occurred.

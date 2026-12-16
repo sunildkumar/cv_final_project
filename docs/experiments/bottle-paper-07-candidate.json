@@ -168,9 +168,9 @@
       "sha256": "8640709cf35c66eaebd792d52cb091bbef855f2aaa322224e24b00012add3b4b"
     },
     "raw_to_score_development_trace": {
-      "file": "raw-development-trace.json",
-      "sha256": "6f76d31c83cb019335c956f865cff272685f1ed1d303ac4df478f45dec8dcaaa",
-      "verifier_source": "f59af4e3ca410a616f68ade2a00fed3563ff0f2c",
+      "file": "raw-development-trace-reverified.json",
+      "sha256": "e96c6f8d3c884712dfbdc41b07129563a951d5a509d4300dcce70b8e3ab2d879",
+      "verifier_source": "6059ee2eca4cdcee68b18135a53c3504df6838c7",
       "reused_qualification_source": "e86b8f30075cb33ab2775f38472133f55d43794a",
       "development_raw_clips": 8,
       "matched_validation_trace_windows": 4,
