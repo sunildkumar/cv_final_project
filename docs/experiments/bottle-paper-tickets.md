@@ -70,7 +70,7 @@ and timeout counts, and a five-size table with paired baseline comparisons.
 Report any unsupported size as blocked with the observed reason. A Qwen arm
 can enter the fresh holdout only if named in its pre-release freeze.
 
-### PAPER-01a · Single-size latest-frame Qwen control
+### PAPER-01a · P1 — Single-size latest-frame Qwen control
 
 Predeclare Qwen3.5-4B before scoring any size. Pair the PAPER-01 output from
 its 16-frame input with a fresh latest-frame-only inference on the same
@@ -266,7 +266,7 @@ fixed predictions/checkpoints. Verify equal deployed parameter counts and
 identical causal inputs, record stage budgets and selection, and report
 matched deltas, seed SD and any material compute discrepancy.
 
-### PAPER-05a · Matched supervised latest-frame control
+### PAPER-05a · P0 — Matched supervised latest-frame control
 
 Extract frame `t` from every matched development window and repeat it
 16 times before encoding. Use the same frozen V-JEPA revision, processor,
