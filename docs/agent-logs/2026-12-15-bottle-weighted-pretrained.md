@@ -46,7 +46,7 @@ membership field against H40, and verified exact weight permutations and
 unit means. The design and measured outcomes appear in the
 [F2 report](../experiments/bottle-weighted.md). It uses 700 training and
 30 validation scenes and 1,429 matched development validation windows.
-No test data was accessed. JEPA remains pending in this draft.
+No test data was accessed.
 
 
 ## I8 trajectory
@@ -148,3 +148,16 @@ windows. The phase diagnostics agent documented this limited support in the
 report and inspected the generated figure. The CPU run used source
 `99aefaaa9ab3e369dd268a93a3e063b5ea6b9a28`. No reserved test evaluation
 was performed. [P0.3/P0.4 report](../experiments/bottle-phase-diagnostics.md)
+
+
+## E6 completion
+
+The physical agent used SSH and NumPy for a read-only replay of the
+Bumbershoot2 CPU build at `b71bf11447d8c00058cc23b455c9ac9ce38915d3`.
+The proof-gated continuation and build both exited 0. The agent independently
+matched all 1,429 validation rows against released labels, replayed metrics
+from five probability arrays, reconciled 85 logged fit epochs, checked
+native parity and frozen and updated parameter fingerprints, and computed
+paired macro-F1 and failure recall on 2,000 scene draws. Sunil authorized
+finish and reporting on the existing fit. No human score replay or reserved
+test access is recorded. [E6 report](../experiments/bottle-jepa.md)

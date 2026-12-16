@@ -80,7 +80,7 @@ use the final epochs without validation-based selection.
 Primary event metric is window macro-F1. Report balanced accuracy and
 failure precision and recall plus validation feature MSE, including persistence.
 Use 2,000 paired bootstrap draws of the 30 validation scenes with replacement
-at seed 2026. Report percentile 95% intervals for fine-tuned minus random,
+at seed 2026. Report percentile 95% intervals for macro-F1 and failure recall for fine-tuned minus random,
 fine-tuned minus frozen, and each forecast minus duplicate current. Keep all
 windows from each sampled scene together and compute window macro-F1 on each
 draw. Intervals condition on seed 2026 and its fitted models. Prior studies
@@ -119,7 +119,7 @@ row IDs, scene IDs, labels and class probabilities for all arms.
   updated core fingerprints.
 - [x] Confirm the existing continuation admits the build using that proof,
   then record its start, W&B URL and first timed training milestones.
-- [ ] Confirm the build exits successfully. Verify all fixed epochs, the
+- [x] Confirm the build exits successfully. Verify all fixed epochs, the
   five matched validation arrays and their metrics, the source and data
   identities, and the exact result artifact before reporting scores.
 
@@ -155,5 +155,60 @@ saved qualification reports. These are one-epoch checks.
 The continuation started the full CPU build at 21:20:36 UTC with the
 same source and exact qualification proof. The duplicate-current head wrote
 its epoch-eight checkpoint at 21:22:24 UTC, and the true-future head had
-logged seven epochs by 21:24:04 UTC. Full-fit results are pending.
+logged seven epochs by 21:24:04 UTC. The build exited 0 at 01:43:41 UTC
+on December 16 (4 h 23 min 5 s elapsed).
 [W&B run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/0elvk19a)
+
+
+All scores below use the fixed final checkpoints at seed 2026 on the same
+1,429 development validation windows across 30 scenes. The training set
+contains 33,043 windows from 700 disjoint scenes. No reserved test access.
+
+| Classifier input | Macro-F1 (%) | Balanced accuracy (%) | Failure precision (%) | Failure recall (%) | Standardized forecast MSE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Duplicate current | 79.47 | 80.75 | 61.98 | 63.92 | 1.18722 |
+| True future | 95.82 | 95.82 | 96.73 | 92.33 | — |
+| Frozen V-JEPA 2 with affine calibration | 80.14 | 79.70 | 66.45 | 59.09 | 4.53049 |
+| Fine-tuned V-JEPA 2 | 80.85 | 82.55 | 64.10 | 68.47 | 0.47926 |
+| Same architecture, trained from scratch | 80.71 | 82.08 | 63.61 | 67.05 | 0.51941 |
+
+| Paired contrast | Macro-F1 change (points, 95% interval) | Failure recall change (points, 95% interval) |
+| --- | ---: | ---: |
+| Fine-tuned minus scratch | +0.14 (−1.39, +1.52) | +1.42 (−3.16, +6.32) |
+| Fine-tuned minus frozen | +0.71 (−1.57, +3.04) | +9.38 (+2.22, +17.15) |
+| Fine-tuned minus duplicate current | +1.38 (−0.42, +3.07) | +4.55 (+0.23, +9.27) |
+| Scratch minus duplicate current | +1.24 (−0.65, +2.86) | +3.13 (0.00, +6.49) |
+| Frozen minus duplicate current | +0.68 (−1.74, +3.16) | −4.83 (−9.88, −0.27) |
+
+Fine-tuning ended with 7.7% lower MSE than scratch, with a larger early
+difference. Validation MSE fell from 0.61937 at epoch 1 to 0.47926 at
+epoch 15 for fine-tuning, versus 1.23844 to 0.51941 for scratch. The
+frozen arm fell from 11.93676 to 4.53049 and still had higher error than
+copying. Fine-tuned predictor training MSE fell from 1.05576 to 0.43051.
+Its validation MSE changed little late in training and was lowest at
+epoch 13 (0.47839). Scratch training MSE fell from 5.48134 to 0.49855.
+The fine-tuned and scratch heads both reduced weighted training
+cross-entropy from epoch 1 to 8 (0.303 to 0.156 and 0.341 to 0.181).
+Validation cross-entropy reached its minimum at epoch 4 for both
+(0.346 and 0.343) before rising to 0.413 and 0.392. The reported
+checkpoints follow the fixed schedule. [Learning curves](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/0elvk19a)
+
+Pretrained initialization improved point estimates for reconstruction.
+The downstream comparison with the same architecture trained from scratch
+remains inconclusive on these scenes. Fine-tuned forecasts increased
+failure recall relative to current, and their macro-F1 interval included
+zero. True future remained 14.97 macro-F1 points above the fine-tuned
+forecast. These exploratory intervals are conditional on one seed and
+do not account for multiple contrasts.
+
+Read-only replay matched the pinned label row, scene and target arrays,
+verified all three 15-epoch predictor and five eight-epoch classifier
+histories against the worker log, and reproduced every classification
+metric from the saved probabilities. Native parity maximum absolute
+difference was zero. The frozen predictor fingerprint remained unchanged
+and both trained cores changed. All 2,000 draws had defined failure recall.
+The build artifacts are in
+`/millcreek/home/sunil/cv-bottle-jepa-b71bf1/outputs/jepa-build` on Bumbershoot2.
+
+- `results.json` SHA-256 `89db6b6d3953f510d0a64da4bdbc8724ec721066b07f2b341840ced55e3f7128`
+- `s2026.npz` SHA-256 `766504b6c40862e34cf904f0d823e2b0e65a19ec9bc18709087e0929e867f0b8`

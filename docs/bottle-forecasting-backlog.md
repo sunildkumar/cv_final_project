@@ -16,7 +16,7 @@ They answer a narrower question and do not count as completed streaming experime
 | Ticket | Status and owner | Scope and acceptance checks |
 | --- | --- | --- |
 | F2 result reporting | Complete. Horizons agent. | Replay the three saved CPU probability archives on identical H40 validation windows. Verify unit-mean weights and their exact permutations, and publish per-seed F1, both paired scene intervals, reconstruction metrics and W&B links. |
-| E6 monitoring | Running. Physical agent and root. | Monitor the qualified CPU V-JEPA comparison through completion. Confirm released mask slot 0, native-forward parity, frozen state, matched validation membership and recorded results for random, frozen and fine-tuned arms before closing. |
+| E6 predictor transfer | Complete. Physical agent and root. | Monitor the qualified CPU V-JEPA comparison through completion. Confirm released mask slot 0, native-forward parity, frozen state, matched validation membership and recorded results for random, frozen and fine-tuned arms before closing. |
 | Scale3 monitoring | Running. Scale3 agent and root. | Reconcile worker receipts and completed parts against the fixed development plan. Require the validated sealed merge with 3,000 training and 300 validation scenes and five attempts per scene before closing collection. |
 | [C2c future tipping and support probes](experiments/bottle-future-events.md) | Complete. Horizons agent. | Held fixed the readouts and validation rows. All four forecasts improved cabinet-support balanced accuracy by about 20 points. Tipping balanced-accuracy intervals included zero. |
 | I8 single-rollout embedding trajectory | Completed. Trajectory agent. | Select one eligible validation video before projection. Fit a common PCA on training currents only. Plot past, current, matched actual futures and matched predicted futures with time direction, and verify video, checkpoint, endpoints and projection. |
@@ -25,7 +25,7 @@ They answer a narrower question and do not count as completed streaming experime
 | [P0.2 residual geometry](experiments/bottle-oracle-diagnostics.md#p02-results) | Complete. Trajectory agent. | Replay the F2 linear oracle and compare residual energy and MSE in its rank-two future subspace against persistence and coordinate permutations. |
 | [P0.3 failure-specific embedding error](experiments/bottle-phase-diagnostics.md#p03-results-on-the-two-second-validation-windows) | Complete. Phase diagnostics agent. | Compare the three frozen MLP forecasts and persistence on lead-time-matched failure and completion windows. The MLP error gap was +0.231 standardized MSE and persisted in the narrower elapsed-time overlap. |
 | [P0.4 elapsed-time-only event classification](experiments/bottle-phase-diagnostics.md#p04-results-on-the-same-two-second-validation-windows) | Complete. Phase diagnostics agent. | Fit a training-only clock lookup. It reached 61.19% validation macro-F1 versus 24.85% for majority and 78.91% for the current embedding head. |
-| Weighted/pretrained PR preparation and verification | In progress. Horizons agent owns the draft and F2 evidence. Physical and trajectory agents own their experiment reports. | Commit scoped ticket records first. Replay F2 summaries, record test evidence and failures in the per-PR Agent Log, and open a draft against the diagnostics branch with exact source, data, headline results and artifact links. Keep E6 pending until its evidence is available. |
+| Weighted/pretrained PR preparation and verification | In progress. Horizons agent owns the draft and F2 evidence. Physical and trajectory agents own their experiment reports. | Commit scoped ticket records first. Replay F2 summaries, record test evidence and failures in the per-PR Agent Log, and open a draft against the diagnostics branch with exact source, data, headline results and artifact links. E6 transfer evidence is now available. |
 
 ## Progress on December 15, 2026
 
@@ -156,7 +156,7 @@ require future footage and serve only as diagnostics.
 - [ ] E4b. Predict the full future token grid with a token-to-token Transformer.
 - [x] E5a. Average 16 prior samples from a conditional variational autoencoder (CVAE) using only current information at inference.
 - [ ] E5b. Compare mean embeddings, mean class probabilities and distribution statistics.
-- [ ] E6. [Adapt the pretrained JEPA predictor](experiments/bottle-jepa.md) to two-second forecasts. Qualified on CPU. Monitoring continues.
+- [x] E6. [Adapt the pretrained JEPA predictor](experiments/bottle-jepa.md) to two-second forecasts. Fine-tuned validation MSE 0.479 versus 0.519 from scratch, with a +0.14-point macro-F1 difference (95% paired interval −1.39 to +1.52).
 - [ ] E7. Propagate Transformer memory tokens between clips.
 - [ ] E8. Propagate a gated recurrent unit (GRU) hidden state between clips.
 
