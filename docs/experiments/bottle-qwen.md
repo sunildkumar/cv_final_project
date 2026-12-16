@@ -86,4 +86,28 @@ request content and response ledgers on the server.
 
 ## Evidence
 
-Qualification and validation results are pending.
+Floodcity artifact root is `~/cv-bottle-paper-qwen-20261215`. The development
+manifest is `inputs/validation.json` with SHA-256
+`edd14c72abcbd46fb4a2e599834307653f603030de1750e043168f60328ae520`.
+The materializer ran at `c0255c3caa9b583ebbad3b927f671b68f5520d43`.
+It joined every eligible label row to the same prediction row and verified all
+150 validation and three training RGB file hashes, frame counts, geometry
+and frame rate. Baseline ledgers matched the pilot row, scene and truth arrays.
+The source and RGB-array hashes are in the manifest.
+
+| Archived control on 1,429 validation windows | Window macro-F1 |
+| --- | ---: |
+| Training majority | 24.85% |
+| Elapsed time | 50.17% |
+| Fit-audit current, seeds 2026–2028 | 78.91% |
+| Fit-audit MLP forecast, seeds 2026–2028 | 79.49% |
+| Pilot actual-future oracle, noncausal | 94.03% |
+
+On CPU, the 4B processor packed all 16 ordered marker levels into a video
+grid of 8 × 16 × 16 and produced 512 visual tokens. The timestamps rendered
+as 0.0 through 0.7 seconds at 0.1-second resolution. The image grid was
+1 × 16 × 16 and produced 64 visual tokens. Its pixels matched marker 218,
+the final input frame. CPU processor evidence used Transformers 4.57.6,
+torch 2.11.0+cu128 and torchvision 0.26.0+cu128 in separate read-only
+environments. The proof is archived as `cpu-proof.log`. GPU qualification
+and validation results are pending.
