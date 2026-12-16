@@ -82,3 +82,11 @@ completion records. The candidate now enumerates the proposed defaults
 with no inferred owner approval. PAPER-05a requires separate latest-frame
 encoding if released. There was no new inference, fitting, GPU job, or
 assessment access.
+
+The final preparation extension qualified create-once and exact-resume
+behavior using the six existing matched-spatial development archives.
+The BS2 run separated start and finalization into distinct invocations,
+matched the published paired point/interval and counts, and rejected a
+second finalization. The 20 focused receipt/intake/preflight tests and
+six historical scorer compatibility tests passed. No model inference,
+new experiment, or assessment data access occurred.

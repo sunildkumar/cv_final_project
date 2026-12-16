@@ -289,3 +289,48 @@ subject to owner acceptance, a reviewed role-aware assessment executor,
 an accepted hardware/runtime profile, the exact freeze, and explicit
 release. No assessment file was opened and no inference or experiment was
 rerun.
+
+## Development-only one-time evaluator qualification
+
+The BS2 CPU verifier at `8fb8d9d992ef33f444d694044a52c488573f5bb7`
+reused the paired estimator in `scripts/summarize-bottle-stream-seeds.py`.
+Only the two matched spatial methods were scored. The six archived
+method/seed score arrays and result records were pinned against the
+verified preflight, copied from the checked bytes and validated for exact
+paired cohort membership. The verifier ran zero model inference.
+
+Forecast minus direct was −0.3856 macro-F1 percentage points with a
+paired 95% whole-scene interval of [−1.9546, +1.2109] points. Seed-specific
+differences were +1.1286, −1.0621 and −1.2232 points. These agree with
+the published rounded −0.39 [−1.95, +1.21] and +1.13, −1.06, −1.22.
+Each archive contained all 1,429 windows from 30 scenes (849 continue,
+352 fail, 228 complete). The scorer used the published 2,000 paired draws
+at seed 2026, sharing draws across both methods and all three model seeds.
+
+The start receipt binds the raw and canonical candidate hashes, protocol,
+scorer and verifier source bytes, NumPy version, preflight and archive
+hashes. Finalization requires exactly the same identity. Started and final
+records are created exclusively and checksummed. A missing, malformed,
+or inconsistent record fails closed, including a partially written record.
+The duplicate finalization command failed and left the original final
+receipt intact. The BS2 tests passed 20 receipt, intake and preflight
+fixtures and six compatibility tests for the published scorer. This is a
+development guard. It introduces no assessment role, launch, or release
+functionality.
+
+In the locked CPU environment above, from the verifier revision, use a
+fresh directory directly under the checkout's existing `outputs/` directory:
+
+```bash
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_receipt start outputs/one-time-development
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_receipt finalize outputs/one-time-development
+```
+
+The BS2 output directory `outputs/one-time-development/` includes
+`started.json` (SHA-256
+`39c6fac85c9241319db89af73b1ec02358e5a0fa639a76b09c0250b4bb6bf349`)
+and `final.json` (SHA-256
+`397251c2ab7700b66a4ca912c4cde262f6ac1f0f300ef4311318023b1405c0e3`).
+The published candidate remains proposed. Final owner acceptance, the
+assessment-role executor, hardware/runtime acceptance, the exact freeze
+and explicit release remain pending. Neither assessment cohort was opened.
