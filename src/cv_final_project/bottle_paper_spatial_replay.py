@@ -48,6 +48,27 @@ def bound_checkpoint(files, prior, relative):
     return torch.load(path, map_location="cpu", weights_only=True)
 
 
+def selected_models(files, prior, seed, norm):
+    direct_folder = MATCHED / f"direct-{seed}"
+    future_folder = MATCHED / f"transformer-{seed}"
+    direct = _DirectClassifier(seed)
+    checkpoint = bound_checkpoint(files, prior, direct_folder / "direct.pt")
+    direct.load_state_dict(checkpoint["model_state_dict"])
+    predictor = make_predictor("transformer")
+    checkpoint = bound_checkpoint(files, prior, future_folder / "checkpoint.pt")
+    predictor.load_state_dict(checkpoint["model_state_dict"])
+    checkpoint = bound_checkpoint(files, prior, future_folder / "transfer_fresh.pt")
+    for k, tensor in zip(("mean", "scale"), norm, strict=True):
+        np.testing.assert_array_equal(checkpoint[k].numpy(), tensor, err_msg=k)
+    head = nn.Sequential(
+        nn.Linear(2 * stream.FEATURE_DIM, stream.HIDDEN_DIM, device="cpu"),
+        nn.GELU(), nn.Dropout(stream.DROPOUT),
+        nn.Linear(stream.HIDDEN_DIM, stream.CLASSES, device="cpu"),
+    )
+    head.load_state_dict(checkpoint["model_state_dict"])
+    return direct.eval(), predictor.eval(), head.eval()
+
+
 @torch.no_grad()
 def replay(files, prior, meta, x, grid, future, norm, target, weights, validation_offset):
     methods = {"direct": {}, "forecast": {}}
@@ -56,25 +77,10 @@ def replay(files, prior, meta, x, grid, future, norm, target, weights, validatio
         print(f"Replaying matched spatial seed {seed}", flush=True)
         direct_folder = MATCHED / f"direct-{seed}"
         future_folder = MATCHED / f"transformer-{seed}"
-        direct = _DirectClassifier(seed)
-        checkpoint = bound_checkpoint(files, prior, direct_folder / "direct.pt")
-        direct.load_state_dict(checkpoint["model_state_dict"])
+        direct, predictor, head = selected_models(files, prior, seed, norm)
         direct_score, direct_prob = evaluate_direct(direct, x, grid, target, weights)
-        predictor = make_predictor("transformer")
-        checkpoint = bound_checkpoint(files, prior, future_folder / "checkpoint.pt")
-        predictor.load_state_dict(checkpoint["model_state_dict"])
-        predictor.eval()
         predicted = torch.cat([predictor.predict(x[rows], grid[rows].float())
                                for rows in stream._batches(torch.arange(len(x)))])
-        checkpoint = bound_checkpoint(files, prior, future_folder / "transfer_fresh.pt")
-        for k, tensor in zip(("mean", "scale"), norm, strict=True):
-            np.testing.assert_array_equal(checkpoint[k].numpy(), tensor, err_msg=k)
-        head = nn.Sequential(
-            nn.Linear(2 * stream.FEATURE_DIM, stream.HIDDEN_DIM, device="cpu"),
-            nn.GELU(), nn.Dropout(stream.DROPOUT),
-            nn.Linear(stream.HIDDEN_DIM, stream.CLASSES, device="cpu"),
-        )
-        head.load_state_dict(checkpoint["model_state_dict"])
         forecast_score, forecast_prob = stream._evaluate(head, (x, predicted), target, weights)
         archived_features = np.load(ROOT / future_folder / "predicted.npy", mmap_mode="r")
         archived_features = archived_features[validation_offset:validation_offset + len(x)]

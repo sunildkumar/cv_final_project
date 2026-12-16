@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "status": "prerelease_candidate",
+  "qualification_role": "development",
+  "release": {
+    "fresh": "withheld",
+    "old_test": "sealed",
+    "authorization": null
+  },
+  "fresh_expectations": {
+    "scenes": 150,
+    "attempts_per_scene": 5,
+    "allow_access_before_owner_release": false,
+    "manifest_path": null
+  },
+  "development": {
+    "train_scenes": 700,
+    "validation_scenes": 30,
+    "matched_train": 33043,
+    "matched_validation": 1429,
+    "validation_causal_risk_endpoints": 1449,
+    "labels_sha256": "ddc860d77396267e76f31ee5fb1efac71f8a89a78974e96b9b64722362d36844",
+    "pooled_index_sha256": "7b95873b46fc4aa5c6acbe10a086537087fad8dd8f193c066d7b088229fae49f",
+    "raw_plan_sha256": "7f65a8a6b5df112d098ecb777cd06b5776863d6d54be7465d4fcf64fdc05dc60",
+    "events_sha256": "b1aa132168bea65c94ff803a619035cf4adb5e6d226eb1454abc28d3ae0ab85b"
+  },
+  "preprocessing": {
+    "camera": "Agentview",
+    "encoder": "facebook/vjepa2-vitl-fpc64-256",
+    "encoder_revision": "b3c1679b7c34d3255ef3547f27c7b226aefab26f",
+    "runtime_lock_sha256": "e551df019d89cb3c744a7c8fd061d56020af8f01283a7b6a5fe4c251652b3664",
+    "fps": 20,
+    "causal_frames": 16,
+    "first_endpoint": 15,
+    "stride_frames": 10,
+    "future_frames_after_endpoint": 40,
+    "pooling": "FP32 4x4 spatial cell averages and FP32 mean of the 16 saved cells",
+    "terminal_rule": "first logged terminal, recovery-aware, development 15 cm grasp rule"
+  },
+  "evaluation": {
+    "membership_keys": ["scene", "attempt", "inclusive_endpoint"],
+    "classes": ["continue", "fail", "complete"],
+    "undefined_class_f1": 0,
+    "primary_metric": "mean seed-wise three-class window macro-F1",
+    "primary_contrast": ["matched_spatial_forecast_fresh_head", "matched_spatial_direct"],
+    "secondary_contrast": ["fit_audit_actual_future_teacher", "fit_audit_current"],
+    "seeds": [2026, 2027, 2028],
+    "bootstrap": {
+      "unit": "whole scene",
+      "shared_draws": 2000,
+      "seed": 2026,
+      "rng": "numpy.default_rng",
+      "percentiles": [2.5, 97.5]
+    }
+  },
+  "candidate_arms": {
+    "majority": {"decision": "continue", "training_class_counts": [19985, 8766, 4292]},
+    "elapsed": {"bin_frames": 20, "prior_pseudocount": 30, "decision": "inverse-prior adjustment"},
+    "fit_audit_current": {"source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c", "epochs": [19, 19, 19]},
+    "fit_audit_actual_future_teacher": {"source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c", "epochs": [20, 20, 20]},
+    "matched_spatial_direct": {
+      "source": "715ab463a41e5648d3a9053159e1030f4454740c",
+      "epochs": [13, 5, 18]
+    },
+    "matched_spatial_forecast_fresh_head": {
+      "source": "715ab463a41e5648d3a9053159e1030f4454740c",
+      "predictor_epochs": [13, 10, 11],
+      "head_epochs": [7, 6, 13]
+    }
+  },
+  "optional": {
+    "qwen": {
+      "decision": "requested on identical fresh matched keys, selected sizes and configurations pending",
+      "allow_model_specific_row_filter": false,
+      "invalid_response_policy": "count as errors on the full matched cohort",
+      "selected_revisions": null
+    },
+    "standard_mlp_warning": {
+      "decision": "pending",
+      "thresholds": {"current": 0.75, "forecast": 0.77, "clock_silent": 2.0},
+      "persistence_endpoints": 2,
+      "exact_consecutive_endpoint_gap_frames": 10,
+      "maximum_alert_lead_frames": 40,
+      "timing_reference": "logged confirmation",
+      "membership": "common at-risk causal endpoints"
+    },
+    "matched_budget_and_latest_frame": {"decision": "pending development completion and owner election"}
+  },
+  "evidence_root": "bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-freeze.Tpz9tb/outputs",
+  "evidence": {
+    "metadata_preflight": {
+      "file": "preflight-corrected.json",
+      "sha256": "f96eaa89f1dc6b59d4384efef9909c456b7c82367bf2d3415d67dc32c2bcdc20"
+    },
+    "train_normalizers": {
+      "file": "spatial-restore/train-normalizers.npz",
+      "sha256": "d95efeb748e2159891811bfe0b4cd3e8baa4754a830f88c3cb87a7d22048de74"
+    },
+    "cached_feature_replay": {
+      "file": "spatial-restore/results.json",
+      "sha256": "8640709cf35c66eaebd792d52cb091bbef855f2aaa322224e24b00012add3b4b"
+    },
+    "raw_to_score_development_trace": null
+  },
+  "pending_gates": [
+    "bounded development raw-to-score receipt",
+    "accept the planned role-aware assessment executor and hardware/runtime qualification",
+    "final owner selection of required and optional arms after development",
+    "seal source, artifact, enrollment and evaluator identities under the one-time protocol",
+    "explicit owner release of the 150-scene fresh cohort after accepting the freeze"
+  ]
+}
