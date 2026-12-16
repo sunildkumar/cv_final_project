@@ -161,3 +161,61 @@ native parity and frozen and updated parameter fingerprints, and computed
 paired macro-F1 and failure recall on 2,000 scene draws. Sunil authorized
 finish and reporting on the existing fit. No human score replay or reserved
 test access is recorded. [E6 report](../experiments/bottle-jepa.md)
+
+## Stacked PR merge review
+
+- **M1 — Integration and preservation.** Verify the current main and #82–90
+  stack ancestry, repository hygiene, hosted checks and review state, and
+  run the locked CPU suite on the combined tree. Identify a merge method
+  that preserves incremental history and excludes #37.
+- **M2 — Data, cache, and worker review.** Inspect the changed data paths,
+  cache and provenance controls, checkpoint and worker behavior, and split
+  isolation. Record any defects and focused verification.
+- **M3 — Models and evidence review.** Inspect model and evaluation changes,
+  compare reported evidence with its recorded scope, and verify material
+  findings with focused CPU checks where available.
+
+### M1 integration findings
+
+The merge-review agent fetched the nine GitHub heads and main over HTTPS.
+Main `198e77a` was an ancestor of every head, each head was an ancestor of
+the next, and the original #90 head `4cf5c74` contained all 76 stacked
+commits. Both #37 changes were absent by ancestry and patch ID. The history
+contained only source, tests, scripts, and documentation, with no binary
+diffs or matches for known token, private-key, or credential patterns in
+added lines. GitHub reported no review requests or threads and allowed
+merge commits with automatic branch deletion disabled.
+
+Core CI for #89 and #90 failed while encoder, Hub, and GitGuardian passed.
+The #90 log showed six test modules importing optional PyTorch during core
+collection. The merge-review and model-review agents added the existing
+optional dependency guards where model tests require PyTorch. The data-review
+agent handled the Scale3 cache path so its CPU checks can run with core
+dependencies. The first local reproduction used an encoder-enabled
+environment, so it missed the core dependency issue. Verification uses
+separate environments for core, encoder, Hub, and offline W&B.
+
+The final local CPU runs passed 336 core tests (70 skipped), 642 encoder
+tests (9 skipped), and 39 Hub tests (1 skipped). Running the full encoder
+suite with offline W&B and the existing optional training environment passed
+694 tests (4 skipped). The combined tree passed `git diff --check`.
+
+### M2 data and worker findings
+
+The data-review agent found that the Scale3 cache accepted the correct
+number of scenes without checking frozen scene membership and that the
+weighted worker could leave an active stage after an environment setup
+failure. Commit `f270919` validates the original and expansion cohort IDs,
+makes the optional imports lazy on the Scale3 cache path, and runs worker
+environment setup before recording an active stage. Synthetic regression
+checks and the core and encoder suites covered the changes. No live
+worker or new cache was run during this review.
+
+### M3 model findings
+
+The model-review agent found that the V-JEPA transfer loader checked tensor
+shapes but could accept a different same-shaped predictor. Commit `a89aff3`
+checks the pinned predictor configuration before transferring weights and
+adds a regression check for a mismatched activation configuration. The
+experiment report records the configuration contract. CPU verification used
+synthetic inputs without obtaining a checkpoint or refitting any model.

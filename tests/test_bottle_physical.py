@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 import pytest
-import torch
+torch = pytest.importorskip("torch")
 
 from cv_final_project.bottle_physical import digest, errors, fit_probes, probe, read_states, summary
 

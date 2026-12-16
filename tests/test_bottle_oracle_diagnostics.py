@@ -1,7 +1,9 @@
 """CPU fixtures for interpolation, projected energy, and paired recall."""
 
 import numpy as np
-import torch
+import pytest
+
+torch = pytest.importorskip("torch")
 
 from cv_final_project.bottle_oracle_diagnostics import (
     bootstrap_classification, centered_subspace, energies, interpolate,

@@ -1,4 +1,7 @@
 import numpy as np
+import pytest
+
+pytest.importorskip("torch")
 
 from cv_final_project.bottle_phase_diagnostics import (
     classification, clock_fit, clock_predict, reconstruction,

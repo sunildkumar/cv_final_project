@@ -1,5 +1,7 @@
 import numpy as np
-import torch
+import pytest
+
+torch = pytest.importorskip("torch")
 
 from cv_final_project.bottle_spatial import SpatialClassifier, SpatialForecast, normalize_grids, run_seed
 
