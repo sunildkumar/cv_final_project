@@ -91,7 +91,7 @@ for seed in 2026 2027 2028; do
 done
 ```
 
-Run the paired analysis at `cb933eb0e9c96f468915b78b98dc4dd12489a3ca` under
+Run the paired analysis at `b4fba74720eefbb5762c77f9c4ce0f0afed149a5` under
 the same training environment.
 
 ```bash
@@ -112,3 +112,27 @@ features reproduced the released cache bit for bit. Two independently built
 repeated clips yielded equal pooled features, all finite. The largest absolute
 difference from real-clip pooling was 8.68868 on training and 8.75601 on
 validation. Both smoke directories retain all decoded-frame hashes.
+
+
+## Archived real-clip replay
+
+All current MLP reruns on BS2 reproduced the selected epoch and all 1,429
+archived validation decisions. The spatial reruns began at the same first-epoch
+macro-F1 as Floodcity, with first-epoch weighted validation loss differences
+at most 2.6e−8. Differences in later optimization changed checkpoint selection
+in two spatial seeds. The exact cause of the numerical drift was not
+isolated. Use the fresh BS2 real-clip runs in the primary contrast.
+
+| Model | Seed | BS2 epoch | BS2 macro-F1 | Archived epoch | Archived macro-F1 | Decision agreement |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Global MLP | 2026 | 7 | [80.59%](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/k5gzd8h4) | 7 | 80.59% | 100% |
+| Global MLP | 2027 | 15 | [79.95%](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/1qovs58y) | 15 | 79.95% | 100% |
+| Global MLP | 2028 | 18 | [79.81%](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/lh4uni8t) | 18 | 79.81% | 100% |
+| Spatial Transformer | 2026 | 20 | [82.09%](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/jw9zi9hd) | 13 | 80.96% | 88.45% |
+| Spatial Transformer | 2027 | 5 | [81.53%](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/l2b2g1s5) | 5 | 81.53% | 100% |
+| Spatial Transformer | 2028 | 12 | [81.53%](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/goscp2vm) | 18 | 81.68% | 91.53% |
+
+The primary streaming replay uses 1,449 validation endpoints across 150
+attempts. Its 20 additional endpoints occur in five censored attempts without
+a matched future and known window target. This study's 1,429 validation rows
+support comparisons of classification and per-class errors.

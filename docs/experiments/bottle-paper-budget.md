@@ -63,7 +63,7 @@ smoke and all three declared seeds for production. The wrapper uses the
 shared locked training environment and records the exact host, board,
 process, source, and finish status in the distinct worker output.
 
-Run the summary at `cb933eb0e9c96f468915b78b98dc4dd12489a3ca` under
+Run the summary at `b4fba74720eefbb5762c77f9c4ce0f0afed149a5` under
 the same training environment.
 
 ```bash
