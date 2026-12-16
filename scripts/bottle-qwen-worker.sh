@@ -65,7 +65,10 @@ if [[ "$phase" == validation ]]; then
     source "$HOME/cv_final_project/.env"
     set +a
 fi
-export CUDA_VISIBLE_DEVICES="$uuid" VLLM_WORKER_MULTIPROC_METHOD=spawn
+# vLLM 0.17.1 NVML inspection parses the visible ID as a decimal ordinal.
+# The runner cross-checks torch's logical device UUID before importing vLLM.
+export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$index" BOTTLE_QWEN_GPU_UUID="$uuid"
+export VLLM_WORKER_MULTIPROC_METHOD=spawn VLLM_NO_USAGE_STATS=1
 export WANDB_ENTITY=cv-final-project WANDB_DISABLE_CODE=true WANDB_CONSOLE=off
 export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 TOKENIZERS_PARALLELISM=false

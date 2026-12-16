@@ -88,7 +88,7 @@ def parse(text: str) -> str | None:
 def gpu_memory() -> dict:
     used, total = subprocess.check_output(
         [
-            "nvidia-smi", "-i", os.environ["CUDA_VISIBLE_DEVICES"],
+            "nvidia-smi", "-i", os.environ["BOTTLE_QWEN_GPU_UUID"],
             "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits",
         ],
         text=True,
@@ -186,15 +186,19 @@ async def predict(engine, sampling, prompt, mode, frames, row, media_token_id, e
 async def run(args):
     import torch
     from transformers import AutoTokenizer
-    from vllm import AsyncEngineArgs, AsyncLLMEngine, SamplingParams
-    from vllm.sampling_params import RequestOutputKind, StructuredOutputsParams
-
     if args.model.name != REVISION[args.size]:
         raise ValueError("Snapshot path does not identify the frozen model revision")
     if args.mode == "image" and args.size != "4B":
         raise ValueError("The latest frame control is frozen at Qwen3.5-4B")
     if torch.cuda.device_count() != 1 or not torch.cuda.is_bf16_supported():
         raise ValueError("Exactly one BF16-capable visible GPU required")
+    expected_uuid = os.environ["BOTTLE_QWEN_GPU_UUID"]
+    actual_uuid = str(torch.cuda.get_device_properties(0).uuid)
+    if actual_uuid.removeprefix("GPU-").lower() != expected_uuid.removeprefix("GPU-").lower():
+        raise ValueError(f"Logical CUDA GPU UUID {actual_uuid} differs from lease {expected_uuid}")
+    from vllm import AsyncEngineArgs, AsyncLLMEngine, SamplingParams
+    from vllm.sampling_params import RequestOutputKind, StructuredOutputsParams
+
     config = json.loads((args.model / "config.json").read_text())
     vision_config = config["vision_config"]
     text_config = config["text_config"]
@@ -240,7 +244,7 @@ async def run(args):
         "checkpoint": f"Qwen/Qwen3.5-{args.size}", "revision": REVISION[args.size], "mode": args.mode,
         "dtype": str(config.model_config.dtype), "tp": 1, "batch_concurrency": BATCH, "timeout_s": TIMEOUT,
         "seed": SEED, "temperature": 0, "max_tokens": 8, "retried_requests": 0,
-        "processor_proof": proof, "gpu": os.environ["CUDA_VISIBLE_DEVICES"],
+        "processor_proof": proof, "gpu": os.environ["BOTTLE_QWEN_GPU_UUID"],
         "vllm_video_processor_sha256": digest(engine_source / "model_executor/models/qwen3_vl.py"),
         "artifact_sha256": {path.name: digest(path) for path in args.model.iterdir()
                             if path.suffix in {".json", ".jinja"}},
