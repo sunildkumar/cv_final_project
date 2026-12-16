@@ -138,7 +138,11 @@ def summarize(root, *, contrasts=(("transformer", "direct"), ("transformer", "cu
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("root", type=Path, help="Directory containing the nine method-seed outputs")
+    cli.add_argument("root", type=Path, help="Directory containing method-seed outputs")
+    cli.add_argument(
+        "--contrast", nargs=2, metavar=("TREATMENT", "CONTROL"), action="append",
+        help="Paired method names. May be specified multiple times.",
+    )
     args = cli.parse_args()
     try:
         summary = summarize(args.root, contrasts=args.contrast) if args.contrast else summarize(args.root)

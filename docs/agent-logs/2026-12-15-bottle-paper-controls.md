@@ -17,7 +17,10 @@ The configurable paired summary retained a reference to the removed
 687 passes and 6 skips. The focused check reproduced the same six failures.
 Replaced the stale name and added a test for two custom methods without the
 default forecast directory. The original test log remains `pytest.log` in
-the run root. Fit and extraction workers did not call the analysis script.
+the run root. The retry exposed a separate CLI wiring omission: the parsed
+namespace did not register `--contrast`. Registered the option and reran
+the default and custom contrast checks. Fit and extraction workers did not
+call the analysis script.
 
 ## Human diagnosis and implementation
 
