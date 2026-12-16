@@ -12,7 +12,7 @@ import torch
 
 from .bottle_phase_diagnostics import clock_fit, clock_predict
 from .bottle_stream import stream_classification_metrics
-from .bottle_stream_labels import build_labels
+from .bottle_stream_labels import CLASSES, build_labels
 
 ROOT = Path("/millcreek/home/sunil")
 PILOT = Path("cv-bottle-stream-pilot/outputs/pilot")
@@ -184,7 +184,10 @@ def standard_pair(files, meta, labels, train, valid, stream):
             if any(config[key] != value for key, value in expected.items()):
                 raise ValueError(f"standard checkpoint config differs: {folder}")
             norm = files.checkpoint(folder / "norm.pt")
-            if set(norm) != {"mean", "scale"} or torch.any(norm["scale"] <= 0):
+            if (any(key not in norm or not isinstance(norm[key], torch.Tensor)
+                    or norm[key].dtype != torch.float32 or norm[key].shape != (1024,)
+                    or not torch.isfinite(norm[key]).all() for key in ("mean", "scale"))
+                    or torch.any(norm["scale"] <= 0)):
                 raise ValueError(f"invalid standard normalizer: {folder}")
             for i, seed in enumerate(SEEDS):
                 tag = f"s{seed}"
@@ -208,6 +211,8 @@ def standard_pair(files, meta, labels, train, valid, stream):
     result["candidate_primary_warning_thresholds"] = {
         name: results["arms"][name]["operating_points"]["0.1"]["threshold"]
         for name in ("current", "forecast", "clock")}
+    if result["candidate_primary_warning_thresholds"] != {"current": .75, "forecast": .77, "clock": 2.}:
+        raise ValueError("candidate warning thresholds differ from the documented development selection")
     return result
 
 
@@ -222,7 +227,10 @@ def optional_evidence(files, meta, index):
         expected_key = (cached["episode_id"], int(meta["end"][position]))
         if ((row["episode"], row["end"]) != expected_key
                 or row["pilot_row"] != int(meta["row"][position])
-                or row["start"] != expected_key[1] - 15):
+                or row["start"] != expected_key[1] - 15
+                or row["scene"] != int(meta["scene"][position])
+                or row["truth"] != CLASSES[meta["target"][position]]
+                or row["video_sha256"] != cached["video_sha256"]):
             raise ValueError("Qwen development key differs from the matched cohort")
     real_clip = {}
     for kind in ("current", "direct"):
@@ -250,6 +258,7 @@ def main():
         scope="named development metadata, checkpoints and archived predictions only",
         source=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         torch=str(torch.__version__), numpy=np.__version__,
+        training_lock_sha256=hashlib.sha256(Path("training/uv.lock").read_bytes()).hexdigest(),
         development=development, matched_spatial=matched_pair(files, meta),
         standard=standard_pair(files, meta, labels, train, valid, stream),
         dependency_evidence=optional_evidence(files, meta, index), files=files.verified)

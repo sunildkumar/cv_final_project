@@ -131,3 +131,9 @@ classes. Validation ranking alone does not release any Qwen size.
 - Obtain explicit release for the named fresh 150-scene cohort after the
   freeze and before any access. This candidate checklist and the development
   verifier do not alter release state.
+
+The current development raw-event and window loaders deliberately enforce
+the development role. A later authorized evaluator must implement and verify
+an explicit distinct assessment role and reproduce development behavior
+without relabeling fresh data as development. That evaluator is outside this
+candidate preflight.
