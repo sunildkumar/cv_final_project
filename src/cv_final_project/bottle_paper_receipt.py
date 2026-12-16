@@ -111,7 +111,7 @@ def score(directory, inputs):
             path = root / relative
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(data)
-        summary = runpy.run_path(str(SCORER))["summarize"](root, METHODS)
+        summary = runpy.run_path(str(SCORER))["summarize"](root, contrasts=(("transformer", "direct"),))
         with np.load(root / "direct-2026/validation.npz", allow_pickle=False) as archive:
             class_counts = np.bincount(archive["target"], minlength=3).tolist()
     primary = summary["paired_macro_f1_changes"]["transformer_vs_direct"]
