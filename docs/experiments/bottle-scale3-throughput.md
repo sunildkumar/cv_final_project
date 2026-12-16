@@ -108,3 +108,28 @@ and seal chain. A code change cannot claim production parts under that
 same campaign. Existing sealed parts remain valid under the current
 protocol. Any prospective source combination needs explicit acceptance and
 publisher verification of disjoint membership and source provenance.
+
+## FC2 reset-only execution gate
+
+Freeze one diagnostic-only replay of scene 1006 on Floodcity device 2
+with the archived `initial.npz`, its independently checked hash, and
+the exact Scale3 rollout plan. Use the original pinned simulator runtime,
+policy and assets. The replay uses the original five attempt identities
+in original order, with no policy actions or simulator steps after the
+restored initial observation. Record the attempt identities and preserve
+every captured canonical RGB array and the exact physical fields hashed in
+production, even when they differ. Externally published success means
+complete evidence capture. Pair equality is a separate observed result.
+
+Use one fresh directory outside production. Admission requires an
+independently reviewed source, archived snapshot hash and exact output
+path, physical FC2 UUID `GPU-8a91270a-7895-efc2-ee25-18d4439e055e`,
+no active compute or pending recovery action, and the existing host and
+project GPU leases and CUDA UUID/EGL checks. Do not interrupt other
+work. Preserve each mismatch and continue only within the fixed five-attempt
+budget. Stop
+on identity drift, capture failure or lost lease. No automatic retries.
+A complete reset-only mismatch localizes the affected field for review.
+Five equal pairs would leave the historical full-prefix failure unresolved.
+Production retry and replay with preceding policy actions require a
+separate reviewed plan.
