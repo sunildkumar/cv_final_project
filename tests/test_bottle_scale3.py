@@ -1,4 +1,6 @@
 from collections import Counter
+from hashlib import sha256
+import json
 from pathlib import Path
 import runpy
 
@@ -18,6 +20,10 @@ def test_scale3_fixes_additional_development_roles_before_rollouts(scale3):
     roles = scale3["membership"]()
     assert Counter(roles.values()) == {"train": 2300, "validation": 270}
     parts = scale3["batches"](roles)
+    historical = json.dumps({"roles": roles, "batches": parts}, sort_keys=True)
+    assert sha256(historical.encode()).hexdigest() == (
+        "7fcb587fea49b4374f51a12e24f02179f71be6c8ae8daba88d59c4c2aebbbd09"
+    )
     assert sorted(scene for part in parts for scene in part) == list(range(1000, 3570))
     assert all(3 <= sum(roles[scene] == "validation" for scene in part) <= 4 for part in parts)
 

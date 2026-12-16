@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 from contextlib import contextmanager
 import fcntl
+from hashlib import sha256
 import json
 import os
 import re
@@ -18,6 +19,7 @@ from .bottle_oracle_cache import FPS, FRAMES, git_revision, package_versions
 from .bottle_raw_encode import encode_episode, make_encoder, qualify
 from .bottle_raw_plan import STRIDE, TOKEN_BYTES, TOKEN_DTYPE, TOKEN_SHAPE
 from .bottle_raw_queue import approved, audit_episode
+from .bottle_scale3_protocol import PROTOCOL as COLLECTION_PROTOCOL, membership
 from .collection import digest, write_json
 from .encoder import MODEL_ID, MODEL_REVISION
 
@@ -27,9 +29,10 @@ PROTOCOL = "bottle-scale3-cache-v1"
 
 
 def read(path, expected=None):
-    if expected is not None and digest(path) != expected:
+    payload = path.read_bytes()
+    if expected is not None and sha256(payload).hexdigest() != expected:
         raise ValueError(f"input digest differs: {path}")
-    return json.loads(path.read_text())
+    return json.loads(payload)
 
 
 def atomic_json(path, data):
@@ -91,11 +94,21 @@ def approved_source(plan):
 
 
 
+def verify_scale3_row(row, roles):
+    group = row["group_id"]
+    attempt = row["episode_id"].removeprefix(f"{group}-attempt-")
+    if (roles.get(group) != row["split"] or attempt not in ("0", "1", "2", "3", "4")
+            or Path(row["video_path"]).parts[-3:] != (
+                f"scene-{group.removeprefix('goal2-scene-')}", f"attempt-{attempt}", "full.mp4",
+            )):
+        raise ValueError(f"Scale3 footage or frozen development assignment differs: {row['episode_id']}")
+
+
 def make_plan(index_path, index_sha, legacy_path, stage):
     index_path, legacy_path = (p.resolve(strict=True) for p in (index_path, legacy_path))
     expanded = read(index_path, index_sha)
     old = read(legacy_path, LEGACY_INDEX)
-    if (expanded["protocol"] != "goal2-bottle-scale3-v1"
+    if (expanded["protocol"] != COLLECTION_PROTOCOL
             or expanded["legacy_development_plan_sha256"] != LEGACY_PLAN
             or old["plan_sha256"] != LEGACY_PLAN
             or (old["encoder"], old["encoder_revision"]) != (MODEL_ID, MODEL_REVISION)
@@ -103,6 +116,7 @@ def make_plan(index_path, index_sha, legacy_path, stage):
             or old["token_shape"] != list(TOKEN_SHAPE) or old["token_dtype"] != TOKEN_DTYPE.name):
         raise ValueError("input schema, encoder or sampling grid differs")
     legacy = {row.episode_id: row for row in RawTokenCache(legacy_path).episodes}
+    roles = {f"goal2-scene-{scene:04d}": split for scene, split in membership().items()}
     rows = []
     for original in expanded["episodes"]:
         row = {key: original[key] for key in (
@@ -110,6 +124,8 @@ def make_plan(index_path, index_sha, legacy_path, stage):
         )}
         row.update(reuse={}, cohort=original["source"])
         episode_id = row["episode_id"]
+        if row["cohort"] == "scale3":
+            verify_scale3_row(row, roles)
         footage = Path(row["video_path"])
         if (not footage.is_absolute() or footage.resolve(strict=True) != footage
                 or not row["ends"] or row["ends"] != list(range(FRAMES - 1, row["frames_total"], STRIDE))

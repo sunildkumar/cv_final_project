@@ -8,7 +8,6 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from ..bottle_scale_data import NEW_TRAIN, load_index, verified_json
 from .bottle_dynamics_cache import ARRAYS
 from .bottle_oracle_cache import FPS, FRAMES, _validate_row, write_json
 from .bottle_scale_cache import ORIGINAL_COLLECTION_SHA256, _manifest, plan_chunk
@@ -29,6 +28,8 @@ def _inside_file(root, name):
 
 
 def _sources(index_path, index, original, producer):
+    from ..bottle_scale_data import verified_json
+
     manifest = original / "manifest.jsonl"
     if _sha256(manifest) != ORIGINAL_COLLECTION_SHA256:
         raise ValueError("original collection differs from the frozen release")
@@ -81,6 +82,8 @@ def _inventory_row(episode, source, footage):
 
 def build_plan(index_path, sha256, original, producer):
     """Bind footage and reusable rows to the one released 700-scene train index."""
+    from ..bottle_scale_data import NEW_TRAIN, load_index, verified_json
+
     if sha256 != DEVELOPMENT_INDEX_SHA256:
         raise ValueError("raw inventory requires the released expanded development index SHA-256")
     index_path = Path(index_path).resolve(strict=True)

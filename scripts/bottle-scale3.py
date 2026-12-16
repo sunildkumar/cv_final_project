@@ -2,7 +2,6 @@
 
 import argparse
 from datetime import datetime, timezone
-from hashlib import sha256
 import importlib.util
 import json
 import os
@@ -16,13 +15,13 @@ from types import SimpleNamespace
 import numpy as np
 
 from cv_final_project.video import bottle_data as bottle
+from cv_final_project.video.bottle_scale3_protocol import PROTOCOL, membership
 from cv_final_project.video.collection import digest, write_json
 from cv_final_project.video.task3 import with_gpu
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG_FILE = REPO / "docs/experiments/goal2-bottle-scale-plan.json"
 SERVER_LOCK = "213c96482edd8416986a445f6a25c7fb4c19b295c3c379640057b86f7db9e8e9"
-PROTOCOL = "goal2-bottle-scale3-v1"
 FLEET = [(host, device) for host, devices in (
     ("bumbershoot1", range(4)), ("bumbershoot2", range(2)), ("floodcity", range(4))
 ) for device in devices]
@@ -31,15 +30,6 @@ FLEET = [(host, device) for host, devices in (
 spec = importlib.util.spec_from_file_location("bottle_scale", REPO / "scripts/bottle-scale.py")
 scale = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(scale)
-
-
-def membership():
-    scenes = range(1000, 3570)
-    ranked = sorted(scenes, key=lambda scene: sha256(
-        f"{PROTOCOL}:goal2-scene-{scene:04d}".encode("ascii")
-    ).digest())
-    validation = set(ranked[:270])
-    return {scene: "validation" if scene in validation else "train" for scene in scenes}
 
 
 def batches(roles):

@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 [[ "$(git rev-parse HEAD)" == "$1" && -z "$(git status --porcelain)" ]]
 [[ "$(sha256sum training/uv.lock | cut -d' ' -f1)" == e551df019d89cb3c744a7c8fd061d56020af8f01283a7b6a5fe4c251652b3664 ]]
 out="$PWD/outputs/weighted"
+mkdir -p "$PWD/outputs"
 mkdir "$out"
 date -u -Is > "$out/start"
 trap 'printf "exit=%s\nutc=%s\n" "$?" "$(date -u -Is)" > "$out/finish"' EXIT

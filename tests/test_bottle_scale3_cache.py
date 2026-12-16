@@ -15,6 +15,25 @@ def test_cache_membership_rejects_same_content_across_splits():
         cache.role_counts(rows)
 
 
+def test_scale3_rejects_roles_and_paths_outside_frozen_campaign():
+    roles = {f"goal2-scene-{scene:04d}": split for scene, split in cache.membership().items()}
+    group = "goal2-scene-1000"
+    row = dict(group_id=group, split=roles[group], episode_id=f"{group}-attempt-0",
+               video_path="/archive/parts/part-00/scene-1000/attempt-0/full.mp4")
+    cache.verify_scale3_row(row, roles)
+    wrong_split = "validation" if roles[group] == "train" else "train"
+    for invalid in (
+        dict(row, split=wrong_split),
+        dict(row, video_path="/archive/scene-0760/attempt-0/full.mp4"),
+        dict(row, group_id="goal2-scene-0760", episode_id="goal2-scene-0760-attempt-0",
+             video_path="/archive/scene-0760/attempt-0/full.mp4"),
+        dict(row, group_id="goal2-scene-3570", episode_id="goal2-scene-3570-attempt-0",
+             video_path="/archive/scene-3570/attempt-0/full.mp4"),
+    ):
+        with pytest.raises(ValueError, match="frozen development assignment differs"):
+            cache.verify_scale3_row(invalid, roles)
+
+
 def test_cache_capacity_checks_bytes_and_inodes(monkeypatch, tmp_path):
     plan = {"payload_budget": {"new_raw_bytes": 10, "pooled_bytes": 10, "conservative_new_inodes": 8}}
     monkeypatch.setattr(cache.shutil, "disk_usage", lambda _: SimpleNamespace(free=21))
