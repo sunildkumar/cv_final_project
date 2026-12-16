@@ -124,6 +124,23 @@
         6,
         13
       ]
+    },
+    "fit_audit_standard_mlp_forecast": {
+      "source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c",
+      "predictor_epochs": [
+        15,
+        15,
+        15
+      ],
+      "head_epochs": [
+        19,
+        19,
+        19
+      ],
+      "roles": [
+        "matched_window_baseline",
+        "causal_warning"
+      ]
     }
   },
   "optional": {

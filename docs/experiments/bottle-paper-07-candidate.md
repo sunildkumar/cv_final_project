@@ -25,7 +25,7 @@ separate training-budget control.
 | Matched direct | Archived end-to-end spatial direct checkpoints, 2026–2028. Current global and 4×4 spatial embeddings. | Seal the restored global/grid normalization artifact and cached-feature development replay receipt. |
 | Matched forecast | Archived spatial predictor plus its fresh paired head at each seed. Same causal input modalities as matched direct. | Seal predictor/head, source, preprocessing, and the completed cached-feature parity receipt. |
 | Actual-future oracle | Fit-audit teacher with exact t+40 actual future, seeds 2026–2028. Current global + true future global. | Diagnostic only. Pair with fit-audit current-only on matched keys. |
-| Standard MLP forecast | Fit-audit MLP predictor and standard deployable classifier, seeds 2026–2028. | Optional as an additional window arm or for PAPER-02 warning replay. Keep separate from the primary spatial forecast. |
+| Standard MLP forecast | Fit-audit MLP predictor and standard deployable classifier, seeds 2026–2028. | Proposed as a matched-window baseline and for PAPER-02 warning replay. The primary forecast contrast uses the matched spatial arm. |
 | PAPER-05/05a | Budget-matched backbones/heads and real-clip versus last-frame repeated checkpoints. | Proposed as matched-window controls using all 18 verified checkpoints. PAPER-05a needs its own repeated-frame extraction. |
 | PAPER-01/01a | Qwen BF16 checkpoint(s) and the predeclared 4B latest-frame control. | Propose all five video sizes and the 4B image arm on the same matched roster. Bind the completed runner, revisions and receipts. |
 | PAPER-02/02a | Ordered causal warning replay from standard current, standard MLP forecast and clock. | Propose the 10% operating point as primary, and the 0%, 5% and 20% points plus fixed-landmark comparisons as secondary. |
@@ -45,7 +45,7 @@ Transformer heads. This extra feature path applies to matched-window
 classification only. PAPER-05 compares both frozen-backbone controls
 using ordinary causal pooled inputs at inference. Qwen uses decoded RGB
 with neither V-JEPA feature extraction nor any model-specific row filter.
-The opt-in Qwen slate is 0.8B, 2B, 4B, 9B and 27B video and 4B still.
+The proposed Qwen slate is 0.8B, 2B, 4B, 9B and 27B video and 4B still.
 
 The proposed warning replay uses logged confirmation and the published
 10% validation operating point and secondary 0%, 5% and 20% operating points,
