@@ -12,6 +12,13 @@ with owner authorization for the two BS2 GPUs and the December 16 cutoff.
 The first written budget stated 129 updates per epoch. The remainder batch has
 19 windows, so the correct count is 130. Corrected the protocol before fitting.
 
+The configurable paired summary retained a reference to the removed
+`METHODS` constant. The initial BS2 CPU suite logged 6 summary failures,
+687 passes and 6 skips. The focused check reproduced the same six failures.
+Replaced the stale name and added a test for two custom methods without the
+default forecast directory. The original test log remains `pytest.log` in
+the run root. Fit and extraction workers did not call the analysis script.
+
 ## Human diagnosis and implementation
 
 The project owner set the experimental and GPU scope. No human code review or

@@ -87,7 +87,7 @@ def summarize(root, *, contrasts=(("transformer", "direct"), ("transformer", "cu
         resampled = []
         for seed in SEEDS:
             directory = root / f"{method}-{seed}"
-            run = reference if (method, seed) == (METHODS[0], SEEDS[0]) else _load_validation(directory)
+            run = reference if (method, seed) == (method_names[0], SEEDS[0]) else _load_validation(directory)
             for key in MEMBERSHIP:
                 if not np.array_equal(run[key], reference[key]):
                     raise ValueError(f"{directory}: paired validation membership mismatch in {key}")

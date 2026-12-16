@@ -126,3 +126,15 @@ def test_rejects_logged_score_mismatch(tmp_path, results):
     path.write_text(json.dumps(payload))
     with pytest.raises(ValueError, match="current-2027: failure_recall mismatch"):
         SUMMARIZE(tmp_path)
+
+
+def test_cli_can_compare_two_methods_without_default_forecast(tmp_path, results):
+    for seed in (2026, 2027, 2028):
+        (tmp_path / f"transformer-{seed}").rename(tmp_path / f"unused-{seed}")
+    process = subprocess.run(
+        [sys.executable, str(SCRIPT), str(tmp_path), "--contrast", "current", "direct"],
+        check=True, capture_output=True, text=True,
+    )
+    summary = json.loads(process.stdout)
+    assert set(summary["methods"]) == {"current", "direct"}
+    assert set(summary["paired_macro_f1_changes"]) == {"current_vs_direct"}
