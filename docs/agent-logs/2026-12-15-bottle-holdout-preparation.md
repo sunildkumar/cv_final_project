@@ -1,6 +1,6 @@
 # 2026-12-15 — Bottle holdout; Preparation
 
-PR link pending.
+PR [#95](https://github.com/sunildkumar/cv_final_project/pull/95).
 
 ## Work and tooling
 
@@ -46,12 +46,18 @@ See the [verification report](../experiments/bottle-paper-07-preflight.md) and
 [candidate checklist](../experiments/bottle-paper-07-candidate.md). The command
 does not accept any dataset input path from the caller. It uses exact named
 development artifacts only and returns an evidence report with release
-withheld. No raw video frame, feature payload, fresh or old assessment file,
-model fitting, GPU device, or tracking service was accessed by the verifier.
+withheld. The metadata verifier did not open feature payloads. The separate CPU
+replay verified and read exactly the two approved development pooled
+payloads, restored the original train-only stats, and matched all stored
+validation decisions for the three seeds in each spatial arm. No raw video
+frame, fresh or old assessment file, model fitting, GPU device or tracking
+service was accessed. The focused BS2 verifier, label and clock suite
+passed 17 tests.
 
 ## Remaining limitations
 
-The primary matched spatial scorer needs its exact training normalization
-tensors and an end-to-end development replay. No final arm selection, sealed
-run plan, or release exists. Optional controls and reviewers' onset package
+Cached-feature scoring parity and exact train-only spatial normalization
+are now verified. The later raw-input assessment path still requires
+accepted role-aware qualification. No final arm selection, sealed run plan,
+or release exists. Optional controls and reviewers' onset package
 have independent dependencies.

@@ -39,11 +39,11 @@ comparison. Their warning thresholds cannot be transferred to the
 spatial pair. The archived spatial direct checkpoint has no training
 normalizer tensors. The forecast pair head stores its global pair
 normalization, while the separate predictor checkpoint does not store
-the 4×4 normalization. Restore the original shared train-only
-normalization recipe and pin its emitted tensors. Run the literal
-old-source inference stack on all matched development windows and verify
-that each seed reproduces the archive. The prior validation results
-do not establish fresh endpoint, cache or scorer compatibility.
+the 4×4 normalization. The separate [cached-feature replay](#cached-feature-normalization-and-scoring-parity)
+restored the original shared train-only tensors and verified all six
+selected checkpoints on every matched development validation window.
+The fresh enrollment and its role-aware end-to-end score remain outside
+this preparation ticket.
 
 | Dependency | Observed development evidence | Remaining freeze requirement |
 | --- | --- | --- |
@@ -123,3 +123,54 @@ with raw SHA-256
 `f96eaa89f1dc6b59d4384efef9909c456b7c82367bf2d3415d67dc32c2bcdc20`.
 It names every verified input path relative to
 `/millcreek/home/sunil` and records the corresponding raw digest.
+
+## Cached-feature normalization and scoring parity
+
+The follow-up on BS2 CPU at
+`aeab9f2a7fa11d1b0b2618ff0675697d674cd22a` used the original
+`_normalization` and `_standardize` arithmetic from the matched spatial
+fit, including batches of 256, FP64 moment accumulation and FP32 output.
+It verified the full two development pooled-payload SHA-256 digests
+(`07e33fe2e65e4f08f660b6c731aa301c955e875bb44887f4caadefc398848793`
+global and
+`fe6288e8574747b72ca28327b104ffab035c3fca4980c36531bc064903d14d72`
+4×4), then restored the stats from the current embeddings of 33,043
+matched training windows. Every saved spatial forecast head's global
+mean and scale were bitwise identical to the reconstructed global tensors.
+
+The matched direct classifier and matched forecast pipeline reproduced
+all 8,574 decisions across 1,429 validation windows, two arms and
+three seeds. Each validation macro-F1 equals the table above. Weighted
+cross-entropy matched within the prespecified numerical verification
+tolerances (`rtol=1e-5`, `atol=1e-6`). Forecast embedding MSE in
+standardized feature units was 0.43048134, 0.42401850, 0.42803818 in seed
+order, matching the archive within the same tolerances. Maximum component
+differences from saved forecast embeddings were 2.15e−6, 1.91e−6 and
+1.91e−6 standardized feature units. These small numerical differences
+left every archived decision intact. The run consumed no future feature
+as a causal model input. Actual future was used only to verify the
+reconstruction metric.
+
+Use the locked environment above with this follow-up source. Set
+`OUTDIR` to a fresh absolute directory on the development checkout.
+
+```bash
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_spatial_replay "$OUTDIR"
+```
+
+The verifier requires the exact previously generated preflight receipt
+at the named Millcreek path. It reads no video and has no assessment
+dataset parameter. The follow-up output root is
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-freeze.Tpz9tb/outputs/spatial-restore/`.
+
+| Output | SHA-256 |
+| --- | --- |
+| `train-normalizers.npz` | `d95efeb748e2159891811bfe0b4cd3e8baa4754a830f88c3cb87a7d22048de74` |
+| `validation-replay.npz` | `3f1ec2d002386d8cab99db095e264dd197e24f51a3b9ac9d46644796439b7ae4` |
+| `results.json` | `8640709cf35c66eaebd792d52cb091bbef855f2aaa322224e24b00012add3b4b` |
+
+The byte digests refer to the completed server files for a later freeze to
+bind. The first one contains both normalizer pairs and ordered training
+current-feature row indices. It should travel with the original selected
+checkpoints. This evidence qualifies the candidate's exact cached-feature
+scoring on development. It does not grant fresh access.

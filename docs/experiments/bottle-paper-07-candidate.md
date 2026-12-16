@@ -21,8 +21,8 @@ separate training-budget control.
 | Majority | Class-prior counts from 33,043 matched training windows. Fixed continue decision. | Bind ordered class counts and tie rule. |
 | Clock | Train-only one-second bins, 30 prior pseudo-counts, inverse-prior adjustment for decisions and original tie rule. | Bind exact counts and arithmetic, including unseen bins. |
 | Current only | Standard fit-audit current-only checkpoints, 2026–2028, each with the archived train-only global normalizer. | Bind exact checkpoint paths and their source. |
-| Matched direct | Archived end-to-end spatial direct checkpoints, 2026–2028. Current global and 4×4 spatial embeddings. | Emit and seal exact training global/grid tensors for normalization, then verify full development replay. |
-| Matched forecast | Archived spatial predictor plus its fresh paired head at each seed. Same causal input modalities as matched direct. | Seal predictor/head, source, normalizers, preprocessing, and full development numerical replay. |
+| Matched direct | Archived end-to-end spatial direct checkpoints, 2026–2028. Current global and 4×4 spatial embeddings. | Seal the restored global/grid normalization artifact and cached-feature development replay receipt. |
+| Matched forecast | Archived spatial predictor plus its fresh paired head at each seed. Same causal input modalities as matched direct. | Seal predictor/head, source, preprocessing, and the completed cached-feature parity receipt. |
 | Actual-future oracle | Fit-audit teacher with exact t+40 actual future, seeds 2026–2028. Current global + true future global. | Diagnostic only. Pair with fit-audit current-only on matched keys. |
 | Standard MLP forecast | Fit-audit MLP predictor and standard deployable classifier, seeds 2026–2028. | Optional as an additional window arm or for PAPER-02 warning replay. Keep separate from the primary spatial forecast. |
 | PAPER-05/05a | Budget-matched backbones/heads and real-clip versus last-frame repeated checkpoints. | Optional comparison. Finish own development evidence and accept exact checkpoints before inclusion. |
@@ -71,7 +71,8 @@ on fresh outcomes.
   directory. Bind all source revisions used in the pipeline, the dependency
   lock SHA, and platform/version receipts. Save a manifest of exact emitted
   train-only global and spatial stats at the normalizer's dtype. The old
-  matched direct checkpoint does not embed those tensors. Do not use a
+  matched direct checkpoint does not embed those tensors. Use the restored
+  and verified tensors documented in the [preflight report](bottle-paper-07-preflight.md#cached-feature-normalization-and-scoring-parity). Do not use a
   similarly named real-clip control as a silent substitute.
 - Restrict held-out stages after release to creating the exact manifest,
   extracting only needed frozen features, and performing the single planned
@@ -110,7 +111,16 @@ on the fresh cohort. Logged confirmation is the default timing reference.
 Visible onset requires a separately predeclared and completed reviewer
 protocol and may stay out of the fresh freeze.
 
-If including Qwen, bind model/dtype/server revisions and prompt/chat template
+The owner requested Qwen evaluation on the same fresh examples as the
+fixed supervised arms, pending arm approval and explicit cohort release.
+Every selected Qwen size/input variant must use the identical immutable
+matched scene, attempt, endpoint and truth register, in the same order,
+with the same invalid-response denominator. Use exactly the recorded
+causal clip or declared latest-frame input. Do not substitute or filter
+examples for model-specific convenience. Verification and scoring stay
+conditional on each selected arm's completed development qualification.
+
+For an approved Qwen comparison, bind model/dtype/server revisions and prompt/chat template
 bytes, 16 ordered frames at 20 Hz or exactly the latest frame for the 4B
 control, RGB geometry, fresh request state, decoding limits, output schema,
 timeout retry and parsing behavior. Invalid or exhausted responses count
