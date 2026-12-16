@@ -214,3 +214,25 @@ already advanced beyond part 06. An eligible new worker can claim it on
 entry, or a separate final queue sweep must cover it after a current
 worker releases. The original part membership and exact pairing check
 remain fixed. Further Floodcity rollout is paused pending review.
+
+### Throughput check
+
+At 00:21 UTC December 16, Bumbershoot2 had sealed eight parts (1,320
+attempts) and logged 1,439 attempts. The preceding 19.55 minutes added
+119 logged attempts, or approximately 6.1 attempts/minute across both
+boards. For the eight sealed 165-attempt parts, observed startup was
+2.98–4.43 minutes, admitted rollout was 46.04–53.42 minutes, and the
+inline audit was 1.43–1.75 minutes. Startup and audit jointly occupy
+about 9–11% of observed wall time.
+
+Two short device samples showed the 24 GiB boards each using about
+18.4 GiB and GPU compute utilization mostly in the low single digits.
+The Python workers' main threads each used approximately 10 CPU seconds
+in a 12-second interval. Host-wide CPU idle time was about 52% and I/O
+wait near zero. These observations are consistent with a mostly serial
+simulation, render and observation path. They do not isolate its cost
+from the encoding stage. Faster uninterrupted collection depends on
+additional qualified boards. Additional processes on the same boards
+would exceed their measured memory capacity. The configured BS1 route
+remained unavailable, and the Floodcity boards remained outside
+production after their earlier failures.
