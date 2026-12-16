@@ -122,3 +122,29 @@ verification returned three focused tests and 640 full-suite tests
 passed, with nine skipped in the full suite. No human score replay or
 test-scene access is recorded.
 [P0.1/P0.2 report](../experiments/bottle-oracle-diagnostics.md)
+
+## P0.3 and P0.4 phase diagnostics
+
+Sunil approved the CPU diagnostics on the fixed continuous v1 development
+cohort. The phase diagnostics agent froze the protocol in `52a4b35`
+before implementing either ticket. The lead reviewed the protocol and asked
+that empirical probabilities and class-adjusted decisions be kept distinct.
+The phase diagnostics agent used PyTorch, NumPy and locked uv on Floodcity
+CPU, W&B for the deterministic elapsed-time fit, and Matplotlib for the
+inspected figure. No additional human diagnosis or implementation is recorded.
+
+A synthetic reconstruction test exposed an integer output buffer when a
+stratum had no windows. The phase diagnostics agent changed it to a float
+buffer and confirmed that the empty stratum yields undefined bootstrap draws.
+The focused and related CPU test run passed all 21 tests. All reconstructed
+label arrays and archived assessment row, scene and class identities matched.
+All three checkpoint replays matched audit MSE within 6.0e-8 and the
+current-only scores matched within 1e-12. A separate calculation from the raw
+NPZ reproduced every elapsed-time decision, the clock confusion matrix and
+both matched MLP error estimates.
+
+The joint elapsed-time sensitivity retained 73 failure and 168 completion
+windows. The phase diagnostics agent documented this limited support in the
+report and inspected the generated figure. The CPU run used source
+`99aefaaa9ab3e369dd268a93a3e063b5ea6b9a28`. No reserved test evaluation
+was performed. [P0.3/P0.4 report](../experiments/bottle-phase-diagnostics.md)
