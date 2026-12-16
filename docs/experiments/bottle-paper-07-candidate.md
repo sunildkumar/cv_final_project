@@ -26,9 +26,9 @@ separate training-budget control.
 | Matched forecast | Archived spatial predictor plus its fresh paired head at each seed. Same causal input modalities as matched direct. | Seal predictor/head, source, preprocessing, and the completed cached-feature parity receipt. |
 | Actual-future oracle | Fit-audit teacher with exact t+40 actual future, seeds 2026–2028. Current global + true future global. | Diagnostic only. Pair with fit-audit current-only on matched keys. |
 | Standard MLP forecast | Fit-audit MLP predictor and standard deployable classifier, seeds 2026–2028. | Optional as an additional window arm or for PAPER-02 warning replay. Keep separate from the primary spatial forecast. |
-| PAPER-05/05a | Budget-matched backbones/heads and real-clip versus last-frame repeated checkpoints. | Optional comparison. Finish own development evidence and accept exact checkpoints before inclusion. |
-| PAPER-01/01a | Qwen BF16 checkpoint(s) and the predeclared 4B latest-frame control. | Optional. Qualify and score validation, then owner fixes included sizes and inputs before release. |
-| PAPER-02/02a | Ordered causal warning replay from standard current, standard MLP forecast and clock. | Optional. Freeze selected thresholds, causal grid, timing reference, and risk rules. |
+| PAPER-05/05a | Budget-matched backbones/heads and real-clip versus last-frame repeated checkpoints. | Proposed as matched-window controls using all 18 verified checkpoints. PAPER-05a needs its own repeated-frame extraction. |
+| PAPER-01/01a | Qwen BF16 checkpoint(s) and the predeclared 4B latest-frame control. | Propose all five video sizes and the 4B image arm on the same matched roster. Bind the completed runner, revisions and receipts. |
+| PAPER-02/02a | Ordered causal warning replay from standard current, standard MLP forecast and clock. | Propose the 10% operating point as primary, and the 0%, 5% and 20% points plus fixed-landmark comparisons as secondary. |
 
 The strongest development evidence on the spatial pair conditions on
 validation-selected checkpoints. Direct uses earliest highest validation
@@ -37,6 +37,24 @@ predictor and earliest highest validation macro-F1 for the fresh head.
 The candidate keeps all seeds and uses equal-seed averaging. Any owner-approved
 replacement before release must be explicit in the plan and cannot be based
 on fresh outcomes.
+
+The proposed default includes all table rows, pending owner acceptance.
+PAPER-05a compares real clips with the latest frame repeated to 16 frames
+before a separate V-JEPA extraction, for both global MLP and spatial
+Transformer heads. This extra feature path applies to matched-window
+classification only. PAPER-05 compares both frozen-backbone controls
+using ordinary causal pooled inputs at inference. Qwen uses decoded RGB
+with neither V-JEPA feature extraction nor any model-specific row filter.
+The opt-in Qwen slate is 0.8B, 2B, 4B, 9B and 27B video and 4B still.
+
+The proposed warning replay uses logged confirmation and the published
+10% validation operating point and secondary 0%, 5% and 20% operating points,
+using fixed current/forecast thresholds .75/.77, .94/.91, .84/.82 and
+.67/.71 respectively. The clock sentinel is 2.0 at every point. Report
+realized false alarms on the fresh cohort, signed lead and coverage at
+0.5 s and 1 s, alongside the four fixed landmarks at frames 15, 25, 45 and
+65. The visible-onset extension remains outside the proposed slate pending
+two independent reviews and adjudication.
 
 ## Data and preprocessing contract to seal
 
@@ -121,7 +139,7 @@ matched scene, attempt, endpoint and truth register, in the same order,
 with the same invalid-response denominator. Use exactly the recorded
 causal clip or declared latest-frame input. Do not substitute or filter
 examples for model-specific convenience. Verification and scoring stay
-conditional on each selected arm's completed development qualification.
+conditional on owner acceptance of the proposed slate. All six arms have completed development qualification.
 
 For an approved Qwen comparison, bind model/dtype/server revisions and prompt/chat template
 bytes, 16 ordered frames at 20 Hz or exactly the latest frame for the 4B
@@ -135,8 +153,7 @@ classes. Validation ranking alone does not release any Qwen size.
 
 - Owner elects final required and optional comparisons, then reviews the
   independent development replay and per-arm coverage.
-- Finish any selected prerequisite PRs and guard against source combining
-  error. Record exact commit IDs and file hashes even if merged via squash.
+- Preserve the bound completed #92–94 development sources, files, and receipts when composing the assessment executor.
 - Record a versioned machine-readable freeze with canonical JSON identity
   digest and separate file-byte SHA-256. Include code, pinned artifacts and
   validation receipts. Use a fresh immutable output path and include a

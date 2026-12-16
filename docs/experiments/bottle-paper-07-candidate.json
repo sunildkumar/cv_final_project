@@ -128,13 +128,69 @@
   },
   "optional": {
     "qwen": {
-      "decision": "requested on identical fresh matched keys, selected sizes and configurations pending",
+      "decision": "proposed default, pending owner acceptance and fresh release",
       "allow_model_specific_row_filter": false,
       "invalid_response_policy": "count as errors on the full matched cohort",
-      "selected_revisions": null
+      "proposed_arms": [
+        {
+          "size": "0.8B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-0.8B",
+          "revision": "2fc06364715b967f1860aea9cf38778875588b17",
+          "development_run": "gpu3-0.8B-video-val-01"
+        },
+        {
+          "size": "2B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-2B",
+          "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+          "development_run": "gpu3-2B-video-val-01"
+        },
+        {
+          "size": "4B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-4B",
+          "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+          "development_run": "gpu1-4B-video-val-02"
+        },
+        {
+          "size": "9B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-9B",
+          "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+          "development_run": "gpu3-9B-video-val-01"
+        },
+        {
+          "size": "27B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-27B",
+          "revision": "81a287ca484a5e71148f5beb7f367bb5286d70f9",
+          "development_run": "gpu3-27B-video-val-01"
+        },
+        {
+          "size": "4B",
+          "mode": "image",
+          "checkpoint": "Qwen/Qwen3.5-4B",
+          "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+          "development_run": "gpu1-4B-image-val-01"
+        }
+      ],
+      "inference_source": "ed838052b5150bd60444fe44c5135cecbfff84de",
+      "verification_source": "f75fca934b10486dc49c33bc1eecc4fe9b837c81",
+      "runner": {
+        "vllm": "0.17.1",
+        "precision": "BF16",
+        "tensor_parallel": 1,
+        "seed": 2026,
+        "temperature": 0,
+        "max_tokens": 8,
+        "timeout_seconds": 180,
+        "transport_retries": 0,
+        "task_prompt_sha256": "a3a70ea7fe5cfcb334e67d7767168b97c268439f99650608e7976ea6d147bd2b"
+      }
     },
     "standard_mlp_warning": {
-      "decision": "pending",
+      "decision": "proposed default, pending owner acceptance",
       "thresholds": {
         "current": 0.75,
         "forecast": 0.77,
@@ -147,10 +203,55 @@
       "known_terminal_risk": "include pre-confirmation endpoints, including after native end",
       "censored_risk": "stop at the last observable native endpoint",
       "timing_reference": "logged confirmation",
-      "membership": "common at-risk causal endpoints"
+      "membership": "common at-risk causal endpoints",
+      "primary_validation_budget_pct": 10,
+      "secondary_validation_budget_thresholds": {
+        "0": {
+          "current": 0.94,
+          "forecast": 0.91,
+          "clock_silent": 2.0
+        },
+        "5": {
+          "current": 0.84,
+          "forecast": 0.82,
+          "clock_silent": 2.0
+        },
+        "20": {
+          "current": 0.67,
+          "forecast": 0.71,
+          "clock_silent": 2.0
+        }
+      },
+      "landmarks_frames": [
+        15,
+        25,
+        45,
+        65
+      ],
+      "absolute_lead_secondary_seconds": [
+        0.5,
+        1
+      ]
     },
     "matched_budget_and_latest_frame": {
-      "decision": "pending development completion and owner election"
+      "decision": "proposed default matched-window controls, pending owner acceptance",
+      "run_groups": [
+        "clip-current",
+        "latest-current",
+        "clip-direct",
+        "latest-direct",
+        "direct-budget",
+        "forecast-budget"
+      ],
+      "fit_source": "37829dea3df0ca8fb44b5bfe0968a366bc40637f",
+      "summary_source": "b4fba74720eefbb5762c77f9c4ce0f0afed149a5",
+      "seeds": [
+        2026,
+        2027,
+        2028
+      ],
+      "extra_fresh_features": "PAPER-05a repeat t into 16 frames before a separate V-JEPA extraction; PAPER-05 reuses ordinary causal pooled features at inference",
+      "warning_scope": "exclude PAPER-05a from warning replay; individual extractions cover matched windows only"
     }
   },
   "evidence_root": "bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-freeze.Tpz9tb/outputs",
@@ -175,12 +276,20 @@
       "development_raw_clips": 8,
       "matched_validation_trace_windows": 4,
       "exact_replayed_validation_decisions": 24
+    },
+    "final_validation_dependencies": {
+      "file": "final-validation-receipts.json",
+      "sha256": "fc448bdf1064b1b58c6f6e781b7931d7ea276317c91ac8c55de026189b9e42a3",
+      "controls_pr_head": "ceee5393a2cd393f6491f9a0b519a5bfd2ccb1ec",
+      "qwen_pr_head": "b8003db18e86e63312bf13a51d1d8f3cb925dc81",
+      "qwen_summary_sha256": "5aff3642887678f1f5c65fc5b7027af10762c6e830e17eb9383fdaa92d3b3acd"
     }
   },
   "pending_gates": [
     "accept the planned role-aware assessment executor and hardware/runtime qualification",
-    "final owner selection of required and optional arms after development",
+    "owner acceptance of the proposed default slate and its fixed operating points",
     "seal source, artifact, enrollment and evaluator identities under the one-time protocol",
     "explicit owner release of the 150-scene fresh cohort after accepting the freeze"
-  ]
+  ],
+  "proposal_status": "default_slate_proposed_pending_owner_acceptance"
 }

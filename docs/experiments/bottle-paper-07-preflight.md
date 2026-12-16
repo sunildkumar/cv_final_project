@@ -47,8 +47,8 @@ this preparation ticket.
 
 | Dependency | Observed development evidence | Remaining freeze requirement |
 | --- | --- | --- |
-| [#92 supervised controls](https://github.com/sunildkumar/cv_final_project/pull/92) | Real-clip global and spatial archived validation membership checked for seeds 2026–2028. The operator reported repeated-frame extraction under way and later fits and budget smoke checks pending. | Finish selected comparative evidence. PAPER-05a matches 1,429 validation windows while PAPER-02 requires 1,449 at-risk causal endpoints. A streaming latest-frame arm would need independently approved broader coverage. |
-| [#93 Qwen](https://github.com/sunildkumar/cv_final_project/pull/93) | Observed manifest and exact ordered developmental RGB endpoint keys. The operator reported all model snapshots available and one successful three-case 4B video GPU smoke. No scored validation results available at that checkpoint. | Owner names any selected arm only after complete development qualification and observation. Bind invalid denominator, configuration, runtime, and transport behavior. |
+| [#92 supervised controls](https://github.com/sunildkumar/cv_final_project/pull/92) | Both repeated-frame shards and 18 fits completed. Final receipt binds all ordered validation arrays, configs, selected checkpoints and normalizers. | Owner acceptance of controls. PAPER-05a needs separate repeated-frame encoding and remains matched-window only. |
+| [#93 Qwen](https://github.com/sunildkumar/cv_final_project/pull/93) | All six completed arm ledgers match their checkpoint, source, prompt, cohort, and completion receipts. | Owner acceptance of the proposed all-five video plus 4B still slate and execution placement. |
 | [#94 warning and diagnostics](https://github.com/sunildkumar/cv_final_project/pull/94) | CPU replay on 1,449 causal endpoints, including 20 with unknown labels and missing future. Standard fitted seed archives and the clock matched. | Owner accepts the warning plan and budget or omits it. Two onset reviews and adjudication remain outstanding. The optional warning path uses logged confirmation until a reviewed timing alternative is explicitly fixed. |
 
 Historical deadline or execution status is not a release decision. The owner must
@@ -256,3 +256,36 @@ The review regression changes a spatial row and its corresponding global
 mean while preserving their relationship. Whole-file digest validation
 rejects both modified files before sampling. The negative test and 18 other
 focused tests passed on BS2. The validation subset retained exact parity.
+
+## Completed validation dependencies
+
+The final receipt verifier performed metadata identity checks only. It
+verified exact ordered matched membership in all 18 supervised prediction
+archives, bound their configurations, checkpoints, normalization
+artifacts where separate, and qualification and audit artifacts. The
+two repeated-frame extraction receipts cover 34,472 development windows.
+It bound the six Qwen output ledgers and provenance records to their fixed
+visual input mode, revision, prompt, inference source and development
+manifest. Every Qwen completion receipt records 1,429 valid responses,
+zero invalid responses and zero timeouts. The completed Qwen summary is
+bound at SHA-256
+`5aff3642887678f1f5c65fc5b7027af10762c6e830e17eb9383fdaa92d3b3acd`.
+
+The source snapshots are #92 `ceee5393a2cd393f6491f9a0b519a5bfd2ccb1ec`,
+#93 `b8003db18e86e63312bf13a51d1d8f3cb925dc81`, and #94 `d807f61`.
+Evidence is in `outputs/final-validation-receipts.json` under the BS2
+evidence root. Its SHA-256 is
+`fc448bdf1064b1b58c6f6e781b7931d7ea276317c91ac8c55de026189b9e42a3`.
+The file records the verifier source and the path and SHA-256 of each
+checked artifact. Reproduce at source `4add0b4` using the CPU environment
+above and a fresh output path:
+
+```bash
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_final_receipts "$OUT"
+```
+
+The development dependencies are complete. The proposed default remains
+subject to owner acceptance, a reviewed role-aware assessment executor,
+an accepted hardware/runtime profile, the exact freeze, and explicit
+release. No assessment file was opened and no inference or experiment was
+rerun.

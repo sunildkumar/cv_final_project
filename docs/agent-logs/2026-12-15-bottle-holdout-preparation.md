@@ -74,3 +74,11 @@ regression and 18 related tests passed on BS2. The corrected replay exited
 zero. The candidate now defines the 40-frame bound as timely, retains
 too-early first alerts, and distinguishes pre-confirmation and native
 censoring risk time. No release or test access occurred.
+
+After #92 and #93 completed, the agent bound the final validation receipts
+on BS2 CPU. Checks covered the 18 supervised archives and checkpoint/config
+identities, both extraction shard receipts, and all six Qwen ledgers and
+completion records. The candidate now enumerates the proposed defaults
+with no inferred owner approval. PAPER-05a requires separate latest-frame
+encoding if released. There was no new inference, fitting, GPU job, or
+assessment access.
