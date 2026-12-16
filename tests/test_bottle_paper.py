@@ -1,11 +1,13 @@
 """CPU fixtures for warning boundaries, landmark support, and case selection."""
 
+from zipfile import ZipFile
+
 import numpy as np
 import pytest
 
 pytest.importorskip("torch")
 
-from cv_final_project.bottle_paper_cases import choose
+from cv_final_project.bottle_paper_cases import choose, package_blind_packet
 from cv_final_project.bottle_paper_metrics import (
     SceneSummary, first_alerts, landmark_table, warning_replay,
 )
@@ -66,3 +68,20 @@ def test_case_selector_prefers_unused_scenes_and_does_not_repeat_rows():
     assert set(chosen) in ({"b", "c"}, {"b", "d"})
     assert chosen[-1] == "b"
     assert "a" not in chosen
+
+
+def test_packet_excludes_analyst_files_and_preserves_reproducible_zip_bytes(tmp_path):
+    expected = {"instructions.md", "return-instructions.md", "review-a.csv",
+                "review-b.csv", "onset-01.mp4"}
+    archives = []
+    for name in ("first", "second"):
+        packet = tmp_path / name / "reviewer-packet"
+        packet.mkdir(parents=True)
+        for filename in expected | {"analyst-unblinding.json"}:
+            (packet / filename).write_text(filename)
+        package_blind_packet(packet, ["onset-01"])
+        archive = packet.parent / "blinded-onset-review.zip"
+        with ZipFile(archive) as contents:
+            assert set(contents.namelist()) == {f"reviewer-packet/{filename}" for filename in expected}
+        archives.append(archive.read_bytes())
+    assert archives[0] == archives[1]

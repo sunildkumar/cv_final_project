@@ -59,3 +59,9 @@ current event definitions, and selected thresholds. Rare subtypes have
 insufficient support for general claims. No independently reviewed visible
 onset or onset-relative lead time is currently available. Holdout access
 requires PAPER-07 authorization.
+
+The scientific QA found that the original blind reproduction omitted the
+post-render return instructions and portable archive. The generator now
+writes both and seals an explicit ZIP allowlist with SHA-256. The BS2
+rerender reproduced the analyst enrollment map exactly, verified all 17
+review file names and the ZIP digest, and kept the map outside the packet.

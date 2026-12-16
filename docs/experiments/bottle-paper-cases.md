@@ -58,8 +58,9 @@ ledger and thresholds are already fixed for computing those measures.
 ## Reproduction and evidence
 
 On Bumbershoot2, use the locked CPU runtime documented in the
-[warning report](bottle-paper-warning.md). The blinded selection source
-is `163f9a2845f80b775112e7be8ded9670122888e9`. Use the case renderer
+[warning report](bottle-paper-warning.md). The checksum-bound packet source
+is `58905bbbcdb7ce697e6bc99e5221e9243885e15d`. The selected cohort
+matches the original blinded selection byte-for-byte. Use the case renderer
 on the analysis PR branch for the final formatted sheet. Set each output
 to a fresh absolute path.
 
@@ -78,9 +79,11 @@ plan="$root/cv-bottle-raw-cache/outputs/v1/plan.json"
 
 The evidence root is
 `bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-analysis.9X5qm7/outputs/`.
-Reviewers use only `onset-163f9a2/reviewer-packet/`, also copied to the
-shared desktop workspace. The private map is its sibling
-`onset-163f9a2/analyst-unblinding.json`. The final contact sheet and cases
+The blind command generates the private return instructions, the two blank
+review ledgers and the FFmpeg-rendered clips. It packages only these allowlisted
+review files with fixed ZIP metadata and writes a SHA-256 sidecar. Reviewers use
+only `onset-review-bound/blinded-onset-review.zip`. The private map is
+`onset-review-bound/analyst-unblinding.json` and sits outside the ZIP. The final contact sheet and cases
 manifest include score-derived strata and belong outside the blinded packet.
 
 The blinded packet's `return-instructions.md` routes each assigned CSV
@@ -95,3 +98,8 @@ source video digest in its analyst manifest.
 The final score-based case sheet is in `cases-a0bca1e/` at the evidence root
 and was rendered from `a0bca1e04289975938324c74b36191ad88257d73`. Human review
 notes remain intentionally blank.
+
+The bound ZIP SHA-256 is
+`39806678b1b039aecf9d12ba60dd03698231464f582cc9419160f095e49b206a`.
+The locked BS2 rerun verified its checksum, listed all 17 expected files,
+and reproduced the analyst enrollment map without including it in the ZIP.
