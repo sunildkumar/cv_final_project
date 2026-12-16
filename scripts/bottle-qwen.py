@@ -17,10 +17,10 @@ import numpy as np
 
 CLASSES = ("continue", "fail", "complete")
 PROMPT = (
-    "You are observing an overhead camera during a robot task to place a bottle upright "
-    "in the target container. Predict the first terminal event in the next two seconds "
+    "You are observing a fixed camera during a robot task to place a bottle upright "
+    "in the target cabinet. Predict the first terminal event in the next two seconds "
     "after the current observation. Answer complete if the bottle will be placed stably "
-    "upright in the target container. Answer fail if a grasp will miss without recovery, "
+    "upright in the target cabinet. Answer fail if a grasp will miss without recovery, "
     "the bottle will tip, or placement will fail. Answer continue if neither terminal "
     "event will occur in the next two seconds. Reply with exactly one label: "
     "continue, fail, or complete."
@@ -98,9 +98,9 @@ def gpu_memory() -> dict:
 
 
 def processor_proof(model: Path, tokenizer, mode: str, prompt: str) -> dict:
-    from transformers import AutoProcessor
+    from transformers import Qwen3VLProcessor
 
-    processor = AutoProcessor.from_pretrained(model, local_files_only=True)
+    processor = Qwen3VLProcessor.from_pretrained(model, local_files_only=True)
     markers = (8 + 14 * np.arange(16)).astype(np.uint8)
     fixture = np.broadcast_to(markers[:, None, None, None], (16, 256, 256, 3)).copy()
     if mode == "video":
@@ -108,8 +108,8 @@ def processor_proof(model: Path, tokenizer, mode: str, prompt: str) -> dict:
         frames, metadata = request["multi_modal_data"]["video"]
         features = processor(
             text=[prompt],
-            videos=[frames],
-            video_metadata=[{key: val for key, val in metadata.items() if key != "do_sample_frames"}],
+            videos=[[frames]],
+            video_metadata=[[{key: val for key, val in metadata.items() if key != "do_sample_frames"}]],
             do_sample_frames=False,
             return_tensors="np",
         )
@@ -124,9 +124,8 @@ def processor_proof(model: Path, tokenizer, mode: str, prompt: str) -> dict:
         prompt_ids = features["input_ids"][0].tolist()
         text = tokenizer.decode(prompt_ids)
         timestamps = re.findall(r"<([0-9.]+) seconds>", text)
-        if len(timestamps) != 8 or not np.allclose(
-            np.asarray(timestamps, dtype=float), (np.arange(8) * 2 + 0.5) / 20, atol=0.011, rtol=0,
-        ):
+        expected_timestamps = [f"{(start / 20 + (start + 1) / 20) / 2:.1f}" for start in range(0, 16, 2)]
+        if timestamps != expected_timestamps:
             raise ValueError(f"Unexpected relative video timestamps: {timestamps}")
         media_tokens = prompt_ids.count(tokenizer.convert_tokens_to_ids("<|video_pad|>"))
     else:
@@ -227,7 +226,7 @@ async def run(args):
             seed=SEED, disable_log_stats=True,
         )
     )
-    config = await engine.get_vllm_config()
+    config = engine.vllm_config
     if config.model_config.dtype != torch.bfloat16:
         raise RuntimeError(f"vLLM resolved unexpected dtype: {config.model_config.dtype}")
     engine_source = Path(__import__("vllm").__file__).parent
@@ -242,6 +241,7 @@ async def run(args):
         "cuda": torch.version.cuda, "torch": torch.__version__,
         "gpu_after_engine_init": gpu_memory(), "phase": args.phase,
         "manifest_sha256": args.manifest_hash,
+        "prompt_sha256": hashlib.sha256(PROMPT.encode()).hexdigest(),
         "source": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
     }
     (args.output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
