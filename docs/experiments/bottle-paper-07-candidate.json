@@ -142,7 +142,10 @@
       },
       "persistence_endpoints": 2,
       "exact_consecutive_endpoint_gap_frames": 10,
-      "maximum_alert_lead_frames": 40,
+      "maximum_timely_lead_frames": 40,
+      "earlier_first_alert": "too_early; retain the first alert",
+      "known_terminal_risk": "include pre-confirmation endpoints, including after native end",
+      "censored_risk": "stop at the last observable native endpoint",
       "timing_reference": "logged confirmation",
       "membership": "common at-risk causal endpoints"
     },

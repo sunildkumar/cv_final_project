@@ -4,6 +4,7 @@ import argparse
 from fractions import Fraction
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -113,6 +114,28 @@ def raw_samples(files, labels, train, val, index, evidence):
     return picked
 
 
+def verified_pool_rows(path, metadata, rows):
+    """Hash and sample the same open NPY file, rejecting edits during either read."""
+    with path.open("rb") as stream:
+        before = os.fstat(stream.fileno())
+        if hashlib.file_digest(stream, "sha256").hexdigest() != metadata["sha256"]:
+            raise ValueError(f"development pooled payload digest differs: {path}")
+        stream.seek(0)
+        if np.lib.format.read_magic(stream) != (1, 0):
+            raise ValueError("expected the released NPY v1 format")
+        shape, fortran, dtype = np.lib.format.read_array_header_1_0(stream)
+        if shape != tuple(metadata["shape"]) or fortran or dtype != np.float32:
+            raise ValueError("development feature dimensions or format differ")
+        mapped = np.memmap(stream, dtype=dtype, mode="r", offset=stream.tell(), shape=shape)
+        values = mapped[rows]
+        after = os.fstat(stream.fileno())
+        if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+            after.st_size, after.st_mtime_ns, after.st_ctime_ns
+        ):
+            raise ValueError(f"development pooled payload changed during read: {path}")
+    return values
+
+
 @torch.no_grad()
 def pooled_scores(files, picked, index, prior):
     report = files.read(SPATIAL_REPLAY / "results.json", SPATIAL_RESULTS_SHA)
@@ -120,24 +143,25 @@ def pooled_scores(files, picked, index, prior):
     if report["representation_hashes_verified"] != {key: value["sha256"]
                                                       for key, value in representations.items()}:
         raise ValueError("cached-feature replay used different released payloads")
-    # Full file hashes have already been verified by the sealed replay.
-    # Touch only receipt rows here, to avoid a second multi-gigabyte scan.
     pool_rows = [r["pooled_row"] for r in picked]
     arrays = {}
     for key, filename in (("global", "global.npy"), ("4x4", "spatial_4x4.npy")):
         path = ROOT / POOLED / filename
         if representations[key]["path"] != filename or path.is_symlink():
             raise ValueError("unexpected development pooled feature path")
-        pooled = np.load(path, mmap_mode="r", allow_pickle=False)
-        if pooled.shape != tuple(representations[key]["shape"]) or pooled.dtype != np.float32:
-            raise ValueError("development feature dimensions differ")
-        arrays[key] = pooled[pool_rows]
+        arrays[key] = verified_pool_rows(path, representations[key], pool_rows)
+    prior_trace = files.read(SPATIAL_REPLAY.parent / "raw-development-trace.json",
+                             "6f76d31c83cb019335c956f865cff272685f1ed1d303ac4df478f45dec8dcaaa")
+    prior_rows = {row["pooled_row"]: row for row in prior_trace["samples"]}
     cells = arrays["4x4"].reshape(len(picked), GRID_SIZE, FEATURE_DIM)
     np.testing.assert_array_equal(
         np.stack([clip.mean(axis=0, dtype=np.float32) for clip in cells]), arrays["global"])
     for i, row in enumerate(picked):
         row["spatial_feature_sha256"] = hashlib.sha256(arrays["4x4"][i].tobytes()).hexdigest()
         row["global_feature_sha256"] = hashlib.sha256(arrays["global"][i].tobytes()).hexdigest()
+        for name in ("spatial_feature_sha256", "global_feature_sha256"):
+            if row[name] != prior_rows[row["pooled_row"]][name]:
+                raise ValueError("sample feature checksum differs from the earlier trace")
     valid = np.asarray([r["split"] == "validation" for r in picked])
     keys = np.asarray([r["pilot_row"] for r, flag in zip(picked, valid, strict=True) if flag])
     summary = {}
@@ -183,7 +207,8 @@ def main():
     result = dict(scope="development only; fresh release withheld", gpu_reused=True,
         qualification_source=QUAL_SOURCE, decoder_blob=DECODER_BLOB, pooling_blob=POOLING_BLOB,
         verifier_source=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-        samples=picked, scores=pooled_scores(files, picked, index, prior), files=files.verified)
+        samples=picked, scores=pooled_scores(files, picked, index, prior), files=files.verified,
+        payload_hashes_reverified={name: entry["sha256"] for name, entry in index["representations"].items()})
     with args.output.open("x") as stream:
         json.dump(result, stream, indent=2, allow_nan=False)
         stream.write("\n")
