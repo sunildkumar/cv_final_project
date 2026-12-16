@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+from zipfile import ZipFile, ZipInfo
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -56,6 +57,19 @@ def footage(video):
     path = Path(video["video_path"])
     _verify(path, video["video_sha256"])
     return path
+
+
+def package_blind_packet(review, case_ids):
+    filenames = sorted(["instructions.md", "return-instructions.md", "review-a.csv", "review-b.csv"]
+                       + [f"{case_id}.mp4" for case_id in case_ids])
+    archive = review.parent / "blinded-onset-review.zip"
+    with ZipFile(archive, "x") as packet:
+        for name in filenames:
+            info = ZipInfo(f"reviewer-packet/{name}")
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            packet.writestr(info, (review / name).read_bytes())
+    (review.parent / "blinded-onset-review.sha256").write_text(f"{digest(archive)}  {archive.name}\n")
 
 
 def blind_packet(args):
@@ -113,6 +127,12 @@ def blind_packet(args):
         "and visible landing away from target. Unstable placement requires visible "
         "post-release motion or loss of support. Record unsuccessful pickup and later "
         "successful lift separately when visible.\n")
+    (review / "return-instructions.md").write_text(
+        "# Return your review\n\n"
+        "Complete only your assigned CSV (review-a.csv or review-b.csv). Keep the anonymized "
+        "case IDs unchanged. Return only the completed CSV privately to the analysis coordinator. "
+        "Preserve your original file for later adjudication. Do not open the score-based case "
+        "sheet or exchange annotations with the other reviewer before submitting.\n")
     for item in mapping:
         path = review / f'{item["case_id"]}.mp4'
         source = footage(videos[item["episode_id"]])
@@ -128,6 +148,7 @@ def blind_packet(args):
         stream = json.loads(count)["streams"][0]
         if int(stream["nb_read_frames"]) != item["frames_total"] or stream["r_frame_rate"] != "20/1":
             raise ValueError(f"frame count or rate changed for {path}")
+    package_blind_packet(review, [item["case_id"] for item in mapping])
 
 
 def contact_sheet(items, videos, path):
