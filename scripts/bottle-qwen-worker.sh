@@ -18,7 +18,7 @@ case "$host:$index" in
 esac
 [[ "$size" == 0.8B || "$size" == 2B || "$size" == 4B || "$size" == 9B || "$size" == 27B ]]
 [[ "$mode" == video || ( "$mode" == image && "$size" == 4B ) ]]
-[[ "$phase" == smoke || "$phase" == validation ]]
+[[ "$phase" == smoke || "$phase" == validation || ( "$phase" == qa && "$size" == 4B ) ]]
 cd "$(dirname "$0")/.."
 [[ "$(git rev-parse HEAD)" == "$source" && -z "$(git status --porcelain)" ]]
 [[ -f "$stage/runtime-ready" ]]
@@ -72,5 +72,9 @@ export VLLM_WORKER_MULTIPROC_METHOD=spawn VLLM_NO_USAGE_STATS=1
 export WANDB_ENTITY=cv-final-project WANDB_DISABLE_CODE=true WANDB_CONSOLE=off
 export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 TOKENIZERS_PARALLELISM=false
-timeout --signal=TERM --kill-after=20s "${seconds}s" "$runtime" -u scripts/bottle-qwen.py \
-    "$phase" "$size" "$mode" "$model" "$inputs" "$out/result" "${extra[@]}" > "$out/worker.log" 2>&1
+if [[ "$phase" == qa ]]; then
+    command=(scripts/audit-bottle-qwen-echo.py "$mode" "$model" "$inputs" "$out/result")
+else
+    command=(scripts/bottle-qwen.py "$phase" "$size" "$mode" "$model" "$inputs" "$out/result" "${extra[@]}")
+fi
+timeout --signal=TERM --kill-after=20s "${seconds}s" "$runtime" -u "${command[@]}" > "$out/worker.log" 2>&1
