@@ -23,8 +23,13 @@ for the two heads, with dropout 0.1. Select the earliest highest validation
 macro-F1 in stage two. Both stages use AdamW at 0.0003, weight decay 0.01,
 and 130 updates per epoch over 33,043 windows. Train at seeds 2026–2028 and
 record step counts, stage-specific trainable parameters, measured stage wall
-time, and peak CUDA allocation. Temporary direct-head compute and future
-target access differ by design. Compare with archived pipelines descriptively.
+time, and peak CUDA allocation. The stage-one direct objective uses a temporary
+classifier with 262,659 trainable parameters in addition to the 662,272
+backbone parameters. Forecast stage one trains the same 662,272 backbone
+parameters using the actual future embedding target. Both deployed models
+contain 924,931 parameters. Stage two trains only the fresh 262,659-parameter
+head. The experiment matches sample and update budgets while the objectives,
+target access, stage-one optimizer state size, and measured runtime differ. Compare with archived pipelines descriptively.
 The paired 05 fits use CUDA FP32 with TF32 disabled on BS2. A bounded smoke
 run takes one training and one validation batch through each stage with both
 objectives, verifies the fixed behavior and checks measured capacity.
@@ -67,6 +72,24 @@ Run the summary at `b4fba74720eefbb5762c77f9c4ce0f0afed149a5` under
 the same training environment.
 
 ```bash
+export CUDA_VISIBLE_DEVICES="" PYTHONPATH="$PWD/src"
+export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/s5-lightning-cu128"
+uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
 "$uv" run --project training --locked --no-sync python scripts/summarize-bottle-stream-seeds.py "$stage" \
     --contrast forecast-budget direct-budget
 ```
+
+
+## CUDA qualification
+
+At `37829de`, direct ran on BS2 GPU 0 and forecast ran on GPU 1. Both
+smokes used seed 2026, one 256-window train update and one 256-window
+validation batch at each stage. All losses were finite. The fitted backbones
+remained bitwise fixed during head training and both reloaded checkpoints
+reproduced their saved validation probabilities bit for bit. The two smoke
+jobs exited zero and released their devices before production admission.
+
+| Stage-one objective | Stage-one trainable parameters | Stage-two trainable parameters | Peak allocated bytes |
+| --- | ---: | ---: | ---: |
+| [Weighted classification](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/pbn2f6wq) | 924,931 | 262,659 | 176,377,856 |
+| [Future feature MSE](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/59rd1sd8) | 662,272 | 262,659 | 177,417,728 |

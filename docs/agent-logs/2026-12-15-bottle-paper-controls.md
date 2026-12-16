@@ -37,7 +37,12 @@ and no listed compute clients or live user tmux server at 03:34 UTC December
 16. Both eight-endpoint latest-frame smoke probes passed with the same
 1,617,278,464-byte peak allocation and bitwise replay of archived original
 pooling. Both smoke workers exited 0 and released their locks. Two extraction
-shards started at 03:39 UTC after individual re-admission.
+shards started at 03:39 UTC after individual re-admission. Both exited 0
+by 04:11 UTC. The sorted union of the position arrays exactly matched all
+34,472 source rows, and the label and cohort digests matched. The one-batch
+matched-budget direct and forecast smoke jobs each passed the frozen
+backbone and selected checkpoint replay checks. Both exited zero, after
+which the GPUs were re-admitted for the fixed three-seed budget runs.
 
 The corrected server CPU suite at `b4fba74` passed 694 tests with six skips
 and 78 warnings. CUDA was hidden and pytest ran in the locked training
