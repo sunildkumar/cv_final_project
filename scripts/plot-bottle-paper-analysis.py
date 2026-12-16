@@ -15,7 +15,9 @@ def warnings(source, dest):
     for name, data in result["arms"].items():
         curve = data["curve"]
         ax.plot(np.array(curve["false_alarm"]) * 100, np.array(curve["timely"]) * 100,
-                marker=".", markersize=2, color=COLORS[name], label=name.capitalize())
+                marker=".", markersize=4 if name == "clock" else 2,
+                linestyle="none" if name == "clock" else "-", color=COLORS[name],
+                label=name.capitalize())
         point = data["operating_points"]["0.1"]
         x = point["false_alarm"]["value"] * 100
         y = point["timely"]["value"] * 100
@@ -38,7 +40,7 @@ def embedding(source, dest):
     series = (("forecast", "Deployable forecast", "#146b9c"),
               ("fixed", "Fixed head on predicted future", "#b74728"),
               ("actual", "Fixed head on actual future", "#5d6470"))
-    fig, plots = plt.subplots(2, 2, figsize=(8, 5.7), layout="constrained")
+    fig, plots = plt.subplots(2, 2, figsize=(8, 5.7), layout="constrained", sharey="row")
     for col, (axis, title) in enumerate(axes):
         bins = result[axis]["strata"]["all"]["quartiles"]
         for row, (suffix, scale, label) in enumerate((
@@ -52,7 +54,9 @@ def embedding(source, dest):
                 x = np.arange(1, 5) + (idx - 1) * .08
                 ax.errorbar(x, y, yerr=[y-lo, hi-y], marker="o", markersize=3, linewidth=1,
                             capsize=2, label=legend, color=color)
-            ax.set(xticks=range(1, 5), ylabel=label)
+            ax.set(xticks=range(1, 5))
+            if col == 0:
+                ax.set_ylabel(label)
             ax.grid(axis="y", alpha=.18)
             if row == 0:
                 ax.set_title(title)

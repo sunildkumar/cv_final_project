@@ -1,6 +1,6 @@
 # 2026-12-15 — Bottle paper; Validation analysis
 
-PR link pending.
+PR [#94](https://github.com/sunildkumar/cv_final_project/pull/94).
 
 ## Work and tooling
 
@@ -24,6 +24,12 @@ changed directories. The retry used absolute paths and completed. The
 initial local test command hit a protected uv cache. With a writable cache,
 the sandboxed suite had one multiprocessing failure from restricted
 `torch_shm_manager`; the permissions-enabled rerun passed.
+
+The first contact sheet clipped long titles at the right margin. The
+renderer now wraps predictions onto their own line. The first plot command
+could not resolve its pinned package from offline registry metadata. The
+same Matplotlib version was already installed in a cached environment and
+rendered both figures without installing packages.
 
 ## Human diagnosis and implementation
 

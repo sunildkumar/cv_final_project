@@ -82,3 +82,16 @@ Reviewers use only `onset-163f9a2/reviewer-packet/`, also copied to the
 shared desktop workspace. The private map is its sibling
 `onset-163f9a2/analyst-unblinding.json`. The final contact sheet and cases
 manifest include score-derived strata and belong outside the blinded packet.
+
+The blinded packet's `return-instructions.md` routes each assigned CSV
+privately back to the analysis coordinator. It contains no confirmation
+timestamps, model outputs, or unblinding map. Source input hashes are
+`7f65a8a6b5df112d098ecb777cd06b5776863d6d54be7465d4fcf64fdc05dc60`
+for the continuous v1 development video plan and
+`316b0106649462a54239fe19c0d013e10e08b01a45eff0c6e69504f0d4ae7212`
+for the linked earlier grasp review CSV. Each selected case records the
+source video digest in its analyst manifest.
+
+The final score-based case sheet is in `cases-a0bca1e/` at the evidence root
+and was rendered from `a0bca1e04289975938324c74b36191ad88257d73`. Human review
+notes remain intentionally blank.

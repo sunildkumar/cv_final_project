@@ -113,3 +113,19 @@ uv run --no-project --with matplotlib==3.11.2 python scripts/plot-bottle-paper-a
 ```
 
 Set `OUT` to a fresh path. Use the plot script on the analysis PR branch.
+
+The server-only inputs are bound to these file-byte SHA-256 digests.
+
+| Input | SHA-256 |
+| --- | --- |
+| `cv-bottle-raw-events/outputs/events.json` | `b1aa132168bea65c94ff803a619035cf4adb5e6d226eb1454abc28d3ae0ab85b` |
+| `cv-bottle-raw-cache/outputs/v1/pooled/index.json` | `7b95873b46fc4aa5c6acbe10a086537087fad8dd8f193c066d7b088229fae49f` |
+| `cv-bottle-raw-cache/outputs/v1/pooled/global.npy` | `07e33fe2e65e4f08f660b6c731aa301c955e875bb44887f4caadefc398848793` |
+| `cv-bottle-stream-pilot/outputs/pilot/labels.npz` | `ddc860d77396267e76f31ee5fb1efac71f8a89a78974e96b9b64722362d36844` |
+| `cv-bottle-oracle-diagnostics-93c0701/outputs/evidence.npz` | `5f27c10ac96e0be3b72952943ec53cb9eddc9428b9b18d14f0b5f2c039325402` |
+
+The completed BS2 plot files are in
+`cv-bottle-paper-analysis.9X5qm7/outputs/figures-final/` under the same
+Millcreek root. They used Matplotlib 3.11.2 from a cached Python 3.12
+environment. The separate alert verification is recorded in
+`analysis-13e020b/independent-replay.log`.
