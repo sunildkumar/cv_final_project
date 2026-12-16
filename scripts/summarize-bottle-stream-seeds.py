@@ -74,20 +74,20 @@ def _verify_scores(directory, observed):
             )
 
 
-def summarize(root):
-    reference = _load_validation(root / f"{METHODS[0]}-{SEEDS[0]}")
+def summarize(root, methods_to_score=METHODS):
+    reference = _load_validation(root / f"{methods_to_score[0]}-{SEEDS[0]}")
     scenes, scene_indices = np.unique(reference["scene"], return_inverse=True)
     draws = np.random.default_rng(BOOTSTRAP_SEED).integers(
         len(scenes), size=(BOOTSTRAP_DRAWS, len(scenes)),
     )
     methods = {}
     bootstrap_scores = {}
-    for method in METHODS:
+    for method in methods_to_score:
         per_seed = {}
         resampled = []
         for seed in SEEDS:
             directory = root / f"{method}-{seed}"
-            run = reference if (method, seed) == (METHODS[0], SEEDS[0]) else _load_validation(directory)
+            run = reference if (method, seed) == (methods_to_score[0], SEEDS[0]) else _load_validation(directory)
             for key in MEMBERSHIP:
                 if not np.array_equal(run[key], reference[key]):
                     raise ValueError(f"{directory}: paired validation membership mismatch in {key}")
@@ -111,7 +111,7 @@ def summarize(root):
 
     comparisons = {}
     transformer_scores = methods["transformer"]["per_seed"]
-    for control in ("direct", "current"):
+    for control in (item for item in methods_to_score if item != "transformer"):
         changes = {
             str(seed): transformer_scores[str(seed)]["macro_f1"]
             - methods[control]["per_seed"][str(seed)]["macro_f1"]
