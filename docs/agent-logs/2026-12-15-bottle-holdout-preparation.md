@@ -1,0 +1,57 @@
+# 2026-12-15 — Bottle holdout; Preparation
+
+PR link pending.
+
+## Work and tooling
+
+The owner authorized PAPER-07 preparation while preserving both sealed
+partitions. The parent Codex agent assigned the checklist and verification.
+The preparation agent audited development-only source and artifact paths,
+wrote the release checklist and a bounded verification command, and used
+GitHub CLI and BS2 CPU. The #92 and #93 operators reported development
+status and did not work on the holdout. The user retains authority over
+final comparisons and the explicit fresh-cohort release.
+
+## Agent failures and corrections
+
+The preparation ticket first committed on `codex/paper-guidance` because
+the workdir binding was unset. The agent copied that commit to the intended
+`codex/paper-freeze` branch, then restored the original pointer to
+`6842d64` with the parent agent's approval and a compare-and-swap check on
+the exact old commit. Only the unchanged accidentally added file was removed.
+Original tracked and untracked changes were preserved, confirmed by the same
+three-path status before and after the correction.
+
+Archive inspection identified different field names for the Qwen manifest
+and a seed field missing in the historically saved matched forecast head.
+The verifier uses the true archived endpoint and row keys. For the spatial
+forecast head it binds the seed to the source directory and configuration
+and verifies the selected head epoch and file hash.
+
+The initial BS2 artifact audit rejected the standard global normalization
+file because the verifier incorrectly required exactly two fields. The
+archived file also stores nullable grid metadata. The corrected check
+validates exactly the global mean and scale tensors consumed by the scorer
+and retains the digest of the whole file.
+
+## Human diagnosis and implementation
+
+No new human implementation or independent research review is recorded.
+The parent authorized the scoped pointer recovery after the ticket was
+preserved. The owner has not released the fresh cohort.
+
+## Verification and evidence
+
+See the [verification report](../experiments/bottle-paper-07-preflight.md) and
+[candidate checklist](../experiments/bottle-paper-07-candidate.md). The command
+does not accept any dataset input path from the caller. It uses exact named
+development artifacts only and returns an evidence report with release
+withheld. No raw video frame, feature payload, fresh or old assessment file,
+model fitting, GPU device, or tracking service was accessed by the verifier.
+
+## Remaining limitations
+
+The primary matched spatial scorer needs its exact training normalization
+tensors and an end-to-end development replay. No final arm selection, sealed
+run plan, or release exists. Optional controls and reviewers' onset package
+have independent dependencies.
