@@ -103,3 +103,22 @@ All 84 terminal-tip failure windows belonged to the 194 future tilt
 positives. The readout metric increased for support, and the agent
 documented the post-hoc association with elapsed time. No test data or
 human result replay is recorded. [C2c experiment report](../experiments/bottle-future-events.md)
+
+## P0.1 and P0.2 oracle diagnostics
+
+The trajectory agent froze the protocol before implementation. The lead
+reviewed the planned FP64 class centering, rank check, and absolute error
+comparisons. The trajectory agent used locked uv, PyTorch and NumPy for
+the Bumbershoot2 CPU replay and Matplotlib for the inspected figure.
+The independent check initially applied zero absolute tolerance to the
+basis orthogonality check and flagged an off-diagonal rounding difference
+of 3.33 × 10⁻¹⁶. It passed using the production check's 10⁻¹² tolerance.
+
+The replay checked both frozen oracle sources, the released labels and
+exact 40-frame pairs, all 66 seed/arm/alpha scores, and 2,000 shared
+bootstrap and permutation draws. It reproduced 78.91% macro-F1 for the
+separate trained current-only baseline on the matched rows. The local
+verification returned three focused tests and 640 full-suite tests
+passed, with nine skipped in the full suite. No human score replay or
+test-scene access is recorded.
+[P0.1/P0.2 report](../experiments/bottle-oracle-diagnostics.md)
