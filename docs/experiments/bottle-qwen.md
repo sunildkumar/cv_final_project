@@ -77,9 +77,12 @@ bash scripts/bottle-qwen-worker.sh smoke "$gpu" "$size" "$mode" "$stage" "$sourc
 bash scripts/bottle-qwen-worker.sh validation "$gpu" "$size" "$mode" "$stage" "$source" "$output" "$smoke"
 ```
 
-Store a `snapshot-<size>` text file with the resolved local snapshot path for
-each checkpoint, the isolated runtime at `$stage/runtime`, the installed package
-manifest in `$stage/runtime-freeze.txt` and a `$stage/runtime-ready` marker. Load
+Fetch each model using Hugging Face `snapshot_download` with its revision
+from the table and store its returned path in `$stage/snapshot-<size>`.
+Use the archived `runtime-freeze.txt` to build the isolated environment with
+`uv venv --python 3.12 "$stage/runtime"` and
+`uv pip install --python "$stage/runtime/bin/python" -r "$stage/runtime-freeze.txt"`.
+Create the `$stage/runtime-ready` marker after dependency verification. Load
 the team credential privately from the server's ignored project `.env` for
 validation. Log configuration and progress scalars to the W&B team. Retain
 request content and response ledgers on the server.
@@ -110,4 +113,30 @@ as 0.0 through 0.7 seconds at 0.1-second resolution. The image grid was
 the final input frame. CPU processor evidence used Transformers 4.57.6,
 torch 2.11.0+cu128 and torchvision 0.26.0+cu128 in separate read-only
 environments. The proof is archived as `cpu-proof.log`. GPU qualification
-and validation results are pending.
+used the same pinned vLLM source and runtime on both admitted physical UUIDs.
+The isolated runtime package manifest has SHA-256
+`a72e23125ada084e0efcc06072ddd9f0b2b05618e978361727a42c5ca13278c6`.
+The downloadable HF shard identities and sizes are in
+`weights-inventory.json` with SHA-256
+`149017c93a590079b32c5dd4ad2aba00f512ab772f4b3359e97661af7b7547c8`.
+All five pinned tokenizers encode the exact labels as one token each. The
+token IDs are 9252 for continue, 17854 for fail and 14311 for complete.
+
+| BF16 smoke on training clips | GPU index | Valid / requested | Visual / prompt tokens | VRAM used / total (MiB) | Cold batch wall time (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4B video | 1 | 3 / 3 | 512 / 686 | 72,663 / 81,920 | 80.59 |
+| 27B video | 3 | 3 / 3 | 512 / 686 | 72,371 / 81,920 | 78.11 |
+
+Both smoke workers exited zero. The cold batch timing includes first-request
+initialization in the restarted engine. The vLLM dummy profiling path warned
+that its geometry budget limited its synthetic video to two frames. The real
+qualification calls used the full 16-frame input and each generated 512 visual
+tokens. The VRAM figures are completion snapshots.
+
+The first two smoke attempts failed before weight loading because vLLM 0.17.1
+attempted to parse the visibility UUID as a numeric device ordinal. The
+corrected worker uses the admitted PCI-ordered ordinal and checks the resolved
+logical CUDA device UUID against the lease before model initialization. A 4B
+validation startup then failed CUDA driver initialization before generating
+requests. A fresh attempt with the same source, runtime, device and manifest
+began processing the frozen cohort. Validation results are pending.

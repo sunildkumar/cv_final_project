@@ -19,6 +19,12 @@ rejected NumPy outputs. Requesting native PyTorch outputs fixed the processor
 proof. Source review also caught the old vLLM config getter and timestamp
 precision assumption before GPU launch.
 
+The initial 4B and 0.8B smokes exited because vLLM rejected UUID-form CUDA
+visibility. NVIDIA and PyTorch ordinal mapping is now checked against the
+same physical UUID under the lease. A later 4B validation attempt failed CUDA
+initialization with no requests processed. The exact-configuration retry
+started scoring. Both failures have separate immutable worker logs.
+
 ## Human diagnosis and implementation
 
 No teammate code or independent human verification is recorded at this stage.
@@ -31,7 +37,10 @@ Runtime installation and checkpoint prefetch were started CPU-only. The full
 local CPU pytest suite passed with 644 tests and 9 skips. The development
 materializer verified all source clips and exact archived label, prediction
 and baseline membership. The 4B CPU processor proof passed both the video
-marker-order and exact endpoint image checks.
+marker-order and exact endpoint image checks. The 4B video and 27B video
+vLLM smokes each returned three exact labels and exited zero. The latter
+placed 51.75 GiB of checkpoint files in the qualified single-A100 BF16 run,
+which had 9,549 MiB free at smoke completion.
 
 ## Remaining limitations
 
