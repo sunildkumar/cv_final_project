@@ -112,3 +112,111 @@ error by lead time and the elapsed-time baseline and current head performance.
 Inspect the plots and regress the cohort alignment, train-only fitting and
 stratification logic on CPU fixtures. Report limitations and any incomplete
 checks alongside the results.
+
+## Reproduction and verification
+
+Source `99aefaaa9ab3e369dd268a93a3e063b5ea6b9a28`, Floodcity CPU.
+Use a fresh checkout of that revision and the existing locked training
+environment. Set `OUT` to a new directory. The run writes `config.json`,
+`results.json`, and `rows.npz`, which includes row-level errors, membership,
+lookup table, probabilities, decisions and scene draws. The completed run
+and inspected `phase.png` are at
+`/millcreek/home/sunil/cv-bottle-phase-99aefa/outputs/phase`.
+[W&B run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/bb6cs7t0)
+
+```bash
+set -e
+set -a
+source ~/cv_final_project/.env
+set +a
+export WANDB_ENTITY=cv-final-project WANDB_DISABLE_CODE=true WANDB_CONSOLE=off
+export PYTHONPATH="$PWD/src" CUDA_VISIBLE_DEVICES=''
+export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/s5-lightning-cu128"
+export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
+uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
+"$uv" run --project training --locked --no-sync python -u -m cv_final_project.bottle_phase_diagnostics \
+  ~/cv-bottle-stream-pilot/outputs/pilot \
+  ~/cv-bottle-raw-cache/outputs/v1/pooled \
+  ~/cv-bottle-raw-events/outputs/events.json \
+  ~/cv-bottle-fit-audit/outputs "$OUT"
+"$uv" run --no-project --with matplotlib==3.11.2 python scripts/plot-bottle-phase-diagnostics.py \
+  "$OUT/results.json" "$OUT/phase.png"
+```
+
+The rebuilt event labels matched the archived arrays. Row, scene and target
+alignment matched the audit archives at all three seeds. The CPU replay
+matched full-validation MLP MSE within 6.0e-8 for every seed, and each
+archived current-only F1 reproduced within 1e-12. A second calculation
+from the saved NPZ reproduced every clock decision with exact fractions,
+the clock confusion matrix, and both matched MLP point estimates.
+The four new CPU tests and 17 related tests passed in the locked training
+environment. A synthetic test caught an integer output buffer for an empty
+bootstrap stratum during implementation. A float output buffer now handles
+that case and preserves undefined draws.
+
+## P0.3 Results on the two-second validation windows
+
+Errors are in standardized embedding MSE, averaged across dimensions and
+windows. MLP statistics average fixed seeds 2026–2028. Overall MLP errors
+by seed were 0.41594, 0.41319 and 0.41431. Persistence was 1.13334.
+
+| Window label | Windows / episodes / scenes | MLP | Persistence | MLP minus persistence [95% scene interval] |
+|---|---:|---:|---:|---:|
+| Continue | 849 / 127 / 30 | 0.402 | 1.189 | −0.786 [−0.901, −0.673] |
+| Fail | 352 / 88 / 29 | 0.523 | 1.313 | −0.790 [−0.893, −0.685] |
+| Complete | 228 / 57 / 26 | 0.292 | 0.651 | −0.359 [−0.423, −0.309] |
+
+Failure minus completion MSE was **+0.231 [0.138, 0.348]** for MLP and
++0.662 [0.517, 0.811] for persistence after matching on time to the event.
+All four lead bins contributed 88 fail and 57 complete windows each. The
+MLP reduced the gap by 0.431 [0.321, 0.538]. All 2,000 scene draws were defined.
+
+The added elapsed-time restriction retained five joint cells with 73
+failure windows from 24 episodes and 13 scenes and 168 completion windows
+from 56 episodes and 25 scenes. It retained 21% of the eligible failure
+windows and 74% of completion windows. Four supported cells fell at 4–6 s
+elapsed and one at 6–8 s. Within this overlap subset, the MLP gap was
++0.349 [0.090, 0.843] and persistence gap +0.481 [0.196, 0.939].
+The MLP reduced the gap by 0.133 [0.005, 0.234], with 1,983 of 2,000 draws
+defined. The wider intervals and narrower support limit interpretation of
+the shift in the estimate. The excess MSE persists in the observed overlap,
+which can still include different motion and positions within each time bin.
+
+| First-terminal failure subtype | Windows / episodes / scenes | MLP MSE | Persistence MSE |
+|---|---:|---:|---:|
+| Unrecovered grasp miss | 256 / 64 / 26 | 0.477 | 1.374 |
+| Tip | 84 / 21 / 11 | 0.635 | 1.153 |
+| Off-target drop | 8 / 2 / 2 | 0.936 | 1.504 |
+| Unstable placement | 4 / 1 / 1 | 0.311 | 0.346 |
+
+Only the first two subtypes have more than two scenes. These window errors
+do not determine whether a classifier detects failure or when it does so.
+
+## P0.4 Results on the same two-second validation windows
+
+All scores are percentages. The current-only head averages the same three
+archived seeds. The deterministic clock and majority baseline each have
+a single fitted configuration. Every validation endpoint bin occurred in
+training.
+
+| Inputs at observation | Macro-F1 | Balanced accuracy | Failure precision | Failure recall |
+|---|---:|---:|---:|---:|
+| Training majority | 24.85 | 33.33 | 0.00 | 0.00 |
+| Elapsed time | 61.19 | 66.89 | 38.30 | 62.78 |
+| Current embedding | 78.91 | 80.32 | 59.90 | 65.34 |
+
+Elapsed time gained 36.34 macro-F1 points [30.01, 42.59] over majority.
+The current embedding gained **17.73 points [13.16, 22.72]** over
+elapsed time. The current head also gained 21.60 failure-precision
+points [14.22, 29.14] and 2.56 failure-recall points [−4.78, 10.13].
+All reported classification contrasts used 2,000 defined paired draws.
+The clock called 577 windows failures, including 221 actual failures and
+356 continue windows. Its comparable recall came with more false alarms
+on the matched validation cohort.
+
+The prior-proportional pseudocounts affect the estimated probabilities and
+their unweighted cross-entropy (0.67735 nats train, 0.67718 validation).
+They add an equal constant to all prior-adjusted decision scores and
+therefore do not change their ordering. The current classifier and lookup
+both use class weighting. Differences describe this protocol on previously
+used development scenes. There was no held-out test evaluation.
