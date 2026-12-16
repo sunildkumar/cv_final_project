@@ -39,6 +39,15 @@ and no listed compute clients or live user tmux server at 03:34 UTC December
 pooling. Both smoke workers exited 0 and released their locks. Two extraction
 shards started at 03:39 UTC after individual re-admission.
 
+The corrected server CPU suite at `b4fba74` passed 694 tests with six skips
+and 78 warnings. CUDA was hidden and pytest ran in the locked training
+environment. Preserve `pytest-final.log` with both earlier logs in the run
+root. The six CPU real-clip fits completed. All three MLP runs reproduced
+archived selected decisions exactly. Two spatial runs selected different
+epochs and predictions, despite a near-exact first-epoch loss replay.
+The report records the observed agreement and compares only the new matched
+BS2 fits for PAPER-05a.
+
 ## Remaining limitations
 
 Fresh held-out evaluation is outside this work.
