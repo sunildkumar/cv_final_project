@@ -111,12 +111,12 @@ def processor_proof(model: Path, tokenizer, mode: str, prompt: str) -> dict:
             videos=[[frames]],
             video_metadata=[[{key: val for key, val in metadata.items() if key != "do_sample_frames"}]],
             do_sample_frames=False,
-            return_tensors="np",
+            return_tensors="pt",
         )
         grid = features["video_grid_thw"][0].tolist()
         if grid != [8, 16, 16]:
             raise ValueError(f"Unexpected video grid: {grid}")
-        pixels = features["pixel_values_videos"].reshape(8, 16 * 16, 3, 2, -1)
+        pixels = features["pixel_values_videos"].numpy().reshape(8, 16 * 16, 3, 2, -1)
         values = pixels[:, 0, 0, :, 0]
         expected = (markers.reshape(8, 2) / 255.0 - processor.video_processor.image_mean[0])
         expected /= processor.video_processor.image_std[0]
@@ -129,11 +129,11 @@ def processor_proof(model: Path, tokenizer, mode: str, prompt: str) -> dict:
             raise ValueError(f"Unexpected relative video timestamps: {timestamps}")
         media_tokens = prompt_ids.count(tokenizer.convert_tokens_to_ids("<|video_pad|>"))
     else:
-        features = processor(text=[prompt], images=[fixture[-1]], return_tensors="np")
+        features = processor(text=[prompt], images=[fixture[-1]], return_tensors="pt")
         grid = features["image_grid_thw"][0].tolist()
         if grid != [1, 16, 16]:
             raise ValueError(f"Unexpected image grid: {grid}")
-        pixels = features["pixel_values"]
+        pixels = features["pixel_values"].numpy()
         expected = (markers[-1] / 255.0 - processor.image_processor.image_mean[0])
         expected /= processor.image_processor.image_std[0]
         np.testing.assert_allclose(pixels[:, 0], expected, rtol=0, atol=2e-6)
