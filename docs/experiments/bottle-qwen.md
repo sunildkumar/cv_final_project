@@ -139,4 +139,24 @@ corrected worker uses the admitted PCI-ordered ordinal and checks the resolved
 logical CUDA device UUID against the lease before model initialization. A 4B
 validation startup then failed CUDA driver initialization before generating
 requests. A fresh attempt with the same source, runtime, device and manifest
-began processing the frozen cohort. Validation results are pending.
+completed. Both 2B validation starts and a later 0.8B smoke on GPU 1 also
+failed during CUDA initialization without issuing requests. The remaining
+two sizes moved to the already authorized GPU 3 and required a new
+device-specific training smoke. No GPU reset was used.
+
+### End-to-end label echo audit
+
+After examining the completed 4B video ledger's class distribution, an isolated
+audit used two pre-existing training clips and an explicit instruction to echo
+each label. No validation prompts, settings, or scores changed. The video
+audit emitted each exact label and EOS on each clip, six successes in six
+requests with 512 visual tokens per request. The two actual processed video
+tensors had shape `[2048, 1536]` and distinct SHA-256 hashes beginning
+`474935d4` and `b54a6001`. The token grammar also allowed each label in the
+independent CPU check and rejected empty output and an unrelated word.
+
+Image echo QA and the all-arm summary are pending. The video runner evidence,
+training fixture keys and input/processor/prompt hashes are in
+`gpu3-4B-video-qa-01/result/` with QA source
+`67b48eb04bcd0ab9cdf6a787a0adb5f61ce41e67`. Replay the audit on an authorized
+device with the worker's `qa` phase, size `4B`, and the desired modality.

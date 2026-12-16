@@ -23,7 +23,10 @@ The initial 4B and 0.8B smokes exited because vLLM rejected UUID-form CUDA
 visibility. NVIDIA and PyTorch ordinal mapping is now checked against the
 same physical UUID under the lease. A later 4B validation attempt failed CUDA
 initialization with no requests processed. The exact-configuration retry
-started scoring. Both failures have separate immutable worker logs.
+started scoring. The 2B validation attempts and an 0.8B smoke later encountered the same CUDA
+initialization failure on GPU 1. Those starts generated no requests. The
+remaining model work moved to GPU 3 with new device-specific qualification
+rather than resetting GPU 1. Each failure has its own immutable worker log.
 
 ## Human diagnosis and implementation
 
@@ -40,7 +43,10 @@ and baseline membership. The 4B CPU processor proof passed both the video
 marker-order and exact endpoint image checks. The 4B video and 27B video
 vLLM smokes each returned three exact labels and exited zero. The latter
 placed 51.75 GiB of checkpoint files in the qualified single-A100 BF16 run,
-which had 9,549 MiB free at smoke completion.
+which had 9,549 MiB free at smoke completion. Four validation arms completed.
+A non-scored 4B video echo audit verified all three exact label-plus-EOS
+paths on each of two distinct processed training clips. The worktree-local
+CPU suite passed with 338 tests and 70 skips for optional dependencies.
 
 ## Remaining limitations
 
