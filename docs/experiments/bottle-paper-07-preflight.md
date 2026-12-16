@@ -292,8 +292,9 @@ rerun.
 
 ## Development-only one-time evaluator qualification
 
-The BS2 CPU verifier at `8fb8d9d992ef33f444d694044a52c488573f5bb7`
-reused the paired estimator in `scripts/summarize-bottle-stream-seeds.py`.
+The BS2 CPU verifier at `3725fac806b00a682fe80090cfcf432b5e7b3736`
+reused the paired estimator in `scripts/summarize-bottle-stream-seeds.py`
+with the exact bytes from final PR #92 and its explicit contrast API.
 Only the two matched spatial methods were scored. The six archived
 method/seed score arrays and result records were pinned against the
 verified preflight, copied from the checked bytes and validated for exact
@@ -322,15 +323,15 @@ In the locked CPU environment above, from the verifier revision, use a
 fresh directory directly under the checkout's existing `outputs/` directory:
 
 ```bash
-"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_receipt start outputs/one-time-development
-"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_receipt finalize outputs/one-time-development
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_receipt start outputs/one-time-development-integrated
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_receipt finalize outputs/one-time-development-integrated
 ```
 
-The BS2 output directory `outputs/one-time-development/` includes
+The BS2 output directory `outputs/one-time-development-integrated/` includes
 `started.json` (SHA-256
-`39c6fac85c9241319db89af73b1ec02358e5a0fa639a76b09c0250b4bb6bf349`)
+`6ae95a4ffa66acf46745fcfd1246c7a3b3e2ded63090c8a5288ec0def2087cd6`)
 and `final.json` (SHA-256
-`397251c2ab7700b66a4ca912c4cde262f6ac1f0f300ef4311318023b1405c0e3`).
+`a6678f547c59282636fcf380462657750ac840a02b1bd974862c5370637e3bd7`).
 The published candidate remains proposed. Final owner acceptance, the
 assessment-role executor, hardware/runtime acceptance, the exact freeze
 and explicit release remain pending. Neither assessment cohort was opened.

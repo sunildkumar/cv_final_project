@@ -90,3 +90,11 @@ matched the published paired point/interval and counts, and rejected a
 second finalization. The 20 focused receipt/intake/preflight tests and
 six historical scorer compatibility tests passed. No model inference,
 new experiment, or assessment data access occurred.
+
+The integration audit found a conflict between the #95 scorer signature and
+the finalized #92 scorer. The correction uses byte-identical #92 source and
+its explicit contrast API. Git merge-tree accepted both branches without a
+conflict. The initial receipt stays in its original directory. The new
+code hashes required a fresh development receipt, whose matched counts and
+estimates were identical. All 26 targeted server tests passed and duplicate
+finalization was rejected again.
