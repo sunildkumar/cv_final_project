@@ -43,11 +43,19 @@ and baseline membership. The 4B CPU processor proof passed both the video
 marker-order and exact endpoint image checks. The 4B video and 27B video
 vLLM smokes each returned three exact labels and exited zero. The latter
 placed 51.75 GiB of checkpoint files in the qualified single-A100 BF16 run,
-which had 9,549 MiB free at smoke completion. Four validation arms completed.
-A non-scored 4B video echo audit verified all three exact label-plus-EOS
-paths on each of two distinct processed training clips. The worktree-local
-CPU suite passed with 338 tests and 70 skips for optional dependencies.
+which had 9,549 MiB free at smoke completion. All six validation arms completed in 8,574 requests with zero invalid responses
+or timeouts. Video and image 4B echo audits each verified all three exact
+label-plus-EOS paths on two distinct processed training clips. The post-run
+QA review identified scorer gaps for same-cohort relabeling, manifest and
+archive identity, and token and status validation. Seven focused CPU tests
+passed after hardening. The hardened scorer reverified all server ledgers
+and produced identical observed headline results. Final scalar metrics were
+written to the six W&B runs. Both authorized GPUs returned to idle at
+04:31:02 UTC on December 16.
 
 ## Remaining limitations
 
-The GPU qualification, validation run and standalone result are pending.
+The measurements reuse development validation, one prompt and each fixed
+checkpoint. Every scored arm had zero failure recall. Explicit label echo
+diagnoses label reachability and request handling on training clips. The
+audit leaves the scientific validity of comparisons on unseen scenes open.

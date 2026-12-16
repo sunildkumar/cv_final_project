@@ -1,5 +1,11 @@
 # Qwen3.5 zero-shot bottle forecasting
 
+Qwen3.5-9B had the highest zero-shot video macro-F1 at 36.51%, compared with
+50.17% for the elapsed-time control. All six Qwen arms returned valid labels
+for every window and recalled zero of 352 failures. The predeclared 4B
+video arm gained 1.89 macro-F1 points over its latest-frame control
+(95% paired scene interval 0.53 to 3.33 points).
+
 ## Protocol frozen before qualification
 
 PAPER-01 evaluates zero-shot prediction of the first terminal event in the next
@@ -52,7 +58,11 @@ Use three-class window macro-F1 as the primary metric, plus per-class precision
 and recall, coverage, and latency separate from accuracy. Compare to the pilot
 training-majority and elapsed-time predictions, fit-audit standard current and
 MLP forecast pipelines across seeds 2026–2028, and the pilot actual-future
-oracle as a noncausal diagnostic. For paired F1 differences, draw 2,000 bootstrap
+oracle as a noncausal diagnostic. The supervised fit-audit pipelines used 700
+training scenes. [Pilot controls](bottle-stream-pilot.md) ·
+[Fit audit](bottle-fit-audit.md)
+
+For paired F1 differences, draw 2,000 bootstrap
 replicates of the 30 scenes with replacement at seed 2026. Resample the same
 scene indices across arms and baselines. Average baseline F1 across fitted seeds
 within each draw and report their seed variation separately. The reused
@@ -86,6 +96,31 @@ Create the `$stage/runtime-ready` marker after dependency verification. Load
 the team credential privately from the server's ignored project `.env` for
 validation. Log configuration and progress scalars to the W&B team. Retain
 request content and response ledgers on the server.
+
+Run the final CPU scorer from `f75fca934b10486dc49c33bc1eecc4fe9b837c81`.
+The inference source must be `ed838052b5150bd60444fe44c5135cecbfff84de` for
+these archived ledgers. Substitute a fresh output name on replay.
+
+```bash
+python scripts/summarize-bottle-qwen.py \
+    --manifest-sha256 "$(cat "$stage/validation.sha256")" \
+    --inference-source ed838052b5150bd60444fe44c5135cecbfff84de \
+    --runtime-sha256 "$(sha256sum "$stage/runtime-freeze.txt" | cut -d' ' -f1)" \
+    "$stage/inputs" "$stage/summary-replay" \
+    0.8B-video="$stage/gpu3-0.8B-video-val-01/result" \
+    2B-video="$stage/gpu3-2B-video-val-01/result" \
+    4B-video="$stage/gpu1-4B-video-val-02/result" \
+    9B-video="$stage/gpu3-9B-video-val-01/result" \
+    27B-video="$stage/gpu3-27B-video-val-01/result" \
+    4B-image="$stage/gpu1-4B-image-val-01/result"
+```
+
+The scorer verifies digest-pinned archives and independently reconstructs
+their control predictions. It verifies per-arm checkpoint, modality,
+template, settings, manifest, source, runtime and device provenance against
+the worker admission and successful process exit. It rejects mismatched
+arm names, altered archive membership, and invalid combinations of status,
+label, prompt token counts and completion tokens.
 
 ## Evidence
 
@@ -124,10 +159,14 @@ token IDs are 9252 for continue, 17854 for fail and 14311 for complete.
 
 | BF16 smoke on training clips | GPU index | Valid / requested | Visual / prompt tokens | VRAM used / total (MiB) | Cold batch wall time (s) |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| 0.8B video | 3 | 3 / 3 | 512 / 686 | 72,451 / 81,920 | 16.77 |
+| 2B video | 3 | 3 / 3 | 512 / 686 | 72,489 / 81,920 | 16.38 |
 | 4B video | 1 | 3 / 3 | 512 / 686 | 72,663 / 81,920 | 80.59 |
+| 9B video | 3 | 3 / 3 | 512 / 686 | 72,299 / 81,920 | 17.33 |
 | 27B video | 3 | 3 / 3 | 512 / 686 | 72,371 / 81,920 | 78.11 |
+| 4B latest frame | 1 | 3 / 3 | 64 / 176 | 72,383 / 81,920 | 16.45 |
 
-Both smoke workers exited zero. The cold batch timing includes first-request
+All listed smoke workers exited zero. The cold batch timing includes first-request
 initialization in the restarted engine. The vLLM dummy profiling path warned
 that its geometry budget limited its synthetic video to two frames. The real
 qualification calls used the full 16-frame input and each generated 512 visual
@@ -155,8 +194,109 @@ tensors had shape `[2048, 1536]` and distinct SHA-256 hashes beginning
 `474935d4` and `b54a6001`. The token grammar also allowed each label in the
 independent CPU check and rejected empty output and an unrelated word.
 
-Image echo QA and the all-arm summary are pending. The video runner evidence,
-training fixture keys and input/processor/prompt hashes are in
-`gpu3-4B-video-qa-01/result/` with QA source
+The image audit also emitted all three label-plus-EOS sequences on both
+clips, six successes in six requests with 64 visual tokens per request.
+The processed image tensors had shape `[256, 1536]` with distinct SHA-256
+prefixes `63708812` and `b474575d`. Both sets of runner evidence, training
+fixture keys and input, processed tensor and rendered prompt hashes are in
+`gpu3-4B-video-qa-01/result/` and `gpu3-4B-image-qa-01/result/` with QA source
 `67b48eb04bcd0ab9cdf6a787a0adb5f61ce41e67`. Replay the audit on an authorized
 device with the worker's `qa` phase, size `4B`, and the desired modality.
+
+## Matched validation results
+
+All arms use the 1,429-window, 30-scene continuous v1 development validation
+cohort. Values are percentages. Precision and recall are shown in continue,
+fail and complete order. The current and forecast entries average fixed
+seed-level scores. The actual-future oracle is a noncausal diagnostic.
+
+| Arm | Macro-F1 | Continue P / R | Fail P / R | Complete P / R | W&B |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 0.8B video | 24.85 | 59.41 / 100.00 | 0.00 / 0.00 | 0.00 / 0.00 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/ajz1s7b2) |
+| 2B video | 9.17 | 0.00 / 0.00 | 0.00 / 0.00 | 15.96 / 100.00 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/ibriv0ok) |
+| 4B video | 26.72 | 59.77 / 99.06 | 0.00 / 0.00 | 31.82 / 3.07 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/fdbmx2a4) |
+| 9B video | 36.51 | 62.45 / 94.82 | 0.00 / 0.00 | 45.00 / 27.63 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/2g3gm1l8) |
+| 27B video | 25.45 | 59.50 / 100.00 | 0.00 / 0.00 | 100.00 / 0.88 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/ykvp2rvq) |
+| 4B latest frame | 24.83 | 59.38 / 99.88 | 0.00 / 0.00 | 0.00 / 0.00 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/m7d5h8gr) |
+| Training majority | 24.85 | 59.41 / 100.00 | 0.00 / 0.00 | 0.00 / 0.00 | — |
+| Elapsed time | 50.17 | 81.90 / 21.32 | 31.64 / 74.15 | 57.70 / 96.93 | — |
+| Fit-audit current | 78.91 | 87.45 / 82.06 | 59.90 / 65.34 | 85.91 / 93.57 | — |
+| Fit-audit MLP forecast | 79.49 | 88.88 / 79.15 | 58.67 / 69.79 | 86.57 / 96.05 | — |
+| Actual-future oracle | 94.03 | 96.86 / 94.58 | 90.20 / 91.48 | 92.59 / 98.68 | — |
+
+Fit-audit current had seed 2026–2028 macro-F1 of 78.66, 79.14, 78.94% (sample SD 0.24 points).
+Fit-audit MLP forecast had seed 2026–2028 macro-F1 of 77.80, 79.74, 80.93% (sample SD 1.58 points).
+
+Differences below are Qwen minus the named reference in macro-F1 percentage
+points. Brackets give 95% paired scene bootstrap intervals from the shared
+2,000 draws.
+
+| Qwen arm | Majority | Elapsed | Current | MLP forecast | Actual-future oracle |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.8B video | +0.00 [+0.00, +0.00] | -25.33 [-30.94, -19.81] | -54.07 [-58.36, -49.40] | -54.64 [-58.82, -50.33] | -69.18 [-71.76, -66.80] |
+| 2B video | -15.67 [-18.21, -13.39] | -41.00 [-45.60, -36.41] | -69.74 [-74.28, -65.18] | -70.32 [-74.85, -65.63] | -84.85 [-87.21, -82.76] |
+| 4B video | +1.87 [+0.53, +3.32] | -23.46 [-29.24, -17.84] | -52.19 [-56.64, -47.62] | -52.77 [-57.30, -48.46] | -67.31 [-70.23, -64.52] |
+| 9B video | +11.67 [+8.70, +14.42] | -13.66 [-19.86, -7.92] | -42.40 [-47.70, -37.18] | -42.98 [-48.70, -37.73] | -57.51 [-61.74, -53.55] |
+| 27B video | +0.60 [+0.00, +1.44] | -24.73 [-30.33, -19.16] | -53.46 [-57.66, -48.80] | -54.04 [-58.39, -49.66] | -68.58 [-71.33, -66.07] |
+| 4B latest frame | -0.02 [-0.06, +0.00] | -25.35 [-30.94, -19.83] | -54.08 [-58.38, -49.40] | -54.66 [-58.85, -50.35] | -69.20 [-71.76, -66.81] |
+
+The prespecified 4B video minus latest-frame contrast was **+1.89 [+0.53, +3.33]** macro-F1 points.
+The two arms agreed on 1,406 windows and the final RGB frame hashes matched
+on all 1,429 windows. Both arms had zero failure recall. Their native wrappers
+and visual packing differ.
+
+## Coverage and runtime
+
+The latency distribution includes queue and engine processing for each
+request. Wall time begins at the first batch and includes cold decode
+setup, CPU input preparation, and tracker scalar logging, with model loading
+and engine initialization timed separately in worker logs.
+
+| Arm | Valid / invalid / timeout | Continue / fail / complete calls | Visual / prompt tokens | Median / p95 latency (s) | Wall (s) | Windows/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.8B video | 1429 / 0 / 0 | 1429 / 0 / 0 | 512/686 | 0.238 / 0.267 | 92.90 | 15.38 |
+| 2B video | 1429 / 0 / 0 | 0 / 0 / 1429 | 512/686 | 0.323 / 0.353 | 128.29 | 11.14 |
+| 4B video | 1429 / 0 / 0 | 1407 / 0 / 22 | 512/686 | 0.440 / 0.487 | 170.68 | 8.37 |
+| 9B video | 1429 / 0 / 0 | 1289 / 0 / 140 | 512/686 | 0.619 / 0.659 | 184.38 | 7.75 |
+| 27B video | 1429 / 0 / 0 | 1427 / 0 / 2 | 512/686 | 1.597 / 1.645 | 364.48 | 3.92 |
+| 4B latest frame | 1429 / 0 / 0 | 1428 / 0 / 1 | 64/176 | 0.273 / 0.288 | 85.25 | 16.76 |
+
+The archived output audit recorded exact label-token-plus-EOS completion for
+every valid response. The independent pinned choice grammar accepted all
+three labels and rejected an empty response and an out-of-choice response.
+The shared validation data was also used earlier for model development.
+Inference uses frozen pretrained checkpoints, so these results describe
+the five checkpoints on this cohort under the common prompt and settings.
+
+## Output locations
+
+The final CPU scorer wrote `summary-all/summary.json`, `summary-all/scene-draws.npz`
+and `summary-all/4B-video-image.jsonl` under `floodcity-p:~/cv-bottle-paper-qwen-20261215`.
+Each worker folder has `worker.start`, `worker.finish` and `worker.log`. A worker's
+`result/` holds the response ledger, provenance, finish statistics and W&B URL.
+
+| Arm | Worker folder |
+| --- | --- |
+| 0.8B video | `gpu3-0.8B-video-val-01` |
+| 2B video | `gpu3-2B-video-val-01` |
+| 4B video | `gpu1-4B-video-val-02` |
+| 9B video | `gpu3-9B-video-val-01` |
+| 27B video | `gpu3-27B-video-val-01` |
+| 4B latest frame | `gpu1-4B-image-val-01` |
+
+The final summary SHA-256 is
+`5aff3642887678f1f5c65fc5b7027af10762c6e830e17eb9383fdaa92d3b3acd`.
+The paired ledger SHA-256 is
+`9450fc2906d990a5b4218aa6c965907641faddcbba9b4b72fb143d7040a94fdc`.
+The scene draw archive SHA-256 is
+`20891274d2668d06e340fd21645861a4cbee75deefc77dae44f97281c5e8a64d`.
+The controls SHA-256 is
+`b4cc06f9078d669a50834ca55fe876e9f257699332e4f3792956411e0b569dff`.
+Per-window response ledgers and processed tensor hashes stayed on the server.
+Six W&B runs hold the final validation scalars, with their write receipt
+in `summary-all/wandb-scalar-receipt.json`.
+
+The last worker released GPU 3 at 04:30:06 UTC on December 16. At
+04:31:02 UTC both authorized GPUs reported 0 MiB used and 0% utilization
+and there were no remaining Qwen tmux sessions. The held-out manifests
+were outside the run inputs.
