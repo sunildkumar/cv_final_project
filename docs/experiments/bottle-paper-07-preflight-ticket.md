@@ -62,3 +62,13 @@ mixed roles before data reads. Test malformed metadata, manifest mismatches,
 duplicate rows and incorrect causal endpoint geometry with synthetic inputs.
 Preserve the original development guards. The extension cannot execute,
 prepare hidden data paths for, or release a fresh assessment.
+
+## One-time evaluator receipt qualification
+
+Exercise create-once and finalization guards against the archived matched
+spatial validation scores. Resume only with identical candidate bytes,
+protocol and archive hashes. Reject missing or corrupt state, input drift,
+and duplicate finalization. Reuse the published paired bootstrap estimator
+and check the three-seed point estimate, interval, and validation counts.
+Run on BS2 CPU. This ticket leaves the assessment executor, paths and
+release authority outside scope.
