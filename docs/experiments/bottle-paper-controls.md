@@ -114,6 +114,30 @@ difference from real-clip pooling was 8.68868 on training and 8.75601 on
 validation. Both smoke directories retain all decoded-frame hashes.
 
 
+## Repeated-frame cache
+
+Both production shards exited successfully, and the verified union of their
+position arrays equals every matched row in order with no overlap. The ordered
+int64 cohort row SHA-256 is
+`cbfd35ebdfb9aff14057893446c240fdca1839a9379ce8be55b24abcbb3b5aff`.
+Each shard retained FP32 spatial features and its matching destination
+positions. The fits verified the serialized feature and position digests
+before reassembling the views. Extraction elapsed seconds exclude model
+initialization and include hashing the resulting features.
+
+| Shard | Training windows | Validation windows | Elapsed s | Spatial NPY SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| `extract-0` | 16,427 | 752 | 1,855.90 | `9bacdb138041973e12fff723acf43e9c826961d5299f550fe90cf40f627d2407` |
+| `extract-1` | 16,616 | 677 | 1,873.26 | `6b7caa3f31fc08bd291d7a9031aa994129dfa40855441ae42795d4fe9fb479c5` |
+
+Both production workers measured 1,617,278,464 bytes peak CUDA allocation.
+The raw plan SHA-256 is
+`7f65a8a6b5df112d098ecb777cd06b5776863d6d54be7465d4fcf64fdc05dc60`.
+The released real-clip pooled index SHA-256 is
+`7b95873b46fc4aa5c6acbe10a086537087fad8dd8f193c066d7b088229fae49f`.
+The label archive SHA-256 is
+`ddc860d77396267e76f31ee5fb1efac71f8a89a78974e96b9b64722362d36844`.
+
 ## Archived real-clip replay
 
 All current MLP reruns on BS2 reproduced the selected epoch and all 1,429
