@@ -133,3 +133,45 @@ A complete reset-only mismatch localizes the affected field for review.
 Five equal pairs would leave the historical full-prefix failure unresolved.
 Production retry and replay with preceding policy actions require a
 separate reviewed plan.
+
+### Prepared FC2 worker
+
+Source `886375c0dff5e496f7d0c1f65b9fe2464dc73d27`. Its production reset,
+observer, simulator, policy and admission modules are byte-identical to
+collection source `37409ee5735aefb25916852b60fc654c8c353fa7`.
+The local focused CPU tests passed for stopping at the first frame and
+detecting byte differences with numeric equality. The checked archived
+snapshot, scene report, and rollout plan hashes are:
+
+| Input | SHA-256 |
+| --- | --- |
+| `initial.npz` | `769558d15694e4c89de764682617be70102b97c5fff964a018ee5284b21d9c23` |
+| `scene.json` | `0e409e4c08cde29073f21acaa970c500ab1bdc8fc26426d046114582c286b437` |
+| Rollout plan | `5e58bae438cedfdb6d04028c93dc04e73b5a357cc91eab118f13faca815314d7` |
+
+FC0 and FC2 are reserved for other work. Diagnostic execution is
+pending explicit availability and authorization. At most one diagnostic
+process may own both existing FC2 locks for these five restore attempts.
+The output path is the fresh sibling
+`/millcreek/home/sunil/cv-bottle-expansion/outputs/diagnostic-fc2-reset-1006-v1`.
+The runner checks the archive, host, physical GPU index and UUID, driver
+recovery action, both locks, and the existing CUDA/EGL admission tests.
+Capture files are written before field comparisons. Each completed
+comparison records the two production hashes, per-field mismatch counts,
+first differing indices and maximum absolute deltas. A partial run retains
+its arrays. `complete.json` records complete capture and whether each
+attempt matches the historical production signatures.
+
+Only after review and release, use this command in a detached session
+from a clean checkout at the diagnostic revision:
+
+```bash
+source_id=886375c0dff5e496f7d0c1f65b9fe2464dc73d27
+root="$HOME/cv-bottle-expansion/outputs"
+export PYTHONPATH="$PWD/src" TORCH_COMPILE_DISABLE=1 PYTHONDONTWRITEBYTECODE=1
+export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/checkouts/libero-two-gpu.2MWM1b/server/.venv"
+"$HOME/.local/bin/uv" run --project server --locked --no-sync python -u \
+  -m cv_final_project.video.bottle_reset_diagnostic \
+  "$root/failed-collect-8.vCXgVz/part-06/scene-1006" \
+  "$root/diagnostic-fc2-reset-1006-v1" "$source_id"
+```
