@@ -49,15 +49,18 @@ development artifacts only and returns an evidence report with release
 withheld. The metadata verifier did not open feature payloads. The separate CPU
 replay verified and read exactly the two approved development pooled
 payloads, restored the original train-only stats, and matched all stored
-validation decisions for the three seeds in each spatial arm. No raw video
-frame, fresh or old assessment file, model fitting, GPU device or tracking
-service was accessed. The focused BS2 verifier, label and clock suite
-passed 17 tests.
+validation decisions for the three seeds in each spatial arm. The
+later raw trace opened only two approved development videos and reused
+archived GPU receipt evidence to verify 24 end-to-end subset decisions.
+The BS2 focused intake, verifier, label and clock suite passed 31 tests
+at the raw trace source. No fresh or old assessment file, new GPU task,
+model fitting or tracking service was accessed.
 
 ## Remaining limitations
 
 Cached-feature scoring parity and exact train-only spatial normalization
-are now verified. The later raw-input assessment path still requires
-accepted role-aware qualification. No final arm selection, sealed run plan,
+and bounded development raw-video parity are now verified. The later
+assessment executor still requires acceptance for its separate role and
+specific hardware/runtime profile. No final arm selection, sealed run plan,
 or release exists. Optional controls and reviewers' onset package
 have independent dependencies.

@@ -38,34 +38,92 @@
     "terminal_rule": "first logged terminal, recovery-aware, development 15 cm grasp rule"
   },
   "evaluation": {
-    "membership_keys": ["scene", "attempt", "inclusive_endpoint"],
-    "classes": ["continue", "fail", "complete"],
+    "membership_keys": [
+      "scene",
+      "attempt",
+      "inclusive_endpoint"
+    ],
+    "classes": [
+      "continue",
+      "fail",
+      "complete"
+    ],
     "undefined_class_f1": 0,
     "primary_metric": "mean seed-wise three-class window macro-F1",
-    "primary_contrast": ["matched_spatial_forecast_fresh_head", "matched_spatial_direct"],
-    "secondary_contrast": ["fit_audit_actual_future_teacher", "fit_audit_current"],
-    "seeds": [2026, 2027, 2028],
+    "primary_contrast": [
+      "matched_spatial_forecast_fresh_head",
+      "matched_spatial_direct"
+    ],
+    "secondary_contrast": [
+      "fit_audit_actual_future_teacher",
+      "fit_audit_current"
+    ],
+    "seeds": [
+      2026,
+      2027,
+      2028
+    ],
     "bootstrap": {
       "unit": "whole scene",
       "shared_draws": 2000,
       "seed": 2026,
       "rng": "numpy.default_rng",
-      "percentiles": [2.5, 97.5]
+      "percentiles": [
+        2.5,
+        97.5
+      ]
     }
   },
   "candidate_arms": {
-    "majority": {"decision": "continue", "training_class_counts": [19985, 8766, 4292]},
-    "elapsed": {"bin_frames": 20, "prior_pseudocount": 30, "decision": "inverse-prior adjustment"},
-    "fit_audit_current": {"source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c", "epochs": [19, 19, 19]},
-    "fit_audit_actual_future_teacher": {"source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c", "epochs": [20, 20, 20]},
+    "majority": {
+      "decision": "continue",
+      "training_class_counts": [
+        19985,
+        8766,
+        4292
+      ]
+    },
+    "elapsed": {
+      "bin_frames": 20,
+      "prior_pseudocount": 30,
+      "decision": "inverse-prior adjustment"
+    },
+    "fit_audit_current": {
+      "source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c",
+      "epochs": [
+        19,
+        19,
+        19
+      ]
+    },
+    "fit_audit_actual_future_teacher": {
+      "source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c",
+      "epochs": [
+        20,
+        20,
+        20
+      ]
+    },
     "matched_spatial_direct": {
       "source": "715ab463a41e5648d3a9053159e1030f4454740c",
-      "epochs": [13, 5, 18]
+      "epochs": [
+        13,
+        5,
+        18
+      ]
     },
     "matched_spatial_forecast_fresh_head": {
       "source": "715ab463a41e5648d3a9053159e1030f4454740c",
-      "predictor_epochs": [13, 10, 11],
-      "head_epochs": [7, 6, 13]
+      "predictor_epochs": [
+        13,
+        10,
+        11
+      ],
+      "head_epochs": [
+        7,
+        6,
+        13
+      ]
     }
   },
   "optional": {
@@ -77,14 +135,20 @@
     },
     "standard_mlp_warning": {
       "decision": "pending",
-      "thresholds": {"current": 0.75, "forecast": 0.77, "clock_silent": 2.0},
+      "thresholds": {
+        "current": 0.75,
+        "forecast": 0.77,
+        "clock_silent": 2.0
+      },
       "persistence_endpoints": 2,
       "exact_consecutive_endpoint_gap_frames": 10,
       "maximum_alert_lead_frames": 40,
       "timing_reference": "logged confirmation",
       "membership": "common at-risk causal endpoints"
     },
-    "matched_budget_and_latest_frame": {"decision": "pending development completion and owner election"}
+    "matched_budget_and_latest_frame": {
+      "decision": "pending development completion and owner election"
+    }
   },
   "evidence_root": "bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-freeze.Tpz9tb/outputs",
   "evidence": {
@@ -100,10 +164,17 @@
       "file": "spatial-restore/results.json",
       "sha256": "8640709cf35c66eaebd792d52cb091bbef855f2aaa322224e24b00012add3b4b"
     },
-    "raw_to_score_development_trace": null
+    "raw_to_score_development_trace": {
+      "file": "raw-development-trace.json",
+      "sha256": "6f76d31c83cb019335c956f865cff272685f1ed1d303ac4df478f45dec8dcaaa",
+      "verifier_source": "f59af4e3ca410a616f68ade2a00fed3563ff0f2c",
+      "reused_qualification_source": "e86b8f30075cb33ab2775f38472133f55d43794a",
+      "development_raw_clips": 8,
+      "matched_validation_trace_windows": 4,
+      "exact_replayed_validation_decisions": 24
+    }
   },
   "pending_gates": [
-    "bounded development raw-to-score receipt",
     "accept the planned role-aware assessment executor and hardware/runtime qualification",
     "final owner selection of required and optional arms after development",
     "seal source, artifact, enrollment and evaluator identities under the one-time protocol",

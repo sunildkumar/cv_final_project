@@ -174,3 +174,76 @@ bind. The first one contains both normalizer pairs and ordered training
 current-feature row indices. It should travel with the original selected
 checkpoints. This evidence qualifies the candidate's exact cached-feature
 scoring on development. It does not grant fresh access.
+
+## Bounded raw development trace
+
+The BS2 CPU trace at `f59af4e3ca410a616f68ade2a00fed3563ff0f2c` linked
+two completed GPU smoke receipts from the PAPER-05a producer at
+`e86b8f30075cb33ab2775f38472133f55d43794a`. Both archived runs used the
+same eight development windows on separate RTX 4090s, at inclusive endpoints
+15, 25, 35, and 45 in train scene 1 attempt 0 and validation scene 0
+attempt 0. Thus the proof has eight unique clips, with two prior
+hardware executions. Both receipts assert exact equality between
+freshly encoded original-clip 4×4 pools and the released cached rows.
+The new trace binds the producer revision, actual clean-exit receipts,
+ordered matched row digest, source video receipt, and both fixture runs.
+
+On CPU, the unchanged production decoder rechecked the two approved
+video byte hashes, stream cadence, native geometry, and full count.
+It materialized 16 frames per approved clip and matched all eight
+endpoint RGB hashes to both archived GPU runs. The trace also records
+the eight full-clip RGB hashes. The v1 pooled global row is the
+literal FP32 mean of its 16 spatial cells. Recomputing that mean was
+bitwise equal for all eight rows. This completes the join between
+archived extraction and both current inputs needed by the spatial model.
+The previous CPU replay's full pooled-file hashes supply cache provenance.
+This trace read only the receipt rows from the already verified pooled
+files, with no second multi-gigabyte checksum pass.
+
+Using the restored training normalizers and selected model hashes, the
+CPU scorer replayed the four validation rows for both spatial arms across
+all three seeds. All 24 decisions matched the full-cohort CPU replay.
+The maximum absolute probability difference was 4.17 × 10⁻⁷. This trace
+qualifies the bounded causal development chain using archived GPU work.
+It does not rerun the encoder or qualify a different hardware profile.
+The full-cohort earlier checks cover exact-future coverage and terminal
+boundaries. No fresh or old test input was opened.
+
+Run on the same locked BS2 CPU environment from the trace revision,
+with `TRACE_OUT` set to a new path:
+
+```bash
+"$uv_bin" run --project training --locked --no-sync python -m pytest -q \
+  tests/test_bottle_paper_intake.py tests/test_bottle_paper_preflight.py \
+  tests/test_bottle_phase_diagnostics.py tests/test_bottle_stream_labels.py
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_raw_trace "$TRACE_OUT"
+```
+
+Trace evidence is
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-freeze.Tpz9tb/outputs/raw-development-trace.json`
+with SHA-256
+`6f76d31c83cb019335c956f865cff272685f1ed1d303ac4df478f45dec8dcaaa`.
+The [machine-readable candidate](bottle-paper-07-candidate.json) binds
+these receipts, current model identities and pending release gates.
+Its canonical identity is SHA-256 over sorted, compact UTF-8 JSON
+serialization with ASCII escaping and no nonfinite values. Keep that
+identity distinct from its raw file-byte digest. To validate and reproduce
+both digests from the PR checkout:
+
+```bash
+"$uv_bin" run --project training --locked --no-sync python -c '
+import hashlib, json
+from pathlib import Path
+from cv_final_project.bottle_paper_intake import canonical_sha256, check_candidate
+data = Path("docs/experiments/bottle-paper-07-candidate.json").read_bytes()
+candidate = json.loads(data)
+check_candidate(candidate)
+print("raw_sha256", hashlib.sha256(data).hexdigest())
+print("canonical_sha256", canonical_sha256(candidate))'
+```
+
+The intake is metadata-only. It rejects fresh, old test, unknown, or mixed
+roles, and rejects an enabled release state before artifact lookup.
+Synthetic fixtures cover conflicting membership, a mixed development
+register, duplicates, incorrect video boundaries, and path injection.
+The original development-only archive and extraction guards are unchanged.

@@ -69,3 +69,14 @@ def test_candidate_cannot_enable_release_and_digest_is_canonical():
     release["fresh"] = "approved"
     with pytest.raises(ValueError, match="unreleased"):
         check_candidate(candidate)
+
+
+@pytest.mark.parametrize("episode", [
+    {"episode_id": "unavailable", "split": "test", "ends": [15]},
+    {"episode_id": "development-1", "split": "validation", "ends": [15]},
+])
+def test_development_envelope_cannot_hide_a_mixed_or_duplicate_register(episode):
+    items = fixture()
+    items[1]["episodes"].append(episode)
+    with pytest.raises(ValueError, match="pooled episode"):
+        bind_development_samples(*items)

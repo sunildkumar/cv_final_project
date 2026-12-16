@@ -2,7 +2,8 @@
 
 Status: **candidate only, release withheld**. The
 [preparation ticket](bottle-paper-07-preflight-ticket.md) covers development
-prerequisite checks. The owner has not approved a sealed evaluator or released
+prerequisite checks. The [machine-readable candidate](bottle-paper-07-candidate.json)
+records the artifact identities, measurement conventions and remaining gates. The owner has not approved a sealed evaluator or released
 the named 150-scene fresh cohort. Both it and the old test remain untouched.
 
 ## Proposed measurement and comparisons
@@ -62,10 +63,12 @@ on fresh outcomes.
   endpoints, reporting the intersection by split and available class.
   Use exact matched membership for primary comparison. Any broader
   causal-only secondary analysis requires its own denominator and scope.
-- Qualify the complete raw RGB-to-feature-to-decision path on development
-  at frozen source, dtype and runtime, including a middle frame, exact
-  interval boundary, missing future, native censor, and sampling parity.
-  Qualify fresh hardware without opening fresh data. Use development timings
+- Review the completed bounded raw RGB-to-feature-to-decision qualification on development
+  at frozen source, dtype and runtime. The [trace report](bottle-paper-07-preflight.md#bounded-raw-development-trace)
+  ties the sampled raw frames, audited GPU pooling and cached-feature
+  scorer. Use the existing development missing-future, native-censor and
+  exact-boundary checks when reviewing the later role-aware evaluator.
+  Qualify its actual hardware profile without opening fresh data. Use development timings
   and cache output sizes and actual future clip-count metadata after release
   to budget GPU and disk use. Do not assume a fresh clip count from a sealed
   directory. Bind all source revisions used in the pipeline, the dependency
