@@ -96,6 +96,11 @@ Qualification fits one epoch for each predictor and classifier and verifies
 finite updates, initialization identity, frozen core integrity and native
 API parity. The GPU-only allocation gate does not apply on CPU.
 
+The current runner also verifies the published `config.json` SHA-256
+(`3dec96fe962e94e569182d3a7b9ef0dd74b6b8c89c337a428e43e10d593e70c9`)
+before parsing it. The historical run below used the fixed snapshot and
+checked its configuration geometry. [Published model configuration](https://huggingface.co/facebook/vjepa2-vitl-fpc64-256/blob/b3c1679b7c34d3255ef3547f27c7b226aefab26f/config.json)
+
 ```bash
 set -eu
 rev=b71bf11447d8c00058cc23b455c9ac9ce38915d3

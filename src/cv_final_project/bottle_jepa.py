@@ -22,6 +22,7 @@ from .video.bottle_oracle_cache import FUTURE_OFFSET
 from .video.encoder import MODEL_ID, MODEL_REVISION
 
 MODEL_SHA = "25466aef85727d16546c6cf8c99f12fcfad9cbca8225d45f23685e2e025b786b"
+CONFIG_SHA = "3dec96fe962e94e569182d3a7b9ef0dd74b6b8c89c337a428e43e10d593e70c9"
 TRANSFORMERS_VERSION = "5.22.2"
 SEED = 2026
 ACTIVE_MASK = 0
@@ -101,13 +102,16 @@ def check_native_parity(model, current):
 
 
 def native_factory(path):
+    config_path = path / "config.json"
+    _verify(config_path, CONFIG_SHA)
+
     from safetensors import safe_open
     from transformers import VJEPA2Config
     from transformers.models.vjepa2.modeling_vjepa2 import VJEPA2Predictor
 
     if version("transformers") != TRANSFORMERS_VERSION:
         raise ValueError(f"expected Transformers {TRANSFORMERS_VERSION}")
-    config = VJEPA2Config.from_json_file(path / "config.json")
+    config = VJEPA2Config.from_json_file(config_path)
     if (config.hidden_size, config.pred_hidden_size, config.pred_num_hidden_layers,
             config.pred_num_attention_heads, config.frames_per_clip, config.crop_size,
             config.patch_size, config.tubelet_size, config.pred_num_mask_tokens) != (
@@ -312,6 +316,7 @@ def main():
     config = dict(
         git=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         seed=SEED, mode=args.mode, model_id=MODEL_ID, revision=MODEL_REVISION, model_sha256=MODEL_SHA,
+        model_config_sha256=CONFIG_SHA,
         transformers=TRANSFORMERS_VERSION, torch=str(torch.__version__), cuda=torch.version.cuda,
         device="cpu" if args.cpu else torch.cuda.get_device_name(device), horizon_frames=FUTURE_OFFSET,
         labels_sha256=LABELS_SHA256, pooled_index_sha256=POOLED_INDEX_SHA256,

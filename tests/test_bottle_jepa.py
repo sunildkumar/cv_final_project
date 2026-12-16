@@ -1,9 +1,16 @@
 import numpy as np
 import pytest
-import torch
+torch = pytest.importorskip("torch")
+
 from torch import nn
 
-from cv_final_project.bottle_jepa import PooledPredictor, check_native_parity, fit_predictor, pooled_positions
+from cv_final_project.bottle_jepa import PooledPredictor, check_native_parity, fit_predictor, native_factory, pooled_positions
+
+
+def test_native_factory_rejects_a_modified_config_before_loading_weights(tmp_path):
+    (tmp_path / "config.json").write_text('{"initializer_range": 0.3}')
+    with pytest.raises(ValueError, match=r"unexpected SHA-256 for .*config\.json"):
+        native_factory(tmp_path)
 
 
 def test_native_positions_follow_cell_order_and_two_second_tubelet_offset():
