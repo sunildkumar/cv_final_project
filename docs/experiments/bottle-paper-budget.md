@@ -39,7 +39,7 @@ paired bootstrap draws of 30 validation scenes with replacement, RNG seed
 2026, with all windows of a scene kept together. Reuse the scene draws across
 seeds and arms, average seed-wise deltas before the percentile interval,
 and report sample SD across seeds. Results are conditional on selected
-checkpoints and reused validation scenes. 
+checkpoints and reused validation scenes.
 GPU scope is BS2 UUIDs recorded by the launch wrapper, with project and host
 locks and an enforced cutoff before 06:55 America/New_York on December 16,
 2026. Runs and outputs use unique directories. No paid work, data extraction
