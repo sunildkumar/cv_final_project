@@ -1,6 +1,6 @@
 # 2026-12-15 — Bottle paper tickets
 
-PR pending
+[Draft PR #91](https://github.com/sunildkumar/cv_final_project/pull/91)
 
 ## Work and tooling
 
@@ -30,8 +30,10 @@ or completed review of this change is recorded.
 ## Verification and evidence
 
 The development counts come from the streaming pilot and the fresh cohort
-counts come from the tracked collection audit. The initial draft passed
-ticket ordering, local Markdown links and anchors, and whitespace checks.
+counts come from the tracked collection audit. The isolated checkout passed
+ticket ordering, ablation IDs, local Markdown links and anchors, and
+whitespace checks. The staged and committed diffs contained four Markdown
+paths. The GitHub connector confirmed that PR #91 is open as a draft.
 No experiments, extraction, training, inference or held-out access took
 place.
 
