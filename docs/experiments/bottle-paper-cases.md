@@ -1,0 +1,84 @@
+# Qualitative bottle cases and blinded onset packet
+
+PAPER-03 asks what images accompany successes, errors, and rescues. The
+[protocol](bottle-paper-analysis-protocol.md) predeclares seed-2026 window
+decisions, a seeded sample of two cases per eligible stratum, and preference
+for distinct unused validation scenes. The two streaming strata instead
+use the three-seed ensemble's primary warning point. All joins use the
+1,429 matched validation windows and same replay as the [warning report](bottle-paper-warning.md).
+The fixed pair teacher receives its original current input with predicted
+or exact actual future, preserving the readout in rescue and counterexample
+strata. RGB frames come from the continuous v1 development video manifest.
+Video digests and matched exact window identities were verified.
+
+| Stratum | Eligible windows / attempts / scenes | Selected |
+| --- | ---: | ---: |
+| Correct causal fail | 247 / 80 / 29 | 2 |
+| Causal miss and fixed-teacher rescue | 70 / 41 / 22 | 2 |
+| Error persists on all four readouts | 51 / 35 / 19 | 2 |
+| Forecast false fail | 207 / 86 / 26 | 2 |
+| Forecast degrades correct current call | 94 / 63 / 25 | 2 |
+| Actual future degrades fixed-teacher prediction | 27 / 19 / 13 | 2 |
+| Missed streaming warning | 33 / 33 / 18 | 2 |
+| Streaming false alarm | 5 / 5 / 4 | 2 |
+
+All 16 selected cases span distinct scenes. The image sheet separates the
+two causal input boundaries from the two actual-future clip boundaries and
+the logged confirmation. It illustrates that isolated correct fail
+classifications can still miss a warning under the two-endpoint persistence
+rule. For example, scene 79 attempt 2 is correctly classified at frame 45
+by the standard seed-2026 pipelines, but its ensemble never issues before
+frame 51. In scene 89 attempt 3, the teacher predicts fail on the forecast
+and continue when shown the actual future, a counterexample to one-way
+rescue. These cases are illustrative and were deliberately selected by
+decision strata. No human review notes or adjudications are recorded.
+
+## Blinded visible onset
+
+PAPER-03a prepared the review cohort from the event and grasp-review
+inventories without using model scores. Thirteen clips were selected across
+13 scenes: 3 unrecovered misses, 3 tips, 2 off-target drops, 1 unstable
+placement, 1 successfully recovered miss, and 3 cases from the earlier
+grasp review's 13 linked validation entries. The two rarer failure strata
+and recovered validation stratum exhaust available examples. The ambiguity
+enrichment uses the prior review inventory and does not adjudicate its cases.
+
+The reviewer packet contains randomly ordered anonymized videos with
+absolute zero-based frame overlays, two independent blank ledgers and the
+visible onset rubric. Every clip matched the planned frame count and 20 Hz
+rate. Each reviewer records visible subtype, a frame or interval, ambiguity,
+occlusion, evidence and later recovery. The analyst-only unblinding map
+contains episode IDs, logged times and enrollment strata. Keep it outside
+the packet. After both reviews, compare availability, label and interval
+agreement, retain the raw annotations, and adjudicate before unblinding.
+No independent human review has been completed, so onset-relative lead,
+agreement and sensitivity to interval endpoints are pending. The alert
+ledger and thresholds are already fixed for computing those measures.
+
+## Reproduction and evidence
+
+On Bumbershoot2, use the locked CPU runtime documented in the
+[warning report](bottle-paper-warning.md). The blinded selection source
+is `163f9a2845f80b775112e7be8ded9670122888e9`. Use the case renderer
+on the analysis PR branch for the final formatted sheet. Set each output
+to a fresh absolute path.
+
+```bash
+root=/millcreek/home/sunil
+export CUDA_VISIBLE_DEVICES='' PYTHONPATH="$PWD/src" OMP_NUM_THREADS=1
+export UV_PROJECT_ENVIRONMENT="$root/.local/share/cv_final_project/s5-lightning-cu128"
+uv_bin="$root/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
+events="$root/cv-bottle-raw-events/outputs/events.json"
+plan="$root/cv-bottle-raw-cache/outputs/v1/plan.json"
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_cases \
+  "$events" "$plan" blind "$root/cv-bottle-cache-pilot/outputs/grasp/review.csv" "$BLIND_OUT"
+"$uv_bin" run --project training --locked --no-sync python -m cv_final_project.bottle_paper_cases \
+  "$events" "$plan" cases "$ANALYSIS_OUT" "$CASE_OUT"
+```
+
+The evidence root is
+`bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-analysis.9X5qm7/outputs/`.
+Reviewers use only `onset-163f9a2/reviewer-packet/`, also copied to the
+shared desktop workspace. The private map is its sibling
+`onset-163f9a2/analyst-unblinding.json`. The final contact sheet and cases
+manifest include score-derived strata and belong outside the blinded packet.

@@ -131,24 +131,26 @@ def blind_packet(args):
 
 
 def contact_sheet(items, videos, path):
-    cell_width, cell_height, header = 245, 190, 55
+    cell_width, cell_height, header = 245, 190, 76
     page = Image.new("RGB", (cell_width * 5, (cell_height + header) * len(items)), "white")
     draw = ImageDraw.Draw(page)
     font = ImageFont.truetype(FONT, 15)
     for i, item in enumerate(items):
         offset = i * (cell_height + header)
         episode = item["episode_id"]
-        title = (f'{item["stratum"]} | {episode} | target {item["target"]} | '
-                 f'current {item["predictions"]["current"]}, forecast {item["predictions"]["forecast"]}, '
-                 f'fixed predicted {item["predictions"]["fixed"]}, actual {item["predictions"]["actual"]}')
+        title = f'{item["stratum"].replace("_", " ").title()} | {episode} | target {item["target"]}'
+        predictions = item["predictions"]
+        readouts = (f'Current {predictions["current"]} | Forecast {predictions["forecast"]} | '
+                    f'Fixed head, predicted {predictions["fixed"]}, actual {predictions["actual"]}')
         draw.text((4, offset + 4), title, font=font, fill="black")
+        draw.text((4, offset + 24), readouts, font=font, fill="black")
         source = footage(videos[episode])
         t = item["endpoint"]
         frames = [t - 15, t, t + 25, t + 40, item["terminal_frame"]]
         labels = ("Current start", "Current end", "Future start", "Future end", "Logged confirmation")
         for j, (frame, label) in enumerate(zip(frames, labels, strict=True)):
             horizontal = j * cell_width
-            draw.text((horizontal + 4, offset + 29), f"{label} | {frame if frame >= 0 else 'n/a'}",
+            draw.text((horizontal + 4, offset + 49), f"{label} | {frame if frame >= 0 else 'n/a'}",
                       font=font, fill="black")
             if frame < 0:
                 continue

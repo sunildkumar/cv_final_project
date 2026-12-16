@@ -1,6 +1,9 @@
 """CPU fixtures for warning boundaries, landmark support, and case selection."""
 
 import numpy as np
+import pytest
+
+pytest.importorskip("torch")
 
 from cv_final_project.bottle_paper_cases import choose
 from cv_final_project.bottle_paper_metrics import (
