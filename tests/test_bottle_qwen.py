@@ -38,7 +38,10 @@ def test_invalid_and_timeout_stay_in_primary_denominator(tmp_path):
     script = load_script("summarize-bottle-qwen")
     rows = [{"position": position} for position in range(3)]
     responses = [
-        {"status": "valid", "raw": "continue", "prediction": "continue"},
+        {
+            "status": "valid", "raw": "continue", "prediction": "continue", "finish_reason": "stop",
+            "completion_token_ids": [9252, 248046], "visual_tokens": 512, "prompt_tokens": 686,
+        },
         {"status": "invalid", "raw": "", "prediction": None},
         {"status": "timeout", "raw": None, "prediction": None},
     ]
@@ -49,7 +52,10 @@ def test_invalid_and_timeout_stay_in_primary_denominator(tmp_path):
     (tmp_path / "finish.json").write_text(json.dumps(
         {"valid": 1, "invalid": 1, "timeout": 1, "elapsed_seconds": 3}
     ))
-    prediction, _, _ = script.read_ledger(tmp_path, rows)
+    prediction, audit, _ = script.read_ledger(tmp_path, rows)
+    assert audit["prediction_counts"] == {"continue": 1}
+    assert audit["visual_and_total_prompt_token_counts"] == {"512/686": 1}
+    assert audit["valid_responses_with_atypical_token_termination"] == 0
     assert prediction.tolist() == [0, 3, 3]
     matrix = script.scene_confusion(prediction, np.array([0, 1, 2]), np.array([0, 0, 0]), 1)
     _, recall, f1 = script.ratios(matrix.sum(axis=0))

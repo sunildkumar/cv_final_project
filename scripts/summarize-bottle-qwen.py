@@ -2,6 +2,7 @@
 """Score finished Qwen ledgers with the archived matched control predictions."""
 
 import argparse
+from collections import Counter
 from itertools import combinations
 import json
 from pathlib import Path
@@ -10,6 +11,8 @@ import numpy as np
 
 
 CLASSES = ("continue", "fail", "complete")
+LABEL_TOKENS = {"continue": 9252, "fail": 17854, "complete": 14311}
+EOS_TOKEN = 248046
 
 
 def ratios(counts):
@@ -50,9 +53,19 @@ def read_ledger(path, rows):
             raise ValueError(f"Inconsistent raw and parsed response: {path}, {row['position']}")
     if any(finish[key] != count for key, count in statuses.items()):
         raise ValueError(f"Inconsistent completion counts: {path}")
+    valid = [row for row in responses if row["status"] == "valid"]
     elapsed = np.array([row["latency_seconds"] for row in responses])
+    token_shapes = Counter(f"{row['visual_tokens']}/{row['prompt_tokens']}" for row in valid)
+    atypical = sum(
+        row["completion_token_ids"] != [LABEL_TOKENS[row["prediction"]], EOS_TOKEN]
+        or row["finish_reason"] != "stop"
+        for row in valid
+    )
     meta = {
         **statuses,
+        "prediction_counts": dict(Counter(row["prediction"] for row in valid)),
+        "visual_and_total_prompt_token_counts": dict(token_shapes),
+        "valid_responses_with_atypical_token_termination": atypical,
         "p50_latency_s": float(np.median(elapsed)),
         "p95_latency_s": float(np.quantile(elapsed, 0.95)),
         "wall_seconds": finish["elapsed_seconds"],
