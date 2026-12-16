@@ -1,5 +1,7 @@
 # 2026-12-15 — Bottle paper controls
 
+PR: [#92](https://github.com/sunildkumar/cv_final_project/pull/92)
+
 ## Work and tooling
 
 Codex planned PAPER-05a and PAPER-05 under the GPU orchestration skill,
@@ -7,7 +9,8 @@ with owner authorization for the two BS2 GPUs and the December 16 cutoff.
 
 ## Agent failures and corrections
 
-No run failures recorded at protocol freeze.
+The first written budget stated 129 updates per epoch. The remainder batch has
+19 windows, so the correct count is 130. Corrected the protocol before fitting.
 
 ## Human diagnosis and implementation
 
@@ -16,11 +19,15 @@ manual implementation is recorded at protocol freeze.
 
 ## Verification and evidence
 
-The [experiment report](../experiments/bottle-paper-controls.md) records the
-predeclared protocol. BS2 reported boot ID
+The [latest-frame](../experiments/bottle-paper-controls.md) and
+[matched-budget](../experiments/bottle-paper-budget.md) reports record the
+predeclared protocols. BS2 reported boot ID
 `6111700c-bb68-42ef-beca-9e1d14a7010d`, two RTX 4090s with 2 MiB memory each
 and no listed compute clients or live user tmux server at 03:34 UTC December
-16. Qualification is pending.
+16. Both eight-endpoint latest-frame smoke probes passed with the same
+1,617,278,464-byte peak allocation and bitwise replay of archived original
+pooling. Both smoke workers exited 0 and released their locks. Two extraction
+shards started at 03:39 UTC after individual re-admission.
 
 ## Remaining limitations
 

@@ -1,4 +1,4 @@
-# Bottle latest-frame and training-budget controls
+# How much does the supervised monitor depend on clip history?
 
 ## Protocol frozen before GPU work
 
@@ -36,28 +36,7 @@ and report per-class scores. This cohort supplies matched windows and has no
 prespecified full at-risk streaming replay population. The fixed-window
 comparison supplies no lead-time estimate.
 
-PAPER-05 tests a forecast objective against equally budgeted supervised
-backbone fitting using the real clips and the identical deployed architecture.
-Initialize identical direct spatial Transformer backbones within each seed.
-In stage one, fit both backbones for 20 epochs, with matched shuffle and batch
-size 256. The forecast arm uses MSE on the global embedding at t+40 frames,
-standardized by the training current statistics. The direct arm uses weighted
-cross-entropy on the horizon label with a temporary identical classifier head.
-Take the epoch-20 state for stage one in both arms. Record development
-validation MSE or macro-F1 during the corresponding fit. Discard the direct
-head, freeze the backbones and train a fresh identical head on current and
-transformed features for 20 epochs. Use identical initialization and shuffle
-for the two heads, with dropout 0.1. Select the earliest highest validation
-macro-F1 in stage two. Both stages use AdamW at 0.0003, weight decay 0.01,
-and 130 updates per epoch over 33,043 windows. Train at seeds 2026–2028 and
-record step counts, stage-specific trainable parameters, measured stage wall
-time, and peak CUDA allocation. Temporary direct-head compute and future
-target access differ by design. Compare with archived pipelines descriptively.
-The paired 05 fits use CUDA FP32 with TF32 disabled on BS2. A bounded smoke
-run takes one training and one validation batch through each stage with both
-objectives, verifies the fixed behavior and checks measured capacity.
-
-For each contrast, report macro-F1 across all windows and per seed. Use 2,000
+For each latest-frame versus contiguous-clip contrast, report macro-F1 across all windows and per seed. Use 2,000
 paired bootstrap draws of 30 validation scenes with replacement, RNG seed
 2026, with all windows of a scene kept together. Reuse the scene draws across
 seeds and arms, average seed-wise deltas before the percentile interval,
@@ -69,3 +48,67 @@ GPU scope is BS2 UUIDs recorded by the launch wrapper, with project and host
 locks and an enforced cutoff before 06:55 America/New_York on December 16,
 2026. Runs and outputs use unique directories. No paid work, data extraction
 outside the matched development cohort, or held-out scores are in scope.
+
+
+## Reproduction
+
+Use a clean checkout at `e86b8f30075cb33ab2775f38472133f55d43794a` on BS2 for
+feature extraction. Set `stage` to a fresh absolute result directory and
+set `source` to the full checkout hash. For each physical index and UUID shown
+below use a separate tmux pane. Review smoke receipts and worker termination
+before changing `smoke` to `extract` in both the argument and output path.
+
+```bash
+bash scripts/bottle-paper-worker.sh "$source" 0 GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6 smoke "$stage/smoke-0"
+bash scripts/bottle-paper-worker.sh "$source" 1 GPU-78f61f97-3526-216d-f682-95adf299afe8 smoke "$stage/smoke-1"
+```
+
+The classifier runner used `37829dea3df0ca8fb44b5bfe0968a366bc40637f` and the
+same locked training runtime as the archived CPU replication. Launch each
+fit in a separate session with CUDA hidden. For the contiguous arm include the
+archived run directory for replay. For the repeated arm use the two completed
+shards from the same `stage`. The runner verifies digests and complete,
+nonoverlapping matched positions before loading repeated-frame features.
+
+```bash
+set -a
+source ~/cv_final_project/.env
+set +a
+export PYTHONPATH="$PWD/src" PYTHONDONTWRITEBYTECODE=1 CUDA_VISIBLE_DEVICES=""
+export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/cv_final_project/s5-lightning-cu128"
+export OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
+export WANDB_ENTITY=cv-final-project WANDB_DISABLE_CODE=true WANDB_CONSOLE=off
+uv="$HOME/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
+raw="$HOME/cv-bottle-raw-cache/outputs/v1"
+pilot="$HOME/cv-bottle-stream-pilot/outputs/pilot"
+run() { "$uv" run --project training --locked --no-sync python -u -m cv_final_project.bottle_paper_fit "$raw" "$pilot" "$@"; }
+for seed in 2026 2027 2028; do
+    for arch in current direct; do
+        run "$stage/clip-$arch-$seed" clip "$arch" "$seed" \
+            --archived "$HOME/cv-bottle-matched-transformers/outputs/$arch-$seed"
+        run "$stage/latest-$arch-$seed" latest "$arch" "$seed" --repeat "$stage"
+    done
+done
+```
+
+Run the paired analysis at `cb933eb0e9c96f468915b78b98dc4dd12489a3ca` under
+the same training environment.
+
+```bash
+"$uv" run --project training --locked --no-sync python scripts/summarize-bottle-stream-seeds.py "$stage" \
+    --contrast latest-current clip-current --contrast latest-direct clip-direct
+```
+
+## Extraction qualification
+
+The receipt root is
+`/millcreek/home/sunil/cv-bottle-paper-controls-results-20261216` on BS2.
+Both smoke workers passed at `e86b8f3` on the two listed RTX 4090s. Both used
+PyTorch 2.11.0+cu128, Transformers 5.22.2, PyAV 15.1.0 and NumPy 2.5.5.
+Each board peaked at 1,617,278,464 allocated bytes. On four training and
+four validation endpoints per board, direct endpoint decoding matched the
+last decoded frame of the original clip, and the original spatial pooled
+features reproduced the released cache bit for bit. Two independently built
+repeated clips yielded equal pooled features, all finite. The largest absolute
+difference from real-clip pooling was 8.68868 on training and 8.75601 on
+validation. Both smoke directories retain all decoded-frame hashes.
