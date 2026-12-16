@@ -236,3 +236,9 @@ additional qualified boards. Additional processes on the same boards
 would exceed their measured memory capacity. The configured BS1 route
 remained unavailable, and the Floodcity boards remained outside
 production after their earlier failures.
+
+At the same checkpoint, the existing BS1 name resolved on Floodcity and
+Bumbershoot2. Both had an on-link route but failed to establish the known
+SSH connection, and both cached a failed neighbor entry for BS1. The
+configured VPN alias for Floodcity also timed out before SSH startup.
+There was no verified alternate path to the qualified BS1 devices.
