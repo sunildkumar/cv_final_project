@@ -1,6 +1,6 @@
 # SYN-R2 — Does predicting future embeddings help when XY labels are scarce?
 
-Owner: synthetic_rerun. Status: completed and scored. Parent: [SYN-R1](synthetic-single-clip.md) at 7afff0c. Keep this work on codex/synthetic-single-clip, separate from the manuscript.
+Owner: synthetic_rerun. Status: completed, scored and independently audited. Parent: [SYN-R1](synthetic-single-clip.md) at 7afff0c. Keep this work on codex/synthetic-single-clip, separate from the manuscript.
 
 ## Question and controls
 
@@ -60,7 +60,7 @@ The 50-label result applies to this synthetic distribution, this auxiliary weigh
 
 ### Artifact evidence
 
-The completed output is `/millcreek/home/sunil/cv-synthetic-label-efficiency/outputs/syn-r2-20261217`. It contains the seed manifests and their digests in `execution.json`, 24 fit histories and checkpoints, `selections.json`, the single `test-release.json` receipt, `test-predictions.npz`, `results.json`, `label-efficiency.png` and `label-efficiency-fits.png`. The test scores are stored in the sealed output. The W&B links show fit histories.
+The completed output is `/millcreek/home/sunil/cv-synthetic-label-efficiency/outputs/syn-r2-20261217`. It contains the seed manifests and their digests in `execution.json`, 24 fit histories and checkpoints, `selections.json`, the single `test-release.json` receipt, `test-predictions.npz`, `results.json`, `label-efficiency.png` and `label-efficiency-fits.png`. The test scores are stored in the sealed output. The W&B links show fit histories. An independent reviewer passed the code and artifact audit, checked all 12 seed-by-budget memberships and all 24 histories and digests, and reproduced the reported test scores, seed summaries and trajectory intervals.
 
 | Artifact | SHA-256 |
 | --- | --- |
@@ -71,7 +71,7 @@ The completed output is `/millcreek/home/sunil/cv-synthetic-label-efficiency/out
 
 ## Reproduction and launch
 
-The run used detached source commit `46b47bcf48688624f974db71f70e69f5e9866831`, plan SHA-256 `9e52688b4e77ad509e0b2a28d27979198780e73fccdd9733fa8a1dcc6d0b626e` and the locked R1 server runtime. The fit and test cache hashes and runtime lock SHA-256 are in the plan. Source observation and auxiliary vectors came from the sealed R1 development cache. Only training labels at the declared prefix are materialized for XY updates and metrics. Held-out validation uses all 2,500 labels at every budget.
+The run used detached source commit `46b47bcf48688624f974db71f70e69f5e9866831`, plan SHA-256 `9e52688b4e77ad509e0b2a28d27979198780e73fccdd9733fa8a1dcc6d0b626e` and the locked R1 server runtime. The fit and test cache hashes and runtime lock SHA-256 are in the plan. Source observation and auxiliary vectors came from the sealed R1 development cache. The cache loader checks shape and finiteness of the entire cached XY array as an integrity check. Only training labels at the declared prefix are materialized for XY updates and metrics. Coordinate normalization uses the fixed 79-pixel canvas scale. Held-out validation uses all 2,500 labels at every budget.
 
 The Bumbershoot2 worker acquired both project and host locks for RTX 4090 UUID `GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6` at 2026-12-17 14:24:11 UTC in tmux session `syn-r2`. The control directory is `/millcreek/home/sunil/cv-synthetic-label-efficiency/outputs/syn-r2-control`, with `worker.lease`, `worker.log` and `worker.sh`. The launcher SHA-256 is `8c49ba60fe6de79a4818fe0b51555332ddf502e59cbe988a0ccf9c74fe99b2b4`. The untracked data and artifacts are in sibling `syn-r2-20261217`. The worker attaches the GPU only after verifying the UUID, source, plan, prior exit and live occupancy under both locks.
 
