@@ -15,3 +15,5 @@ Does joint training lower three-second position error relative to direct regress
 ## Delivery
 
 Use one authorized idle Bumbershoot2 GPU after UUID, lock and occupancy checks, or server CPU if appropriate. Use a pinned remote Git checkout, separate output directory and durable tmux session. Preserve R1 artifacts. Record launch, checkpoint and score evidence, raw paths and reproduction commands in this report and the branch Agent Log. Deliver a paper-ready table and a line chart of test error vs labeled count (log x, actual count ticks, both models, seed variation), plus fit curves. Have outputs checked independently. No paper edits, external paid calls or merge.
+
+The run will fit all 24 configurations in the [frozen plan](synthetic-label-efficiency-plan.json). Each partial-budget XY stream uses independently shuffled passes through the fixed label bank. The last eight-example auxiliary batch in an epoch receives eight XY examples, and the next epoch picks up where that label stream left off. At 100% the XY and auxiliary batches reuse the same rows in original indexing.

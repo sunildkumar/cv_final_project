@@ -1,0 +1,19 @@
+{
+  "seed": [2026, 2027, 2028],
+  "budgets": [50, 250, 1250, 5000],
+  "batch_size": 128,
+  "epochs": 240,
+  "patience": 10,
+  "learning_rate": 0.001,
+  "weight_decay": 0.0001,
+  "auxiliary_weight": 0.1,
+  "development_cache_manifest_sha256": "b15f51c8074fef1b346a27e743250bf114f355fe9c0eaa013581d91bb78c35d6",
+  "test_cache_sha256": "c8dd01dfcaccf86ba661dd96d0c70e93dbffaa71721c9de80a6bdd19c69c097e",
+  "fit_runtime_lock_sha256": "213c96482edd8416986a445f6a25c7fb4c19b295c3c379640057b86f7db9e8e9",
+  "label_selection": "NumPy PCG64 permutation over original train order, nested prefixes",
+  "batch_order": "CPU torch randperm seeded by fit seed for auxiliary, fit seed plus 100000 for XY with shuffled passes cycled across epoch boundaries; same rows for both losses at full labels",
+  "checkpoint_selection": "earliest validation minimum mean Euclidean XY error in native pixels",
+  "bootstrap_draws": 10000,
+  "bootstrap_seed": 2026,
+  "primary_budget": 50
+}
