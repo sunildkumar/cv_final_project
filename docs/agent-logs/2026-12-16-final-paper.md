@@ -78,3 +78,7 @@ to restore the section; the restored source compiled successfully. Aditya
 then requested committing and pushing this draft to the existing paper PR
 for Sunil to review. No independent scientific verification by a human is
 recorded for this section.
+
+## Synthetic prediction figure
+
+Sunil requested an uncropped example with the largest three-second displacement. The synthetic agent checked the saved SYN-R1 targets and rendered test/000846 (9.807 px across frames 72–99) from the saved predictions. Codex checked the marker positions visually, added the reference and caption, and compiled the saved manuscript in the desktop editor. Selection was by displacement across 2,500 trajectories, independent of model error. No models were retrained.
