@@ -1,5 +1,7 @@
 # 2026-12-17 — Synthetic figure; separate review
 
+PR: [#99](https://github.com/sunildkumar/cv_final_project/pull/99)
+
 ## Work and tooling
 
 Codex added the linked figure to Section 2. The synthetic agent rendered archived forecasts for test/000846 and checked both Nemotron responses against the video hash and frame-99 target.
