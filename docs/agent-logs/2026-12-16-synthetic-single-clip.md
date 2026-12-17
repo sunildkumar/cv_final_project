@@ -23,3 +23,7 @@ The previous S5 campaign has evaluated these test trajectories. The current comp
 ## CPU qualification and launch
 
 The locked local suite passed with 363 passed and 76 skipped. A Torch-enabled CPU run on Bumbershoot2 passed all three focused tests, covering the inclusive auxiliary alignment, matched XY initialization, shared gradient, centroid orientation, and paired bootstrap. The existing pinned encoder runtime and preloaded V-JEPA2 revision were available. The ImageNet weight download was verified against the filename hash prefix and its full SHA-256 was recorded. Extraction startup was verified using the tmux session, process PID, project and host lock receipt, GPU UUID, utilization and completed cache progress. The fit continuation was staged in its own tmux session and uses an independent checkout.
+
+SYN-R1-review was an independent code review by Sol, assigned by the supervising agent. The review found no blocking issue with frame timing, split and trajectory pairing, model inputs, selection sealing, or fixed-checkpoint scoring. It noted that the ImageNet weight check is enforced by the launcher and that the fit CLI records the declared digest. No human verification is claimed.
+
+A separate development-fixture audit regenerated train/000000, train/002599, validation/000000 and validation/001846 from the pinned dataset configuration. Decoded frames 9, 36, 72 and 99 exactly matched the renderer output for all four trajectories. The frame-99 target XY matched the simulator within 1e-12 px. The audit used only development trajectories.

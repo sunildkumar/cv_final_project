@@ -20,7 +20,7 @@ The extraction lease on Bumbershoot2 uses one RTX 4090, UUID `GPU-e2e1e952-fb87-
 
 ## Reproduction
 
-Use the original manifests below and an empty output directory on the approved GPU host. The commands assume the same pinned encoder and fit checkouts. Run the extraction module from commit `506fb946a861ddf20db0d555b0c0a35ecddccdbe` and the fitting module from `62e4e0d`. The encoder runtime lock SHA-256 is `f6e60c32fcc744dc69b499b242f151e9c9090842bb99a846ce1f8d1944433fc7` and the fit runtime lock SHA-256 is `213c96482edd8416986a445f6a25c7fb4c19b295c3c379640057b86f7db9e8e9`. Both use PyTorch 2.11.0+cu128, torchvision 0.26.0+cu128 and Transformers 5.22.2. The fit environment uses W&B 0.31.2. The official ImageNet weight file SHA-256 is `f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec`.
+Use the original manifests below and an empty output directory on the approved GPU host. The commands assume the same pinned encoder and fit checkouts. Run the extraction module from commit `506fb946a861ddf20db0d555b0c0a35ecddccdbe` and the fitting module from `62e4e0d`. The encoder runtime lock SHA-256 is `f6e60c32fcc744dc69b499b242f151e9c9090842bb99a846ce1f8d1944433fc7` and the fit runtime lock SHA-256 is `213c96482edd8416986a445f6a25c7fb4c19b295c3c379640057b86f7db9e8e9`. Both use PyTorch 2.11.0+cu128, torchvision 0.26.0+cu128 and Transformers 5.22.2. The fit environment uses W&B 0.31.2. The launcher verifies the local ImageNet file in preflight and passes its digest to the fitting command for metadata. The fitting command does not itself authenticate that file. The official ImageNet weight file SHA-256 is `f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec`.
 
 Run each stage after acquiring the project and host locks for the approved UUID and checking occupancy inside the lease. Export `CUDA_VISIBLE_DEVICES` to that UUID and load the root project's W&B credential into the environment. Set `PYTHONPATH="$PWD/src"` in each source checkout.
 
@@ -38,6 +38,8 @@ uv run --locked --no-sync --project "$encoder_runtime" python -m \
   "$source_manifest" "$legacy_manifest" "$experiment_output"
 
 # Switch to the pinned fit checkout and refresh PYTHONPATH.
+printf '%s  %s\n' "$imagenet_sha" "$HOME/.cache/torch/hub/checkpoints/resnet18-f37072fd.pth" |
+  sha256sum --check -
 uv run --locked --no-sync --project "$fit_runtime" python -m \
   cv_final_project.synthetic_single_clip_fit fit \
   "$experiment_output" --imagenet-sha256 "$imagenet_sha"
