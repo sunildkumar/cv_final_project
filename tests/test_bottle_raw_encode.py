@@ -121,3 +121,25 @@ def test_rejects_wrong_source_identity(inputs):
         raw.encode_episode(row, Encoder(), output)
     assert decoded == []
     assert not output.exists()
+
+def test_repeated_latest_reads_only_inclusive_end_and_repeats_frames(inputs, monkeypatch):
+    row, _, _ = inputs
+    video, _, _, _ = raw._inputs(row)
+    ends = [15, 35, 75]
+
+    def read(_, ranges, frames_per_clip, *, intra_only):
+        assert intra_only and frames_per_clip == 1
+        assert ranges == [(end, end) for end in ends]
+        return np.asarray(ends, dtype=np.uint8).reshape(-1, 1, 1, 1, 1), row["video_sha256"]
+
+    class RepeatedEncoder(Encoder):
+        def token_batches(self, clips):
+            assert clips.shape == (raw.BATCH_SIZE, 1, raw.FRAMES, 1, 1)
+            np.testing.assert_array_equal(clips, np.repeat(clips[:, :, :1], raw.FRAMES, axis=2))
+            yield from super().token_batches(clips)
+
+    monkeypatch.setattr(raw, "_read_clips", read)
+    encoder = RepeatedEncoder()
+    tokens = np.stack(list(raw._encoded_tokens(video, ends, encoder, latest=True)))
+    assert encoder.batches == [[15, 35, 75, 75]]
+    np.testing.assert_array_equal(tokens, np.stack([_tokens(end) for end in ends]))

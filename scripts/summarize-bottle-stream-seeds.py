@@ -8,7 +8,6 @@ import numpy as np
 
 
 SEEDS = (2026, 2027, 2028)
-METHODS = ("direct", "transformer", "current")
 VALIDATION_WINDOWS = 1429
 MEMBERSHIP = ("row", "scene", "target")
 CLASS_ORDER = ("continue", "fail", "complete")
@@ -74,20 +73,21 @@ def _verify_scores(directory, observed):
             )
 
 
-def summarize(root):
-    reference = _load_validation(root / f"{METHODS[0]}-{SEEDS[0]}")
+def summarize(root, *, contrasts=(("transformer", "direct"), ("transformer", "current"))):
+    method_names = tuple(dict.fromkeys(method for contrast in contrasts for method in contrast))
+    reference = _load_validation(root / f"{method_names[0]}-{SEEDS[0]}")
     scenes, scene_indices = np.unique(reference["scene"], return_inverse=True)
     draws = np.random.default_rng(BOOTSTRAP_SEED).integers(
         len(scenes), size=(BOOTSTRAP_DRAWS, len(scenes)),
     )
     methods = {}
     bootstrap_scores = {}
-    for method in METHODS:
+    for method in method_names:
         per_seed = {}
         resampled = []
         for seed in SEEDS:
             directory = root / f"{method}-{seed}"
-            run = reference if (method, seed) == (METHODS[0], SEEDS[0]) else _load_validation(directory)
+            run = reference if (method, seed) == (method_names[0], SEEDS[0]) else _load_validation(directory)
             for key in MEMBERSHIP:
                 if not np.array_equal(run[key], reference[key]):
                     raise ValueError(f"{directory}: paired validation membership mismatch in {key}")
@@ -110,18 +110,19 @@ def summarize(root):
         bootstrap_scores[method] = np.stack(resampled)
 
     comparisons = {}
-    transformer_scores = methods["transformer"]["per_seed"]
-    for control in ("direct", "current"):
+    for treatment, control in contrasts:
+        treatment_scores = methods[treatment]["per_seed"]
         changes = {
-            str(seed): transformer_scores[str(seed)]["macro_f1"]
+            str(seed): treatment_scores[str(seed)]["macro_f1"]
             - methods[control]["per_seed"][str(seed)]["macro_f1"]
             for seed in SEEDS
         }
         # The same scene draw applies to every arm and seed before averaging seed differences.
-        bootstrap_changes = (bootstrap_scores["transformer"] - bootstrap_scores[control]).mean(axis=0)
-        comparisons[f"transformer_vs_{control}"] = {
+        bootstrap_changes = (bootstrap_scores[treatment] - bootstrap_scores[control]).mean(axis=0)
+        comparisons[f"{treatment}_vs_{control}"] = {
             "per_seed": changes,
             "mean": float(np.mean(list(changes.values()))),
+            "sample_sd": float(np.std(list(changes.values()), ddof=1)),
             "ci95": np.percentile(bootstrap_changes, [2.5, 97.5]).tolist(),
         }
 
@@ -137,10 +138,14 @@ def summarize(root):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("root", type=Path, help="Directory containing the nine method-seed outputs")
+    cli.add_argument("root", type=Path, help="Directory containing method-seed outputs")
+    cli.add_argument(
+        "--contrast", nargs=2, metavar=("TREATMENT", "CONTROL"), action="append",
+        help="Paired method names. May be specified multiple times.",
+    )
     args = cli.parse_args()
     try:
-        summary = summarize(args.root)
+        summary = summarize(args.root, contrasts=args.contrast) if args.contrast else summarize(args.root)
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         cli.error(str(exc))
     print(json.dumps(summary, indent=2, allow_nan=False))

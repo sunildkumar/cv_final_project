@@ -55,7 +55,7 @@ def _inputs(row):
     return video, ends, reuse, source
 
 
-def _encoded_tokens(video, ends, encoder):
+def _encoded_tokens(video, ends, encoder, *, latest=False):
     import torch
 
     if not ends:
@@ -66,8 +66,11 @@ def _encoded_tokens(video, ends, encoder):
     cuda = torch.device(encoder.device).type == "cuda"
     for start in range(0, len(ends), DECODE_CLIPS):
         selection = ends[start:start + DECODE_CLIPS]
-        bounds = [(end - FRAMES + 1, end) for end in selection]
-        clips, digest = _read_clips(video, bounds, FRAMES, intra_only=True)
+        frames = 1 if latest else FRAMES
+        bounds = [(end - frames + 1, end) for end in selection]
+        clips, digest = _read_clips(video, bounds, frames, intra_only=True)
+        if latest:
+            clips = np.repeat(clips, FRAMES, axis=2)
         if digest != video.sha256:
             raise ValueError(f"video sha256 mismatch: {video.path}")
         if len(clips) != len(selection):
