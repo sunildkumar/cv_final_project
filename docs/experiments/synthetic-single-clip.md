@@ -10,4 +10,10 @@ Compare a fine-tuned ImageNet ResNet18 with an XY MLP, a direct XY MLP over the 
 
 ## State and dependencies
 
-Implementation in progress. The current S5 source and legacy cache manifest hashes match the historical plan on shared Millcreek storage. The aligned future target requires new extraction. No run has launched.
+The S5 source and legacy cache manifest hashes match the historical plan on shared Millcreek storage. Extraction is underway. Fitting and test evaluation are pending.
+
+Both embedding MLPs use shared widths 512 and 256, GELU, and the same XY head and initial weights. The joint MLP adds a linear 1,024-output head. The frozen V-JEPA2 vectors are means over encoder tokens. Direct and joint use the same ordered split and seeded batch permutations. The CNN sees the native 80 × 80 last frame replicated to RGB with ImageNet channel normalization and uses the same MLP widths on its 512-dimensional pooled features. It differs from the embedding models in both temporal input and backbone. Persistence uses the intensity-weighted centroid of the rendered last frame.
+
+The auxiliary target is extracted for train and validation only. The test stage verifies the fixed selections against the full validation histories and checkpoint digests before opening the test cache. Test uses one forecast per trajectory and no test auxiliary targets. The visualization uses the first two examples in manifest order.
+
+The extraction lease on Bumbershoot2 uses one RTX 4090, UUID `GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6`. Its output and worker receipt are under `/millcreek/home/sunil/cv-synthetic-single-clip/outputs/syn-r1-20261216`. It started at 2026-12-17 04:38:47 UTC from extraction commit `506fb946a861ddf20db0d555b0c0a35ecddccdbe`. The manifest join verified all 10,000 unique source and cached trajectory identities before launch.
