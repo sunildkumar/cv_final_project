@@ -41,3 +41,7 @@ review. This PR introduces no new experiments.
 ## Single-file manuscript
 
 Sunil wrote the opening paragraph and chose the three approaches to introduce. Codex added their mathematical definitions and moved the eight section headings into main.tex at his request. Both saved copies matched and compiled successfully in the desktop LaTeX editor after consolidation.
+
+## Introduction and forecasting diagram
+
+Sunil revised the motivation, selected the three-panel diagram and requested a generic machine part. Codex generated the illustration with OpenAI image generation and edited the introduction, notation and caption. Sunil caught that the inline labels appeared unbolded despite successful compilation. Codex switched to the CVPR bold face, verified that LaTeX selected a distinct font and compiled the shared manuscript with the figure. The saved source and PNG matched the editor checkout byte for byte.

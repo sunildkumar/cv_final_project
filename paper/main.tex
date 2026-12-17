@@ -5,6 +5,11 @@
 \usepackage{booktabs}
 \usepackage[pagebackref,breaklinks,colorlinks,allcolors=blue]{hyperref}
 
+% Use \autoref{fig:...} for every figure so the full reference is clickable.
+
+% Use CVPR's 10-point bold face without the spacing of a section heading.
+\newcommand{\approachlabel}[1]{\noindent{\tenbf #1.}}
+
 \def\paperID{0000}
 \def\confName{CVPR}
 \def\confYear{2026}
@@ -20,33 +25,57 @@ TODO at the end
 \end{abstract}
 
 \section{Introduction}
+% todo add some citations to this section to lend some credibility
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/forecasting-approaches.png}
+    \caption{\textbf{Three approaches to event forecasting.}
+    (a) Direct prediction uses the current embedding alone.
+    (b) Joint prediction adds a future embedding as an auxiliary target.
+    (c) Two-stage prediction feeds both the current and predicted future
+    embeddings to the classifier.}
+    \label{fig:forecasting-approaches}
+\end{figure}
 
 For our final project, we were interested in understanding whether models can learn to predict future events from a live video stream. We provide the model with successive clips of a video and ask it to predict what will happen within a specified time horizon. Specifically, we investigate whether explicitly training a model to predict a representation of the future improves its ability to forecast events, compared to directly predicting those events from the observed video.
+
+Anticipating future events is particularly useful in settings where there is an opportunity to intervene. For example, consider a robot completing a long and relatively difficult task. Being able to predict that the robot will make a mistake or fail before it does could prevent damage to equipment in a manufacturing setting or the loss of fragile goods in an automated warehouse.
+
+One challenge in learning to anticipate such events is that the events themselves may be relatively sparse. While a video of a robot performing a task may contain hundreds of frames, it may contain only a single failure. However, every segment of the video for which subsequent footage is available provides an opportunity to learn how the scene evolves. We hypothesize that learning to predict future visual representations can help a model learn the underlying dynamics of a scene and, in turn, improve its ability to anticipate events.
 
 Formally, let \(x_t\) be the video clip ending at time \(t\) and
 \(z_t = E(x_t)\) its representation, or embedding, produced by a frozen
 video encoder \(E\). At each step, we predict an outcome \(y_{t,H}\)
 over the next \(H\) seconds. For example, will a robot complete its task,
-fail, or continue working during that interval? We compare three approaches.
+fail, or continue working toward its goal during that interval?
+\autoref{fig:forecasting-approaches} shows how the three approaches
+we compare use the same observed clip to forecast the outcome.
 
-\paragraph{Direct prediction.}
+\approachlabel{Direct prediction}
 We train a classifier to predict the outcome from the current clip embedding alone.
 \[
     \hat{y}_{t,H} = C_{\mathrm{direct}}(z_t).
 \]
 
-\paragraph{Joint prediction.}
-We train a shared model with two outputs, one for the outcome and one
-for the embedding of the clip ending at \(t+H\).
+\approachlabel{Joint prediction}
+Let \(F\) denote a model with two prediction heads that share a common
+representation of the current clip embedding \(z_t\). One head predicts
+the outcome \(\hat{y}_{t,H}\) over the next \(H\) seconds, and the other
+predicts the embedding \(\hat{z}_{t+H}\) of the clip ending at \(t+H\).
 \[
     (\hat{y}_{t,H}, \hat{z}_{t+H}) = F(z_t).
 \]
-During training, we compare \(\hat{z}_{t+H}\) with the embedding
-\(E(x_{t+H})\) of the actual future clip. We ask whether this additional
+We train both heads jointly using the observed outcome \(y_{t,H}\) and
+the embedding \(E(x_{t+H})\) of the actual future clip as targets.
+We ask whether this additional
 supervision helps the shared model learn which changes in the scene
 matter for the outcome.
 
-\paragraph{Two-stage prediction.}
+\approachlabel{Two-stage prediction}
+Joint prediction yielded little improvement over direct prediction in
+our initial experiments. This led us to ask whether the classifier
+would benefit from using the predicted future embedding as an input.
 We first train a predictor \(P\) to forecast the future embedding.
 We then train a classifier that takes both the current embedding and
 the predicted future embedding as inputs.
@@ -54,9 +83,15 @@ the predicted future embedding as inputs.
     \hat{z}_{t+H} = P(z_t), \qquad
     \hat{y}_{t,H} = C_{\mathrm{pair}}(z_t,\hat{z}_{t+H}).
 \]
-This lets us ask whether the classifier benefits from seeing the
-forecast itself. All three approaches use only video available by
+All three approaches use only video available by
 time \(t\) when making a prediction.
+
+We begin by testing whether a model can predict the future position of
+a moving object in synthetic videos. We then turn to robotic manipulation
+and ask whether a model can anticipate task failure from video alone.
+We find that our models can predict aspects of the future scene, such as
+where an object will be. Yet more accurate predictions of future embeddings
+do not consistently improve event forecasts.
 
 \section{Method}
 
