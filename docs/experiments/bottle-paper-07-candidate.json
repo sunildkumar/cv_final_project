@@ -1,0 +1,312 @@
+{
+  "schema_version": 1,
+  "status": "prerelease_candidate",
+  "qualification_role": "development",
+  "release": {
+    "fresh": "withheld",
+    "old_test": "sealed",
+    "authorization": null
+  },
+  "fresh_expectations": {
+    "scenes": 150,
+    "attempts_per_scene": 5,
+    "allow_access_before_owner_release": false,
+    "manifest_path": null
+  },
+  "development": {
+    "train_scenes": 700,
+    "validation_scenes": 30,
+    "matched_train": 33043,
+    "matched_validation": 1429,
+    "validation_causal_risk_endpoints": 1449,
+    "labels_sha256": "ddc860d77396267e76f31ee5fb1efac71f8a89a78974e96b9b64722362d36844",
+    "pooled_index_sha256": "7b95873b46fc4aa5c6acbe10a086537087fad8dd8f193c066d7b088229fae49f",
+    "raw_plan_sha256": "7f65a8a6b5df112d098ecb777cd06b5776863d6d54be7465d4fcf64fdc05dc60",
+    "events_sha256": "b1aa132168bea65c94ff803a619035cf4adb5e6d226eb1454abc28d3ae0ab85b"
+  },
+  "preprocessing": {
+    "camera": "Agentview",
+    "encoder": "facebook/vjepa2-vitl-fpc64-256",
+    "encoder_revision": "b3c1679b7c34d3255ef3547f27c7b226aefab26f",
+    "runtime_lock_sha256": "e551df019d89cb3c744a7c8fd061d56020af8f01283a7b6a5fe4c251652b3664",
+    "fps": 20,
+    "causal_frames": 16,
+    "first_endpoint": 15,
+    "stride_frames": 10,
+    "future_frames_after_endpoint": 40,
+    "pooling": "FP32 4x4 spatial cell averages and FP32 mean of the 16 saved cells",
+    "terminal_rule": "first logged terminal, recovery-aware, development 15 cm grasp rule"
+  },
+  "evaluation": {
+    "membership_keys": [
+      "scene",
+      "attempt",
+      "inclusive_endpoint"
+    ],
+    "classes": [
+      "continue",
+      "fail",
+      "complete"
+    ],
+    "undefined_class_f1": 0,
+    "primary_metric": "mean seed-wise three-class window macro-F1",
+    "primary_contrast": [
+      "matched_spatial_forecast_fresh_head",
+      "matched_spatial_direct"
+    ],
+    "secondary_contrast": [
+      "fit_audit_actual_future_teacher",
+      "fit_audit_current"
+    ],
+    "seeds": [
+      2026,
+      2027,
+      2028
+    ],
+    "bootstrap": {
+      "unit": "whole scene",
+      "shared_draws": 2000,
+      "seed": 2026,
+      "rng": "numpy.default_rng",
+      "percentiles": [
+        2.5,
+        97.5
+      ]
+    }
+  },
+  "candidate_arms": {
+    "majority": {
+      "decision": "continue",
+      "training_class_counts": [
+        19985,
+        8766,
+        4292
+      ]
+    },
+    "elapsed": {
+      "bin_frames": 20,
+      "prior_pseudocount": 30,
+      "decision": "inverse-prior adjustment"
+    },
+    "fit_audit_current": {
+      "source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c",
+      "epochs": [
+        19,
+        19,
+        19
+      ]
+    },
+    "fit_audit_actual_future_teacher": {
+      "source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c",
+      "epochs": [
+        20,
+        20,
+        20
+      ]
+    },
+    "matched_spatial_direct": {
+      "source": "715ab463a41e5648d3a9053159e1030f4454740c",
+      "epochs": [
+        13,
+        5,
+        18
+      ]
+    },
+    "matched_spatial_forecast_fresh_head": {
+      "source": "715ab463a41e5648d3a9053159e1030f4454740c",
+      "predictor_epochs": [
+        13,
+        10,
+        11
+      ],
+      "head_epochs": [
+        7,
+        6,
+        13
+      ]
+    },
+    "fit_audit_standard_mlp_forecast": {
+      "source": "c985a2fdf16d04d9517d74b2c2ad97a330626d1c",
+      "predictor_epochs": [
+        15,
+        15,
+        15
+      ],
+      "head_epochs": [
+        19,
+        19,
+        19
+      ],
+      "roles": [
+        "matched_window_baseline",
+        "causal_warning"
+      ]
+    }
+  },
+  "optional": {
+    "qwen": {
+      "decision": "proposed default, pending owner acceptance and fresh release",
+      "allow_model_specific_row_filter": false,
+      "invalid_response_policy": "count as errors on the full matched cohort",
+      "proposed_arms": [
+        {
+          "size": "0.8B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-0.8B",
+          "revision": "2fc06364715b967f1860aea9cf38778875588b17",
+          "development_run": "gpu3-0.8B-video-val-01"
+        },
+        {
+          "size": "2B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-2B",
+          "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+          "development_run": "gpu3-2B-video-val-01"
+        },
+        {
+          "size": "4B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-4B",
+          "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+          "development_run": "gpu1-4B-video-val-02"
+        },
+        {
+          "size": "9B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-9B",
+          "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+          "development_run": "gpu3-9B-video-val-01"
+        },
+        {
+          "size": "27B",
+          "mode": "video",
+          "checkpoint": "Qwen/Qwen3.5-27B",
+          "revision": "81a287ca484a5e71148f5beb7f367bb5286d70f9",
+          "development_run": "gpu3-27B-video-val-01"
+        },
+        {
+          "size": "4B",
+          "mode": "image",
+          "checkpoint": "Qwen/Qwen3.5-4B",
+          "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+          "development_run": "gpu1-4B-image-val-01"
+        }
+      ],
+      "inference_source": "ed838052b5150bd60444fe44c5135cecbfff84de",
+      "verification_source": "f75fca934b10486dc49c33bc1eecc4fe9b837c81",
+      "runner": {
+        "vllm": "0.17.1",
+        "precision": "BF16",
+        "tensor_parallel": 1,
+        "seed": 2026,
+        "temperature": 0,
+        "max_tokens": 8,
+        "timeout_seconds": 180,
+        "transport_retries": 0,
+        "task_prompt_sha256": "a3a70ea7fe5cfcb334e67d7767168b97c268439f99650608e7976ea6d147bd2b"
+      }
+    },
+    "standard_mlp_warning": {
+      "decision": "proposed default, pending owner acceptance",
+      "thresholds": {
+        "current": 0.75,
+        "forecast": 0.77,
+        "clock_silent": 2.0
+      },
+      "persistence_endpoints": 2,
+      "exact_consecutive_endpoint_gap_frames": 10,
+      "maximum_timely_lead_frames": 40,
+      "earlier_first_alert": "too_early; retain the first alert",
+      "known_terminal_risk": "include pre-confirmation endpoints, including after native end",
+      "censored_risk": "stop at the last observable native endpoint",
+      "timing_reference": "logged confirmation",
+      "membership": "common at-risk causal endpoints",
+      "primary_validation_budget_pct": 10,
+      "secondary_validation_budget_thresholds": {
+        "0": {
+          "current": 0.94,
+          "forecast": 0.91,
+          "clock_silent": 2.0
+        },
+        "5": {
+          "current": 0.84,
+          "forecast": 0.82,
+          "clock_silent": 2.0
+        },
+        "20": {
+          "current": 0.67,
+          "forecast": 0.71,
+          "clock_silent": 2.0
+        }
+      },
+      "landmarks_frames": [
+        15,
+        25,
+        45,
+        65
+      ],
+      "absolute_lead_secondary_seconds": [
+        0.5,
+        1
+      ]
+    },
+    "matched_budget_and_latest_frame": {
+      "decision": "proposed default matched-window controls, pending owner acceptance",
+      "run_groups": [
+        "clip-current",
+        "latest-current",
+        "clip-direct",
+        "latest-direct",
+        "direct-budget",
+        "forecast-budget"
+      ],
+      "fit_source": "37829dea3df0ca8fb44b5bfe0968a366bc40637f",
+      "summary_source": "b4fba74720eefbb5762c77f9c4ce0f0afed149a5",
+      "seeds": [
+        2026,
+        2027,
+        2028
+      ],
+      "extra_fresh_features": "PAPER-05a repeat t into 16 frames before a separate V-JEPA extraction; PAPER-05 reuses ordinary causal pooled features at inference",
+      "warning_scope": "exclude PAPER-05a from warning replay; individual extractions cover matched windows only"
+    }
+  },
+  "evidence_root": "bumbershoot2:/millcreek/home/sunil/cv-bottle-paper-freeze.Tpz9tb/outputs",
+  "evidence": {
+    "metadata_preflight": {
+      "file": "preflight-corrected.json",
+      "sha256": "f96eaa89f1dc6b59d4384efef9909c456b7c82367bf2d3415d67dc32c2bcdc20"
+    },
+    "train_normalizers": {
+      "file": "spatial-restore/train-normalizers.npz",
+      "sha256": "d95efeb748e2159891811bfe0b4cd3e8baa4754a830f88c3cb87a7d22048de74"
+    },
+    "cached_feature_replay": {
+      "file": "spatial-restore/results.json",
+      "sha256": "8640709cf35c66eaebd792d52cb091bbef855f2aaa322224e24b00012add3b4b"
+    },
+    "raw_to_score_development_trace": {
+      "file": "raw-development-trace-reverified.json",
+      "sha256": "e96c6f8d3c884712dfbdc41b07129563a951d5a509d4300dcce70b8e3ab2d879",
+      "verifier_source": "6059ee2eca4cdcee68b18135a53c3504df6838c7",
+      "reused_qualification_source": "e86b8f30075cb33ab2775f38472133f55d43794a",
+      "development_raw_clips": 8,
+      "matched_validation_trace_windows": 4,
+      "exact_replayed_validation_decisions": 24
+    },
+    "final_validation_dependencies": {
+      "file": "final-validation-receipts.json",
+      "sha256": "fc448bdf1064b1b58c6f6e781b7931d7ea276317c91ac8c55de026189b9e42a3",
+      "controls_pr_head": "ceee5393a2cd393f6491f9a0b519a5bfd2ccb1ec",
+      "qwen_pr_head": "b8003db18e86e63312bf13a51d1d8f3cb925dc81",
+      "qwen_summary_sha256": "5aff3642887678f1f5c65fc5b7027af10762c6e830e17eb9383fdaa92d3b3acd"
+    }
+  },
+  "pending_gates": [
+    "accept the planned role-aware assessment executor and hardware/runtime qualification",
+    "owner acceptance of the proposed default slate and its fixed operating points",
+    "seal source, artifact, enrollment and evaluator identities under the one-time protocol",
+    "explicit owner release of the 150-scene fresh cohort after accepting the freeze"
+  ],
+  "proposal_status": "default_slate_proposed_pending_owner_acceptance"
+}
