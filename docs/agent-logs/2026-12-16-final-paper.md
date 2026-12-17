@@ -1,6 +1,6 @@
 # 2026-12-16 — Final paper
 
-PR: [Final paper draft](https://github.com/sunildkumar/cv_final_project/pulls?q=is%3Apr+head%3Acodex%2Ffinal-paper)
+PR: [Final paper draft](https://github.com/sunildkumar/cv_final_project/pull/98)
 
 ## Work and tooling
 
@@ -26,7 +26,8 @@ order. Aditya's review and contributions to this draft have yet to be recorded.
   creating the worktree.
 - Compared all 17 copied paper files byte for byte with the saved working copy.
 - Ran `tectonic main.tex` from `paper/` in the new worktree. Tectonic built an
-  ignored `main.pdf` successfully.
+  ignored `main.pdf` successfully, including after the saved introduction was
+  refreshed from the original checkout.
 - Checked the staged paths for scope. `git diff --cached --check` flagged
   existing whitespace in the saved manuscript, section stubs, and the vendored
   bibliography style. Kept those files byte-identical to their saved sources.
