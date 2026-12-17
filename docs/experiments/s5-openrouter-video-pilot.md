@@ -175,7 +175,7 @@ uv run --locked python scripts/run_openrouter_s5.py outputs/openrouter-s5-test
 
 The same command resumes that directory. Use `--prepare-only` to encode and
 inspect test clip `test/000102` without sending a request. The first launch
-used a detached worker on the Mac. The sweep remains pending.
+used a detached worker on the Mac. The completed sweep is reported below.
 
 A quota lookup later stopped the worker with `RemoteDisconnected`. The run
 resumed from 662 saved results after broadening transient quota-check recovery
@@ -211,3 +211,52 @@ The results come from the local run protocol above with 4,096 reasoning
 tokens, 8,192 total completion tokens, data seed 2026, and order seed 42.
 The snapshot SHA-256 is `06b78f9e6ac38353c969f824832b1bf7278f98689a9b4e944757de82a3e4ccc0`. Raw provider responses
 and videos remain in the local run directory.
+
+### Completed held-out sweep
+
+The local worker finished on December 3, 2026. Both routes returned terminal
+records for all 2,500 S5 test IDs with data seed 2026, request-order seed 42,
+and the same observed-video prompt and token caps as the December 1 snapshot.
+The recorded runner matches the tracked runner at
+`f0134d913b63aa5c0d9b07f3b54f6b217c1b9308` byte for byte. A scored response
+contains finite numeric coordinates in the final JSON answer. Error is the
+mean Euclidean distance from the predicted to the true center at +3 s, in
+native pixels. The paired mean uses the same 2,349 valid clips for both routes.
+
+| Free route | Terminal records | Scored | Coverage | Mean error (px) | Paired mean (px) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nemotron 3.5 Super VL | 2,500 | 2,498 | 99.92% | 28.4591 | 28.0200 |
+| Nemotron 3 Nano Omni 30B-A3B | 2,500 | 2,351 | 94.04% | 25.0302 | 25.0129 |
+
+Nano Omni averaged 3.0071 px lower error on the common scored clips. All
+terminal records have HTTP status 200. Super VL had two unscored `stop`
+responses. Nano Omni had 147 unscored `stop` responses and two unscored
+`error` responses. Neither the route-wide nor the paired means estimate errors
+for clips missing a valid coordinate. This is one sweep on this synthetic
+test split. Provider-internal video sampling and serving settings were
+unmeasured. The earlier Gemma quota failures and paid-route probe remain
+outside the free sweep.
+
+The aggregate audit read the 5,000 local terminal records, checked exactly
+one row per route and test ID, matched each result hash to the retained MP4
+bytes, and checked matching target coordinates across routes. It parsed the
+retained final answer, recomputed each numeric error against the local
+target, and reconstructed both route summaries and the shared-ID means.
+It also confirmed that all 1,980 interim rows match their final records for
+targets, predictions, errors, HTTP status and finish reason. This audit used
+existing artifacts and made no new API requests.
+
+Local evidence is in `outputs/openrouter-s5-test.3knqe1/` in the originating
+worktree. The retained protocol and summaries identify the sweep; response
+payloads and videos remain local. The result-directory digest is SHA-256 over
+one UTF-8 line per terminal result, sorted by filename, containing its file
+SHA-256, two ASCII spaces, its basename, and an LF newline.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| `protocol.json` | `6068c6ea5d3d701095bb446f4602101f301d4b73be3a98ee88cd8973e2f41623` |
+| `runner.py` | `505238aa59dbeba239f701a9159d0c77ca259afce071f10d987d3e73cf67348a` |
+| `results/` terminal record digest | `be4d9f336bbe0d9d4430594c5ce8840d26172b0ba6cd9c319d9523bb9c3eb0fb` |
+| `summary-super-vl.json` | `c3b02890d20d41c2005d1104c6fd6e48f232eeaee57c686a2c221f97ffcfb855` |
+| `summary-nano-omni.json` | `f334e6f2c48bf18b0e9d8dc1283b1fb4a9a6be7cc95fc7c9bc94a461a35cbe7c` |
+| `worker.log` | `cf954ed579ce11e42f422d3405b7162eea73e86df41d0c4f8045361f8ab9cff8` |

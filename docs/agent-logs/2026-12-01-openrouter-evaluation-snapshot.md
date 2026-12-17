@@ -38,6 +38,27 @@ code review has been recorded.
 
 ## Remaining limitations
 
-The sweep remains in progress. The free daily quota limits throughput.
-The published snapshot covers 938 paired predictions, and provider defaults
-govern internal frame sampling. The paid probe measured one request.
+The December 1 snapshot covers 938 paired predictions. The completed audit
+covers 2,349 paired predictions. Provider defaults govern internal frame
+sampling, and excluded predictions limit how broadly to read the scored-only
+means. The paid probe measured one request.
+
+## December 16 completion audit
+
+Sunil requested integration of the completed sweep. Codex worked in a separate
+checkout pinned to the PR head and recovered the final counts and errors from
+local artifacts. It verified test membership and uniqueness, hash agreement
+across records and retained clip bytes, answer parsing, coordinate-based
+errors, both summaries and overlap, and the existing interim snapshot against
+all corresponding local terminal records. The previous in-progress status
+described the snapshot date and is now qualified as historical. No requests
+were sent, and no new human verification or code review has been recorded.
+
+The first local test attempt hit the sandbox cache restriction; the accessible
+offline cache then lacked a locked wheel. The suite was retried in an isolated
+temporary environment with the normal uv cache.
+
+[Completed sweep, aggregate evidence and artifact digests](../experiments/s5-openrouter-video-pilot.md#completed-held-out-sweep)
+
+The retry passed 171 tests with 20 skipped using
+`make test PYTEST_ARGS="-q --tb=short"` with CUDA hidden.
