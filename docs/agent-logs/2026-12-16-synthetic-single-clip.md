@@ -27,3 +27,9 @@ The locked local suite passed with 363 passed and 76 skipped. A Torch-enabled CP
 SYN-R1-review was an independent code review by Sol, assigned by the supervising agent. The review found no blocking issue with frame timing, split and trajectory pairing, model inputs, selection sealing, or fixed-checkpoint scoring. It noted that the ImageNet weight check is enforced by the launcher and that the fit CLI records the declared digest. No human verification is claimed.
 
 A separate development-fixture audit regenerated train/000000, train/002599, validation/000000 and validation/001846 from the pinned dataset configuration. Decoded frames 9, 36, 72 and 99 exactly matched the renderer output for all four trajectories. The frame-99 target XY matched the simulator within 1e-12 px. The audit used only development trajectories.
+
+## Completed experiment verification
+
+Extraction completed 5,000 training and 2,500 validation clips. The separate fit worker reacquired the two locks and ran the direct, joint and ResNet18 fits. Their best validation epochs were 40, 43 and 5. Their final epochs were 50, 53 and 15. W&B synced all three training and validation histories. The sealed test evaluator ran once and exited with status 0. The GPU showed no worker process and both locks were independently available after completion.
+
+Sol independently audited the raw files from Bumbershoot2. The audit reproduced all four test errors and the 10,000-draw paired bootstrap and verified artifact digests, trajectory identities, test separation, and the validation checkpoints and stopping rules. The detailed [experiment report](../experiments/synthetic-single-clip.md) records scores, run links and artifact identities. The first visualization used a light target marker that was hard to distinguish in the legend. A separate zoomed rendering from the existing test frames and predictions uses an outlined ground-truth star and preserves the original scoring artifacts.
