@@ -49,3 +49,32 @@ Sunil revised the motivation, selected the three-panel diagram and requested a g
 ## Drawer experiment and references
 
 Sunil drafted and revised the robotics motivation and chose the failure-labeling focus. Codex extracted six frames from scene 180, attempts 0 and 4, added the comparison and citations, and documented the onset definition. The manuscript and figure files matched the saved editor checkout before upload.
+
+## Synthetic section draft — December 17
+
+Aditya supplied screenshots of Sunil's agent's synthesis and requested a
+Section 2 draft based on `docs/experiments/synthetic-single-clip.md`.
+Codex read the outline, introduction, and existing robotics section and
+edited `paper/main.tex` in place. The report is absent from this paper
+branch; Codex read it directly from the fetched
+`origin/codex/synthetic-single-clip` branch, alongside the matching model
+definition and existing S5 data documentation. No branches were merged.
+
+The draft uses the matched direct/joint single-clip comparison and includes
+the four-row baseline table, horizon, units, split sizes, auxiliary-target
+overlap, paired interval, and single-seed/reused-test limitations. It treats
+the screenshot's label-efficiency experiment as a proposal, not a completed
+result. Historical VLM scores with different input and coverage conditions
+were omitted from the matched table. No agent-introduced manuscript error
+was observed during this edit. The initial attempt to read the experiment
+report from the local branch failed; reading the fetched experiment branch
+resolved the missing source.
+
+The desktop editor's `compile_latex_document` returned success for the saved
+`paper/main.tex`. `git diff --check` passed before this log update. Reported
+numbers were checked against the experiment report; raw predictions and
+model training were not rerun. After an accidental undo, Aditya asked Codex
+to restore the section; the restored source compiled successfully. Aditya
+then requested committing and pushing this draft to the existing paper PR
+for Sunil to review. No independent scientific verification by a human is
+recorded for this section.
