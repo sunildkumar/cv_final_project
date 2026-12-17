@@ -8,6 +8,9 @@ format remain undecided.
 [Course project requirements](https://www.sainingxie.com/cv-fall2026/project/)
 and [agent instructions](AGENTS.md).
 
+The [paper results guide](docs/paper-results/README.md) links experiment results,
+protocols, and source reports across the project.
+
 See the [continuous bottle forecasting backlog](docs/bottle-forecasting-backlog.md) for proposed experiments and evaluation criteria.
 
 For research planning and approved GPU coordination, invoke
