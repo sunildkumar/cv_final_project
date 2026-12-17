@@ -244,6 +244,96 @@ To evaluate anticipation, we compared predictions
 made strictly before the estimated onset with those from successful
 attempts.
 
+\section{Does predicting future visual representations help?}
+
+The drawer task raised a challenge for evaluating anticipation: an
+eventual timeout and the visible mistake leading to it can occur at
+different times. We therefore turned to a bottle-placement task in the
+same simulator, where object state and contact provide explicit event
+definitions. We asked whether predicting how the scene will evolve
+helps distinguish an approaching failure from successful progress.
+For example, similar clips of the robot holding a bottle might precede
+an upright placement or a tip. Our hypothesis was that a predicted
+future representation could expose cues useful for distinguishing
+these outcomes. Following the limited benefit of joint supervision in
+the synthetic experiment, we tested the two-stage approach introduced
+earlier: train a future-embedding predictor, then give its output to an
+outcome classifier.
+
+\approachlabel{Data generation and event definitions}
+Using the same fixed policy, we collected attempts to place a wine
+bottle upright on a cabinet. We varied initial scenes and policy
+sampling, with additional action-noise conditions, and kept all five
+attempts from each scene in the same split.
+
+The development cohort
+contained 700 training scenes and 30 separate validation scenes,
+giving 3,500 and 150 attempts, respectively.
+We continued recording beyond LIBERO's native success signal when
+needed to assess the placement after release.
+
+The completion requirement was defined as
+the bottle to be upright, supported by the cabinet, released, and
+stable at the assessment two seconds after release. On the other hand, failure events
+included a missed grasp with no later confirmed lift, a confirmed tip,
+an off-target drop, or an unstable placement. We assigned these labels
+using the simulator's records of object positions and contacts. The
+model itself saw only video, without access to these records or the
+robot's action commands. A failure could become visible before it met
+our confirmation criteria. For example, a bottle might begin leaning
+before it was labeled as tipped. A prediction made before confirmation
+could therefore detect a failure already underway, rather than warn
+before its first visible signs.
+
+\approachlabel{Continuous forecasting task}
+At each decision time, the monitor received the latest 16 Agentview
+frames at 20 Hz, advancing by ten frames between decisions. It predicted
+the first terminal event in the following 40 frames: \emph{fail},
+\emph{complete}, or \emph{continue} if the full two-second interval
+was observed without either event. We made predictions only while the
+attempt was still in progress, stopping before the first confirmed
+failure or completion. If both occurred at the same frame, we assigned
+the failure label.
+
+When an attempt reached its time limit without a confirmed outcome,
+we used only the footage available up to that limit. A timeout alone
+did not count as failure. If the recording ended before we could
+determine a window's two-second target, we left that window unlabeled.
+To compare models on the same examples, we also required footage for
+the future clip ending exactly two seconds after each decision.
+These requirements left 33,043 training windows and 1,429 validation
+windows. The monitor made decisions at regular intervals throughout
+each attempt; it did not need to know when the bottle would be released.
+
+\approachlabel{Current, predicted-future, and actual-future inputs}
+We encoded each clip with frozen V-JEPA 2 and compared three conditions
+that differed in the information given to the classifier. First, a
+current-only classifier predicted the event from the observed embedding,
+providing a baseline without an explicit forecast of the future.
+Second, in the two-stage model, a predictor first learned
+to reconstruct the embedding two seconds ahead using training-only
+standardization and embedding MSE. We then froze this predictor and
+trained a fresh classifier on the current and predicted embeddings
+with inverse-frequency-weighted cross-entropy, testing whether the
+forecast added useful information for predicting the event.
+Third, an actual-future oracle received the current embedding and the
+embedding of the real future clip. This comparison asked how much
+future footage could help if it were available. The oracle could not
+be used as a live monitor, since it saw frames beyond the decision
+time. The first two conditions used only footage available by that time.
+
+To distinguish forecasting from additional spatial information or
+model capacity, we also compared direct and two-stage spatial
+Transformers with the same deployed architecture. Both received the
+current global embedding and a $4\times4$ grid of pooled current
+features. Direct training optimized event classification end to end;
+two-stage training optimized future-embedding MSE before fitting the
+classifier. This pair matched inference capacity, while the forecast
+model received an additional training stage.
+
+
+% Results, ablations, and interpretation to follow.
+
 \section{Discussion}
 
 \section{Conclusion}

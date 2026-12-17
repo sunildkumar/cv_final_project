@@ -78,3 +78,29 @@ to restore the section; the restored source compiled successfully. Aditya
 then requested committing and pushing this draft to the existing paper PR
 for Sunil to review. No independent scientific verification by a human is
 recorded for this section.
+
+## Bottle question and methods draft — December 17
+
+Aditya requested only the question/hypothesis and methods for Section 4,
+following the outline and the narrative style of the existing experiments.
+Codex reread the manuscript and outline and checked the bottle collection,
+continuous cache, streaming pilot, forecast, and matched Transformer reports.
+The draft connects the drawer timing problem to simulator-confirmed bottle
+events, explains the two-stage hypothesis, and documents event definitions,
+causal windows, matched cohorts, model inputs, training, and evaluation.
+Results and interpretation are left for subsequent work. Existing sections
+were preserved. No experiment or held-out access was performed.
+
+The first wording referred to earlier release-aligned analyses not described
+in the manuscript. Codex removed that reference during review so the
+transition depends only on the visible paper narrative. The initial draft
+compiled successfully in the desktop editor; the revised saved version was
+also compiled successfully. Aditya reviewed the prose, requested clearer
+explanations of simulator labels, event timing, incomplete recordings, and
+the three model conditions, and edited the section directly. Codex applied
+the requested wording changes and preserved Aditya's removal of the training
+and evaluation paragraph so Sunil can align it with his chosen results.
+Aditya then requested committing and pushing Section 4 to the paper PR.
+Two trailing spaces were removed after `git diff --check` flagged them.
+No experiments or independent human verification of the scientific claims
+were performed as part of these prose revisions.
