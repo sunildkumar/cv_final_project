@@ -19,3 +19,7 @@ On Bumbershoot2, the S5 source and cache manifests matched the published SHA-256
 ## Remaining limitations
 
 The previous S5 campaign has evaluated these test trajectories. The current comparison uses one seed.
+
+## CPU qualification and launch
+
+The locked local suite passed with 363 passed and 76 skipped. A Torch-enabled CPU run on Bumbershoot2 passed all three focused tests, covering the inclusive auxiliary alignment, matched XY initialization, shared gradient, centroid orientation, and paired bootstrap. The existing pinned encoder runtime and preloaded V-JEPA2 revision were available. The ImageNet weight download was verified against the filename hash prefix and its full SHA-256 was recorded. Extraction startup was verified using the tmux session, process PID, project and host lock receipt, GPU UUID, utilization and completed cache progress. The fit continuation was staged in its own tmux session and uses an independent checkout.

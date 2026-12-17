@@ -17,3 +17,35 @@ Both embedding MLPs use shared widths 512 and 256, GELU, and the same XY head an
 The auxiliary target is extracted for train and validation only. The test stage verifies the fixed selections against the full validation histories and checkpoint digests before opening the test cache. Test uses one forecast per trajectory and no test auxiliary targets. The visualization uses the first two examples in manifest order.
 
 The extraction lease on Bumbershoot2 uses one RTX 4090, UUID `GPU-e2e1e952-fb87-773e-ce18-ef4b1fe0acb6`. Its output and worker receipt are under `/millcreek/home/sunil/cv-synthetic-single-clip/outputs/syn-r1-20261216`. It started at 2026-12-17 04:38:47 UTC from extraction commit `506fb946a861ddf20db0d555b0c0a35ecddccdbe`. The manifest join verified all 10,000 unique source and cached trajectory identities before launch.
+
+## Reproduction
+
+Use the original manifests below and an empty output directory on the approved GPU host. The commands assume the same pinned encoder and fit checkouts. Run the extraction module from commit `506fb946a861ddf20db0d555b0c0a35ecddccdbe` and the fitting module from `62e4e0d`. The encoder runtime lock SHA-256 is `f6e60c32fcc744dc69b499b242f151e9c9090842bb99a846ce1f8d1944433fc7` and the fit runtime lock SHA-256 is `213c96482edd8416986a445f6a25c7fb4c19b295c3c379640057b86f7db9e8e9`. Both use PyTorch 2.11.0+cu128, torchvision 0.26.0+cu128 and Transformers 5.22.2. The fit environment uses W&B 0.31.2. The official ImageNet weight file SHA-256 is `f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec`.
+
+Run each stage after acquiring the project and host locks for the approved UUID and checking occupancy inside the lease. Export `CUDA_VISIBLE_DEVICES` to that UUID and load the root project's W&B credential into the environment. Set `PYTHONPATH="$PWD/src"` in each source checkout.
+
+```bash
+s5=/millcreek/home/sunil/cv_final_project/outputs
+source_manifest="$s5/s5-acceleration.dzDskd/videos/manifest.json"
+legacy_manifest="$s5/s5a-parallel-cache.tZTdk0/cache/embeddings/manifest.json"
+encoder_runtime=/millcreek/home/sunil/cv-task3-cache/encoder-cu128
+fit_runtime=/millcreek/home/sunil/cv-task3-pilot/server
+imagenet_sha=f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec
+
+# Set experiment_output to a new, empty output directory.
+uv run --locked --no-sync --project "$encoder_runtime" python -m \
+  cv_final_project.synthetic_single_clip extract \
+  "$source_manifest" "$legacy_manifest" "$experiment_output"
+
+# Switch to the pinned fit checkout and refresh PYTHONPATH.
+uv run --locked --no-sync --project "$fit_runtime" python -m \
+  cv_final_project.synthetic_single_clip_fit fit \
+  "$experiment_output" --imagenet-sha256 "$imagenet_sha"
+
+read -r selection_sha _ < <(sha256sum "$experiment_output/selections.json")
+uv run --locked --no-sync --project "$fit_runtime" python -m \
+  cv_final_project.synthetic_single_clip_fit score "$experiment_output" \
+  --source "$source_manifest" --legacy "$legacy_manifest" --seal-sha256 "$selection_sha"
+```
+
+The output directory contains the worker scripts and receipts. In the run directory, `extract-worker.sh` has SHA-256 `5e3b39d2dead01d4a4c13530e27a9d632fd6184cbe70e5457f6b09780394553c` and `fit-worker.sh` has SHA-256 `acd88cf1d39d6abe987b0fbcd08c26d7e25f06dfabbde742ed302bde3e246185`. The fit worker is waiting for extraction to exit successfully and will hold the same two locks after a fresh occupancy check. It uses a separate immutable checkout.
