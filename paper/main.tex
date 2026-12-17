@@ -15,7 +15,7 @@
 \def\confYear{2026}
 \title{Working Title}
 \author{Sunil Kumar \qquad Aditya Jain\\
-NYU Advanced Computer Vision \quad Fall 2026 \quad Agent Track}
+NYU Computer Vision \quad Fall 2026 \quad Agent Track}
 
 \begin{document}
 \maketitle
@@ -93,11 +93,84 @@ We find that our models can predict aspects of the future scene, such as
 where an object will be. Yet more accurate predictions of future embeddings
 do not consistently improve event forecasts.
 
-\section{Method}
+\section{Can we learn to predict the future in a simple and controlled environment?}
+% TODO: Describe the synthetic motion task and compare three-second position
+% errors for persistence, the single-frame CNN, and the direct and joint MLPs.
+% Waiting on new experimental results - Sunil is rerunning them with different archs
+% to make them more consistent with our narrative. Initial experiment used our arches that
+% were inconsistent with what we expected.
 
-\section{Dataset}
+\section{Can We Anticipate Robotic Failures?}
 
-\section{Experiments}
+After establishing that we could forecast simple motion from video, we
+wanted to study a more complex task. We initially considered predicting
+events in televised sports, such as goals in soccer. However, we had
+difficulty finding enough footage for which we could establish clear
+usage rights. We therefore turned to simulated robotics.
+
+We used LIBERO~\cite{liu2023libero}, a benchmark for robotic manipulation,
+to record a simulated robot performing tasks. The robot's policy was
+based on \(\pi_0\), a vision-language-action model introduced by
+Black et al.~\cite{black2025pi0}. We used a checkpoint distributed by
+LeRobot that had already been fine-tuned on LIBERO~\cite{lerobotPi0Libero}.
+We kept the policy weights fixed throughout data collection.
+Simulation allowed us to repeat each task from
+the same initial conditions and record the positions of the robot and
+surrounding objects throughout each attempt.
+
+After preliminary experiments across nine tasks, we focused on Kitchen
+Scene~4 in the LIBERO-10 suite (task index~3)~\cite{liberoTaskMap}
+to study its failure modes in greater detail. The robot must place a
+bowl in the cabinet's bottom drawer and close it.
+\autoref{fig:drawer-attempts} shows how two attempts from the same
+starting scene can lead to different outcomes.
+
+% Source: task3-moderate/scene-0180, attempts 0 and 4, 20 Hz.
+\begin{figure}[!ht]
+    \centering
+    \small
+    \setlength{\tabcolsep}{2pt}
+    \newcommand{\drawerframe}[2]{\includegraphics[width=.31\columnwidth]{figures/drawer-180-#1-#2.png}}
+    \begin{tabular}{@{}ccc@{}}
+        5 s & 10 s & Final frame \\
+        \drawerframe{0}{100} & \drawerframe{0}{200} & \drawerframe{0}{233} \\
+        \drawerframe{4}{100} & \drawerframe{4}{200} & \drawerframe{4}{520}
+    \end{tabular}
+    \caption{\textbf{Two attempts from the same initial scene.}
+    \textbf{Top row (success).} The bowl lies flat at 10 seconds, and the
+    robot closes the drawer at 11.65 seconds.
+    \textbf{Bottom row (timeout).} The tilted bowl obstructs the drawer,
+    which remains open when the 26-second time limit expires.}
+    \label{fig:drawer-attempts}
+\end{figure}
+
+\approachlabel{Data generation}
+To generate a diverse set of successful and unsuccessful trajectories, we
+varied both the initial conditions of the simulation and the actions
+executed by the robot. In our first dataset, we introduced Gaussian noise
+to the translational and rotational components of the actions predicted
+by the policy, leaving the gripper commands unchanged. We generated five
+trajectories from each of 200 initial scenes, resulting in 1,000
+trajectories, of which 674 were successful and 326 timed out.
+
+\approachlabel{Task definition and labeling}
+We asked whether a model watching the robot could anticipate a failure
+before it became visible. A timeout tells us that the robot did not
+finish the task, but the mistake that led to it may have occurred
+several seconds earlier. We used Gemini 3.8 Flash~\cite{deepmind2026gemini38flash}
+to estimate failure onset from the full recording of each timed-out attempt.
+We defined onset as the earliest visible error that led to failure,
+excluding errors from which the robot recovered.
+We obtained an estimated failure onset for 286 of the 326 timeouts and
+excluded the remaining 40. Given video through time \(t\), we trained
+our models to predict whether failure would have begun by \(t+H\).
+The label remains positive after onset. Trajectories that LIBERO marked
+as successful contain no failure onset under this definition, even if
+the robot made and corrected an error. We therefore assigned negative
+labels to all clips from these trajectories without additional annotation.
+To evaluate anticipation, we compared predictions
+made strictly before the estimated onset with those from successful
+attempts.
 
 \section{Discussion}
 
@@ -107,9 +180,8 @@ do not consistently improve event forecasts.
 
 \section*{Individual Contributions}
 
-% Uncomment both lines once references.bib contains your first citation.
-% \bibliographystyle{ieeenat_fullname}
-% \bibliography{references}
+\bibliographystyle{ieeenat_fullname}
+\bibliography{references}
 
 \clearpage
 \appendix

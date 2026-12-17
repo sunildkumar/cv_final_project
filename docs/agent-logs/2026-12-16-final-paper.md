@@ -45,3 +45,7 @@ Sunil wrote the opening paragraph and chose the three approaches to introduce. C
 ## Introduction and forecasting diagram
 
 Sunil revised the motivation, selected the three-panel diagram and requested a generic machine part. Codex generated the illustration with OpenAI image generation and edited the introduction, notation and caption. Sunil caught that the inline labels appeared unbolded despite successful compilation. Codex switched to the CVPR bold face, verified that LaTeX selected a distinct font and compiled the shared manuscript with the figure. The saved source and PNG matched the editor checkout byte for byte.
+
+## Drawer experiment and references
+
+Sunil drafted and revised the robotics motivation and chose the failure-labeling focus. Codex extracted six frames from scene 180, attempts 0 and 4, added the comparison and citations, and documented the onset definition. The manuscript and figure files matched the saved editor checkout before upload.
