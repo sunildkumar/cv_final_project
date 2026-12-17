@@ -82,3 +82,5 @@ recorded for this section.
 ## Synthetic prediction figure
 
 Sunil requested an uncropped example with the largest three-second displacement. The synthetic agent checked the saved SYN-R1 targets and rendered test/000846 (9.807 px across frames 72–99) from the saved predictions. Codex checked the marker positions visually, added the reference and caption, and compiled the saved manuscript in the desktop editor. Selection was by displacement across 2,500 trajectories, independent of model error. No models were retrained.
+
+The synthetic agent verified both archived Nemotron responses for test/000846 against the video hash and frame-99 target. Codex checked the title-free plot and compiled the revised source. No new inference was needed.
