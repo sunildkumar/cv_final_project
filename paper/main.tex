@@ -19,14 +19,56 @@ NYU Advanced Computer Vision \quad Fall 2026 \quad Agent Track}
 TODO at the end 
 \end{abstract}
 
-\input{sections/01_introduction}
-For our final project, we were interested in understanding if models can learn to predict future events from a streaming video. Given access to 
-\input{sections/03_method}
-\input{sections/04_dataset}
-\input{sections/05_experiments}
-\input{sections/06_discussion}
-\input{sections/07_conclusion}
-\input{sections/02_related_work}
+\section{Introduction}
+
+For our final project, we were interested in understanding whether models can learn to predict future events from a live video stream. We provide the model with successive clips of a video and ask it to predict what will happen within a specified time horizon. Specifically, we investigate whether explicitly training a model to predict a representation of the future improves its ability to forecast events, compared to directly predicting those events from the observed video.
+
+Formally, let \(x_t\) be the video clip ending at time \(t\) and
+\(z_t = E(x_t)\) its representation, or embedding, produced by a frozen
+video encoder \(E\). At each step, we predict an outcome \(y_{t,H}\)
+over the next \(H\) seconds. For example, will a robot complete its task,
+fail, or continue working during that interval? We compare three approaches.
+
+\paragraph{Direct prediction.}
+We train a classifier to predict the outcome from the current clip embedding alone.
+\[
+    \hat{y}_{t,H} = C_{\mathrm{direct}}(z_t).
+\]
+
+\paragraph{Joint prediction.}
+We train a shared model with two outputs, one for the outcome and one
+for the embedding of the clip ending at \(t+H\).
+\[
+    (\hat{y}_{t,H}, \hat{z}_{t+H}) = F(z_t).
+\]
+During training, we compare \(\hat{z}_{t+H}\) with the embedding
+\(E(x_{t+H})\) of the actual future clip. We ask whether this additional
+supervision helps the shared model learn which changes in the scene
+matter for the outcome.
+
+\paragraph{Two-stage prediction.}
+We first train a predictor \(P\) to forecast the future embedding.
+We then train a classifier that takes both the current embedding and
+the predicted future embedding as inputs.
+\[
+    \hat{z}_{t+H} = P(z_t), \qquad
+    \hat{y}_{t,H} = C_{\mathrm{pair}}(z_t,\hat{z}_{t+H}).
+\]
+This lets us ask whether the classifier benefits from seeing the
+forecast itself. All three approaches use only video available by
+time \(t\) when making a prediction.
+
+\section{Method}
+
+\section{Dataset}
+
+\section{Experiments}
+
+\section{Discussion}
+
+\section{Conclusion}
+
+\section{Related Work}
 
 \section*{Individual Contributions}
 
@@ -36,5 +78,6 @@ For our final project, we were interested in understanding if models can learn t
 
 \clearpage
 \appendix
-\input{sections/08_agent_log}
+\section{Agent Log}
+
 \end{document}

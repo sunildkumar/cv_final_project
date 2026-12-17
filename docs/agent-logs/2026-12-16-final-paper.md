@@ -37,3 +37,7 @@ order. Aditya's review and contributions to this draft have yet to be recorded.
 The manuscript is a work in progress. The build checks LaTeX compilation.
 The manuscript's claims, figures, and final Agent Log appendix still require
 review. This PR introduces no new experiments.
+
+## Single-file manuscript
+
+Sunil wrote the opening paragraph and chose the three approaches to introduce. Codex added their mathematical definitions and moved the eight section headings into main.tex at his request. Both saved copies matched and compiled successfully in the desktop LaTeX editor after consolidation.

@@ -1,5 +1,7 @@
 # LaTeX report
 
+Write all sections and the appendix directly in `main.tex`. Add bibliography entries to `references.bib`.
+
 Build from this directory with `tectonic main.tex` or, with TeX Live and
 `latexmk` installed, `latexmk -pdf main.tex`. The build writes `main.pdf`.
 
