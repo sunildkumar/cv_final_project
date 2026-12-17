@@ -11,13 +11,22 @@ This backlog covers proposed work under the streaming protocol. Earlier experime
 selected clips relative to a known release and classified placement stability.
 They answer a narrower question and do not count as completed streaming experiments.
 
-## Active tickets and queue
+## Paper priorities
+
+The [paper tickets](experiments/bottle-paper-tickets.md) now set the work
+priority. Development data scaling is paused. The fresh 150-scene held-out
+evaluation is last, after validation work, a frozen evaluation plan and
+explicit release. The ticket list covers planning only. See the
+[literature review](bottle-literature.md) for the rationale for the approved
+temporal controls and visible-onset review.
+
+## Earlier tickets and queue
 
 | Ticket | Status and owner | Scope and acceptance checks |
 | --- | --- | --- |
 | F2 result reporting | Complete. Horizons agent. | Replay the three saved CPU probability archives on identical H40 validation windows. Verify unit-mean weights and their exact permutations, and publish per-seed F1, both paired scene intervals, reconstruction metrics and W&B links. |
 | E6 predictor transfer | Complete. Physical agent and root. | Monitor the qualified CPU V-JEPA comparison through completion. Confirm released mask slot 0, native-forward parity, frozen state, matched validation membership and recorded results for random, frozen and fine-tuned arms before closing. |
-| Scale3 monitoring | Running. Scale3 agent and root. | Reconcile worker receipts and completed parts against the fixed development plan. Require the validated sealed merge with 3,000 training and 300 validation scenes and five attempts per scene before closing collection. |
+| Scale3 monitoring | Paused in the paper queue. | Reconcile worker receipts and completed parts against the fixed development plan. Require the validated sealed merge with 3,000 training and 300 validation scenes and five attempts per scene before closing collection. |
 | [C2c future tipping and support probes](experiments/bottle-future-events.md) | Complete. Horizons agent. | Held fixed the readouts and validation rows. All four forecasts improved cabinet-support balanced accuracy by about 20 points. Tipping balanced-accuracy intervals included zero. |
 | I8 single-rollout embedding trajectory | Completed. Trajectory agent. | Select one eligible validation video before projection. Fit a common PCA on training currents only. Plot past, current, matched actual futures and matched predicted futures with time direction, and verify video, checkpoint, endpoints and projection. |
 | [C1b broader trajectory diagnostics](experiments/bottle-trajectory-cohort.md) | Complete. Trajectory agent. | Compare time-matched within- and between-scene distances and visualize the fixed cohort of 22 successful scenes and five tip failures. |
@@ -34,7 +43,7 @@ They answer a narrower question and do not count as completed streaming experime
 - [x] [Horizon and failure subtype comparisons](experiments/bottle-horizons.md) · No clear forecast gain at any of five horizons. Miss recall improved at two seconds with lower overall failure precision.
 - [x] [Frozen physical probes](experiments/bottle-physical.md) · Future position recovery improved substantially. Tilt remained difficult.
 - [x] [Spatial outputs](experiments/bottle-spatial.md) · Predicted grid +0.87 F1 points over duplicate current, interval −0.31 to +2.05.
-- [ ] [Expanded development data](experiments/bottle-scale3.md) · Verify 3,000 training and 300 validation scenes before new fits.
+- [ ] [Expanded development data](experiments/bottle-scale3.md) · Paused. If resumed, verify 3,000 training and 300 validation scenes before new fits.
 
 **Matched spatial comparison complete.** The two-second forecast advantage did not hold consistently across seeds.
 Use the first confirmed pre-release miss without a later lift. The held-out test scenes remain sealed.
@@ -67,7 +76,7 @@ event. If footage ends early without a confirmed event, leave the target unknown
 A known event can establish the label even when the actual future clip is missing.
 Track that case separately for oracle comparisons.
 
-## Execution order
+## Earlier execution order
 
 **Evaluate the existing cache before encoding any more video.** Start with the
 2 s pairs already available in training and validation scenes. Align cached
