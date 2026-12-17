@@ -157,23 +157,6 @@ substantially outperformed the last-frame baselines. Direct prediction
 reduced error by approximately 66\% relative to persistence. The
 ResNet-18 comparison changes both the backbone and temporal context,
 so it cannot attribute the difference to video history alone.
-In \autoref{fig:synthetic-predictions}, both V-JEPA 2 models correctly
-predict that the object will move down and to the left, but underestimate
-how far it will move to the left.
-For comparison, we also asked two vision-language models (VLMs),
-Nemotron 3.5 Super VL and Nemotron 3 Nano Omni, to predict the same
-coordinates.
-
-\begin{figure}[!ht]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/synthetic-predictions.png}
-    \caption{\textbf{Three-second position forecasts.}
-    The image shows the last frame the models see. The orange cross marks
-    the object's center in this frame. The star marks its true center
-    three seconds later, and the other symbols show the models' predictions.}
-    \label{fig:synthetic-predictions}
-\end{figure}
-
 Joint prediction gave nearly identical accuracy: joint minus direct
 error was $+0.0036$ pixels, with a paired 95\% trajectory-bootstrap
 interval of $[-0.0274,+0.0349]$ pixels from 10,000 resamples.
