@@ -1,6 +1,6 @@
 # 2026-12-16 — Paper results index
 
-PR pending.
+PR [#96](https://github.com/sunildkumar/cv_final_project/pull/96).
 
 ## Work and tooling
 
@@ -29,7 +29,8 @@ No human implementation or review is recorded for this change.
 A Python audit resolved 156 repository-relative links and heading anchors
 and confirmed coverage of all 102 tracked Markdown experiment reports on
 main at `2b27ea4`. The completed OpenRouter table was checked against the
-merged report from PR #37. No experiment,
+merged report from PR #37. The locked CPU suite ran with
+`make test PYTEST_ARGS=-q` and finished with 362 passed and 74 skipped. No experiment,
 model fit, server operation, or holdout access was performed for the
 indexing work.
 
