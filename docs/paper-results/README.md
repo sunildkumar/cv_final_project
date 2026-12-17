@@ -2,6 +2,8 @@
 
 The [bottle results index](index.md) covers release-aligned placement studies and continuous failure and completion forecasting on LIBERO Goal 2. The [earlier results index](early.md) covers synthetic forecasting, LIBERO collection and grouped forecasting, Task 3 monitoring, representation audits, and the three-task pilot.
 
+The [experiment timeline](experiment-timeline.md) lists the pilots, sweeps, failures, and outcomes in approximate execution order.
+
 The [paper queue](../experiments/bottle-paper-tickets.md) and [literature map](../bottle-literature.md) record the research plan and the sources behind it.
 
 ## Results to start with
