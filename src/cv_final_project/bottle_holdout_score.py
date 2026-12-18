@@ -57,9 +57,9 @@ def confusion_draws(draws, y, prediction, scene):
     tp = np.diagonal(matrices[:, :, :3], axis1=1, axis2=2)
     assigned = matrices.sum(1)[:, :3]
     actual = matrices.sum(2)
-    precision = np.divide(tp, assigned, out=np.zeros_like(tp), where=assigned > 0)
-    recall = np.divide(tp, actual, out=np.zeros_like(tp), where=actual > 0)
-    f1 = np.divide(2 * tp, actual + assigned, out=np.zeros_like(tp), where=actual + assigned > 0)
+    precision = np.divide(tp, assigned, out=np.zeros_like(tp, dtype=float), where=assigned > 0)
+    recall = np.divide(tp, actual, out=np.zeros_like(tp, dtype=float), where=actual > 0)
+    f1 = np.divide(2 * tp, actual + assigned, out=np.zeros_like(tp, dtype=float), where=actual + assigned > 0)
     return matrices, np.column_stack((f1.mean(1), f1, precision, recall))
 
 
@@ -80,7 +80,7 @@ def score_arms(draws, y, scene, arms):
     contrasts = {}
     for first, second in (("spatial_forecast", "spatial_direct"), ("oracle", "current"),
                           ("forecast", "current"), ("clip-current", "latest-current"),
-                          ("clip-direct", "latest-direct"), ("forecast-budget", "direct-budget")):
+                          ("clip-direct", "latest-direct"), ("forecast-budget", "direct-budget"), ("4B-video", "4B-image")):
         if first in samples and second in samples:
             contrasts[f"{first}_minus_{second}"] = measure(samples[first] - samples[second])
     return {"arms": summaries, "contrasts": contrasts,
@@ -229,6 +229,96 @@ def episodes_from_index(events, index):
     return rows
 
 
+def verify_assessment(stage, freeze, release, index, events, labels):
+    plan = json.loads((stage / "plan.json").read_text())
+    if (plan["role"] != "assessment" or plan["freeze_sha256"] != digest(freeze)
+            or plan["release_sha256"] != digest(release)
+            or index["role"] != "assessment" or index["plan_sha256"] != digest(stage / "plan.json")):
+        raise ValueError("feature plan is not tied to the released assessment")
+    derived, coverage = build_labels(events, index, role="assessment")
+    if set(labels) != set(derived):
+        raise ValueError("assessment label schema differs")
+    for key, value in derived.items():
+        np.testing.assert_array_equal(labels[key], value)
+    register = json.loads((stage / "roster.json").read_text())
+    matched = np.flatnonzero((labels["target"] >= 0) & (labels["future"] >= 0))
+    if len(register) != len(matched):
+        raise ValueError("assessment roster size differs")
+    for position, row in zip(matched, register, strict=True):
+        episode = index["episodes"][labels["episode"][position]]
+        for key in ("scene", "end", "target", "current", "future"):
+            if row[key] != int(labels[key][position]):
+                raise ValueError(f"roster {key} differs")
+        if row["episode_id"] != episode["episode_id"] or row["video_sha256"] != episode["video_sha256"]:
+            raise ValueError("roster episode identity differs")
+    for directory in ("pooled", "repeated"):
+        folder = stage / directory
+        metadata = json.loads((folder / "index.json").read_text())
+        if directory == "repeated" and metadata["roster_sha256"] != digest(stage / "roster.json"):
+            raise ValueError("repeated-frame roster differs")
+        for rep in metadata["representations"].values():
+            path = folder / rep["path"]
+            if not path.is_file() or path.is_symlink() or digest(path) != rep["sha256"]:
+                raise ValueError("feature bytes differ from extraction index")
+            array = np.load(path, mmap_mode="r", allow_pickle=False)
+            if array.shape != tuple(rep["shape"]) or array.dtype != np.float32:
+                raise ValueError("feature shape or dtype differs")
+    return coverage
+
+
+def aggregate_qwen(output, stage, supervised, ledgers):
+    register = json.loads((stage / "roster.json").read_text())
+    summary = read_receipt(supervised / "summary.json")
+    if summary["roster_sha256"] != digest(stage / "roster.json"):
+        raise ValueError("supervised and Qwen roster identities differ")
+    final = read_receipt(supervised / "final.json")
+    if digest(supervised / "rows.npz") != final["rows.npz"]:
+        raise ValueError("supervised rows changed")
+    with np.load(supervised / "rows.npz") as data:
+        mask = data["matched"]
+        target, scene = (data[key][mask] for key in ("target","scene"))
+        draws = SceneSummary(data["scene_ids"])
+        np.testing.assert_array_equal(draws.weights, data["scene_weights"])
+        arms = {name: data[name].argmax(2) for name in ("spatial_direct","spatial_forecast","oracle")}
+    names = ("0.8B-video","2B-video","4B-video","9B-video","27B-video","4B-image")
+    for name, path in zip(names, ledgers, strict=True):
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        decisions = []
+        for row, expected in zip(rows, register, strict=True):
+            for key in ("scene","attempt","end","target"):
+                if row[key] != expected[key]:
+                    raise ValueError(f"Qwen {name} roster key differs: {key}")
+            predicted = row["prediction"]
+            if predicted not in (*CLASSES, None):
+                raise ValueError("unknown Qwen response")
+            decisions.append(CLASSES.index(predicted) if predicted is not None else 3)
+        arms[name] = np.array([decisions])
+    result = score_arms(draws, target, scene, arms)
+    result["roster_sha256"] = summary["roster_sha256"]
+    result["input_sha256"] = {name: digest(path) for name,path in zip(names,ledgers,strict=True)}
+    write_once(output, result)
+
+
+def freeze_plan(output, h1, h3, dev):
+    _, prior, controls = evidence()
+    dev_receipt = read_receipt(dev / "final.json")
+    for name, expected in dev_receipt.items():
+        if digest(dev / name) != expected:
+            raise ValueError("development replay result differs")
+    candidate = Path("docs/experiments/bottle-paper-07-candidate.json")
+    document = json.loads(candidate.read_text())
+    from .bottle_paper_intake import canonical_sha256
+    source = subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip()
+    write_once(output, dict(schema_version=1, source=source, candidate_sha256=digest(candidate),
+                           candidate_canonical_sha256=canonical_sha256(document),
+                           training_lock_sha256=digest(Path("training/uv.lock")),
+                           development_replay_sha256=digest(dev / "final.json"),
+                           h1_plan_sha256=digest(h1), h3_plan_sha256=digest(h3),
+                           h1_plan=json.loads(h1.read_text()), h3_plan=json.loads(h3.read_text()),
+                           evidence={"preflight":PREFLIGHT_SHA,"controls":FINAL_SHA,"normalizers":NORMALIZERS_SHA},
+                           protocol=document, numpy=np.__version__, torch=str(torch.__version__)))
+
+
 def development_inputs():
     from .bottle_paper_preflight import POOLED, EVENTS, PILOT
     from .bottle_paper_fit import repeated_features
@@ -237,7 +327,8 @@ def development_inputs():
     with np.load(ROOT / PILOT / "labels.npz") as archive:
         labels = dict(archive)
     rows = np.flatnonzero(~labels["train"])
-    all_matched = np.flatnonzero((labels["target"] >= 0) & (labels["future"] >= 0))
+    from .bottle_paper_cache import load_cohort
+    _, _, all_matched = load_cohort(ROOT / POOLED.parent, ROOT / PILOT)
     spatial, _ = repeated_features(ROOT / CONTROLS, all_matched)
     spatial = spatial[~labels["train"][all_matched]]
     return index, events, labels, rows, ROOT / POOLED, spatial
@@ -245,14 +336,25 @@ def development_inputs():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("development", "assessment"))
+    p.add_argument("mode", choices=("development", "assessment", "freeze", "qwen"))
     p.add_argument("output", type=Path)
     p.add_argument("--stage", type=Path)
     p.add_argument("--freeze", type=Path)
     p.add_argument("--release", type=Path)
+    p.add_argument("--h1-plan", type=Path)
+    p.add_argument("--h3-plan", type=Path)
+    p.add_argument("--development", type=Path)
+    p.add_argument("--supervised", type=Path)
+    p.add_argument("--qwen-ledgers", type=Path, nargs=6)
     args = p.parse_args()
     torch.set_num_threads(2)
     torch.set_float32_matmul_precision("highest")
+    if args.mode == "qwen":
+        aggregate_qwen(args.output, args.stage, args.supervised, args.qwen_ledgers)
+        return
+    if args.mode == "freeze":
+        freeze_plan(args.output, args.h1_plan, args.h3_plan, args.development)
+        return
     files, prior, controls = evidence()
     if args.mode == "development":
         index, events, labels, rows, pooled, repeat = development_inputs()
@@ -261,7 +363,7 @@ def main():
         release = read_receipt(args.release)
         if (freeze["source"] != subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
                 or release["freeze_sha256"] != digest(args.freeze)
-                or release["scenes"] != list(range(760, 910))):
+                or release["scenes"] != list(range(760, 910)) or not release.get("authorization")):
             raise ValueError("assessment release does not bind frozen source and fresh membership")
         args.output.mkdir()
         write_once(args.output / "started.json", dict(freeze_sha256=digest(args.freeze),
@@ -271,6 +373,7 @@ def main():
         events = json.loads((args.stage / "events.json").read_text())
         with np.load(args.stage / "labels.npz") as archive:
             labels = dict(archive)
+        coverage = verify_assessment(args.stage, args.freeze, args.release, index, events, labels)
         rows = np.arange(len(labels["target"]))
         repeat = np.load(args.stage / "repeated/spatial.npy", mmap_mode="r")
     meta = annotate_rows(labels, events, index, rows)
@@ -296,6 +399,12 @@ def main():
     for key in ("current","forecast","clock"):
         decisions[key] = decisions[key][:,matched]
     summary = score_arms(draws, meta["target"][matched], meta["scene"][matched], decisions)
+    summary["support"] = dict(attempts=len(episodes), scenes=len(draws.scenes), causal=len(matched),
+                              matched_attempts=len(np.unique(meta["episode"][matched])),
+                              matched_scenes=len(np.unique(meta["scene"][matched])))
+    if args.mode == "assessment":
+        summary["coverage"] = coverage
+        summary["roster_sha256"] = digest(args.stage / "roster.json")
     warning, ledger = warnings(meta, episodes, {"current": arrays["current"][:,:,1].mean(0),
                                      "forecast": arrays["forecast"][:,:,1].mean(0), "clock": clock[:,1]}, draws)
     landmarks = landmark_table(meta, episodes, causal, draws)
