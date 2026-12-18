@@ -1,6 +1,6 @@
 # 2026-12-18 — Related work
 
-PR: pending; writing branch based on PR #102.
+PR: [#103 — Draft Related Work for the final paper](https://github.com/sunildkumar/cv_final_project/pull/103), targeting the writing branch in PR #102.
 
 ## Work and tooling
 
