@@ -94,19 +94,24 @@ def _coverage():
     return {label: {"matched": 0, "missing_future": 0} for label in CLASSES}
 
 
-def build_labels(events: dict, pooled: dict, horizon_frames: int = FUTURE_OFFSET):
+def build_labels(events: dict, pooled: dict, horizon_frames: int = FUTURE_OFFSET, *, role="development"):
     """Return pooled row indices, targets and an audit of their eligibility.
 
     Align by episode and exact clip endpoint. Observations strictly precede
     the first terminal event, including when it occurs after native rollout.
     With no event, observations and known horizons end at the native boundary.
     """
+    if role not in ("development", "assessment"):
+        raise ValueError("unknown labeling role")
+    splits = SPLITS if role == "development" else ("assessment",)
+    if role == "assessment" and pooled.get("role") != role:
+        raise ValueError("expected explicit assessment cache role")
     if type(horizon_frames) is not int or horizon_frames <= 0:
         raise ValueError("horizon must be a positive integer frame count")
     if (type(events.get("schema_version")) is not int or events["schema_version"] != 1
-            or events.get("role") != "development" or events.get("candidate_only") is not True
+            or events.get("role") != role or events.get("candidate_only") is not True
             or events.get("fps") != FPS or events.get("grasp_detector") != asdict(DETECTOR)):
-        raise ValueError("expected the 15 cm development event inventory")
+        raise ValueError("expected the 15 cm event inventory for the requested role")
     if (type(pooled.get("schema_version")) is not int or pooled["schema_version"] != 1
             or pooled.get("frames_per_clip") != FRAMES or pooled.get("stride_frames") != STRIDE_FRAMES):
         raise ValueError("expected the continuous pooled cache grid")
@@ -119,15 +124,15 @@ def build_labels(events: dict, pooled: dict, horizon_frames: int = FUTURE_OFFSET
     if cached.keys() != annotated.keys():
         raise ValueError("event inventory and pooled cache episode registers differ")
 
-    scene_splits = {split: set() for split in SPLITS}
+    scene_splits = {split: set() for split in splits}
     scenes, videos = {}, {}
     trajectories = []
     rows_by_episode = {}
     outcomes = {}
     offset = 0
-    event_counts = {split: Counter() for split in SPLITS}
-    censoring = {split: Counter() for split in SPLITS}
-    outcome_coverage = {split: {} for split in SPLITS}
+    event_counts = {split: Counter() for split in splits}
+    censoring = {split: Counter() for split in splits}
+    outcome_coverage = {split: {} for split in splits}
     for index, (episode_id, cache) in enumerate(cached.items()):
         annotation = annotated[episode_id]
         group = _string(cache, "group_id")
@@ -136,8 +141,9 @@ def build_labels(events: dict, pooled: dict, horizon_frames: int = FUTURE_OFFSET
         scene = annotation["scene_id"]
         if any(cache[key] != annotation[key] for key in ("group_id", "split", "frames_total")):
             raise ValueError(f"event inventory and pooled episode differ: {episode_id}")
-        if (split not in SPLITS or type(scene) is not int or scene < 0
-                or group != f"goal2-scene-{scene:04d}"):
+        if (split not in splits or type(scene) is not int or scene < 0
+                or group != f"goal2-scene-{scene:04d}"
+                or (role == "assessment" and not 760 <= scene <= 909)):
             raise ValueError(f"invalid development scene or split: {episode_id}")
         video = _digest(cache, "video_sha256")
         if scenes.setdefault(scene, split) != split or videos.setdefault(video, split) != split:
@@ -183,11 +189,11 @@ def build_labels(events: dict, pooled: dict, horizon_frames: int = FUTURE_OFFSET
             audit["episodes_at_native_time_limit" if timeout else "episodes_at_other_native_end"] += 1
             audit["episodes_with_no_detected_attempt"] += annotation["candidates"]["no_detected_attempt"]
 
-    coverage = {split: _coverage() for split in SPLITS}
+    coverage = {split: _coverage() for split in splits}
     fields = ("current", "future", "target", "train", "scene", "end", "episode")
     data = {field: [] for field in fields}
     for window in stream_windows(trajectories, scene_splits, horizon_frames=horizon_frames,
-                                 stride_frames=STRIDE_FRAMES):
+                                 stride_frames=STRIDE_FRAMES, assessment=role == "assessment"):
         index, scene, rows = rows_by_episode[window.episode_id]
         end = window.current_clip[2]
         future = rows.get(window.future_clip[2], -1)
@@ -217,7 +223,7 @@ def build_labels(events: dict, pooled: dict, horizon_frames: int = FUTURE_OFFSET
         "censoring": {split: dict(counts) for split, counts in censoring.items()},
         "matched_class_counts": {
             split: {label: coverage[split][label]["matched"] for label in CLASSES[:len(Target)]}
-            for split in SPLITS
+            for split in splits
         },
     }
     return arrays, summary
