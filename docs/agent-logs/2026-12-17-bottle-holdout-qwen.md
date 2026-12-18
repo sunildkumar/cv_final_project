@@ -51,6 +51,7 @@ implementation or manual model-result review is recorded yet.
 ## Verification and evidence
 
 - On CPU, `make test PYTEST_ARGS='-q tests/test_bottle_qwen.py'` passed 8 tests.
+  The full suite `make test PYTEST_ARGS='-q'` passed 363 tests with 74 skips.
 - The development adapter reproduced all 1,429 ordered matched validation
   windows and all 150 complete decoded RGB array SHA-256 hashes against the
   archived Qwen manifest. The hardened development manifest SHA-256 is
@@ -67,11 +68,11 @@ implementation or manual model-result review is recorded yet.
 
 The completed FC2 9B ledger passed the independent per-arm audit, with
 7,201 valid requests, no errors and 39.529% macro-F1. Audit
-SHA-256 \`3d49ef48346a4793f8a5d0cb23751695c1fe9221834422cf25f79437e54e500d\`.
+SHA-256 `3d49ef48346a4793f8a5d0cb23751695c1fe9221834422cf25f79437e54e500d`.
 BS2 backup training fixtures match the archived A100 and current FC0 results
 exactly on all three 2B video and all three 4B image requests, including
 predictions, token IDs and decoded media hashes. Receipt SHA-256
-\`debd4278efe6f9ab95c276030a8b466ea6b20f1e35575a1c9a31e874869c3d6c\`.
+`debd4278efe6f9ab95c276030a8b466ea6b20f1e35575a1c9a31e874869c3d6c`.
 
 ## Remaining limitations
 

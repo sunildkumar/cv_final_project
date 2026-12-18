@@ -174,3 +174,19 @@ def test_assessment_roster_checks_identity_order_and_membership(monkeypatch):
         script.roster_rows([{**row, "end": 25}, row], "assessment")
     with pytest.raises(ValueError):
         script.roster_rows([row], "development", {})
+
+
+def test_assessment_audit_needs_explicit_and_exact_missing_arms(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    script = load_script("bottle-qwen-assessment")
+    manifest = tmp_path / "assessment.json"
+    manifest.write_text(json.dumps({"roster_sha256": "roster", "rows": [{"scene": 760, "target": 0}]}))
+    manifest_hash = script.media.digest(manifest)
+    arms = {"4B-video": tmp_path / "4b"}
+    with pytest.raises(ValueError, match="excluding only declared missing arms"):
+        script.audit(tmp_path, manifest_hash, "source", tmp_path / "audit.json", arms)
+    with pytest.raises(ValueError, match="Invalid declared missing"):
+        script.audit(tmp_path, manifest_hash, "source", tmp_path / "audit.json", arms, ["bogus"])
+    with pytest.raises(ValueError, match="excluding only declared missing arms"):
+        script.audit(tmp_path, manifest_hash, "source", tmp_path / "audit.json", arms, ["27B-video"])
+    assert not (tmp_path / "audit.json").exists()

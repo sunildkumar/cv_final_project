@@ -104,7 +104,7 @@ def prepare(roster_path, roster_hash, output, role, freeze=None, release=None, d
     })
 
 
-def audit(inputs, manifest_hash, source, output, arms):
+def audit(inputs, manifest_hash, source, output, arms, missing_arms=()):
     manifest = inputs / "assessment.json"
     if media.digest(manifest) != manifest_hash:
         raise ValueError("Assessment manifest hash mismatch")
@@ -113,8 +113,12 @@ def audit(inputs, manifest_hash, source, output, arms):
     scenes, scene_index = np.unique([row["scene"] for row in rows], return_inverse=True)
     truth = np.array([row["target"] for row in rows])
     expected_arms = {f"{size}-video" for size in scorer.REVISIONS} | {"4B-image"}
-    if set(arms) != expected_arms or len({p.resolve() for p in arms.values()}) != len(expected_arms):
-        raise ValueError("Expected six distinct fixed Qwen arms")
+    missing = set(missing_arms)
+    if not missing <= expected_arms or len(missing) != len(missing_arms):
+        raise ValueError("Invalid declared missing Qwen arms")
+    observed = expected_arms - missing
+    if not observed or set(arms) != observed or len({p.resolve() for p in arms.values()}) != len(observed):
+        raise ValueError("Expected distinct fixed Qwen arms excluding only declared missing arms")
     results = {}
     latest_frames = None
     video_hashes = {}
@@ -144,7 +148,7 @@ def audit(inputs, manifest_hash, source, output, arms):
             "audit": counts, "responses_sha256": media.digest(result_path / "responses.jsonl"),
         }
     media.write_json(output, {"roster_sha256": membership["roster_sha256"], "windows": len(rows),
-                             "scenes": len(scenes), "arms": results})
+                             "scenes": len(scenes), "missing_arms": sorted(missing), "arms": results})
 
 
 if __name__ == "__main__":
@@ -164,9 +168,11 @@ if __name__ == "__main__":
     verify.add_argument("source")
     verify.add_argument("output", type=Path)
     verify.add_argument("arms", nargs="+")
+    verify.add_argument("--missing-arm", action="append", default=[])
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.roster, args.roster_hash, args.output, args.role, args.freeze, args.release, args.development_plan)
     else:
         audit(args.inputs, args.manifest_hash, args.source, args.output,
-              dict((name, Path(path)) for name, path in (arm.split("=", 1) for arm in args.arms)))
+              dict((name, Path(path)) for name, path in (arm.split("=", 1) for arm in args.arms)),
+              args.missing_arm)
