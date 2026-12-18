@@ -1,5 +1,7 @@
 # 2026-12-17 — Paper revisions; bottle figure
 
+PR: [#100](https://github.com/sunildkumar/cv_final_project/pull/100)
+
 ## Work and tooling
 
 Sunil revised the manuscript with Codex. Codex updated the synthetic methods, baselines, results, references, VLM prompt appendix, policy description and bottle task motivation. A review agent extracted six Agentview frames with FFmpeg.
