@@ -1,0 +1,54 @@
+# 2026-12-18 — Related work
+
+PR: pending; writing branch based on PR #102.
+
+## Work and tooling
+
+Aditya requested three accessible, connected Related Work paragraphs.
+Codex read the outline, current introduction, literature notes, and writing
+handoff, then edited `paper/main.tex` and `paper/references.bib` in place.
+The paragraphs connect predictive representations, robotic monitoring, and
+failure timing to the paper's questions. Six works are cited; five new
+BibTeX entries supplement the existing V-JEPA 2 citation.
+
+## Agent failures and corrections
+
+The CVF AVT page was inaccessible through the web tool. Codex used the
+paper's arXiv record to verify its authors, venue, and joint future-feature
+objective. No manuscript compiler error was observed.
+
+## Human diagnosis and implementation
+
+Aditya chose the three-paragraph scope and requested consistency with the
+paper's accessible style. Human review of the new prose remains pending.
+
+## Verification and evidence
+
+Web reads checked the primary arXiv records for AVT (2106.02036),
+V-JEPA 2 (2506.09985), Foresight (2606.23085), ReAP (2610.16309),
+FailureSpot (2609.04277v2), and PREFAIL (2607.16921), plus Foresight's
+HTML paper. The existing literature notes supplied the comparison context.
+The desktop `compile_latex_document` tool returned success for the saved
+`paper/main.tex` with the new bibliography entries. No experiments were run.
+
+## Remaining limitations
+
+This is a concise selected-literature discussion, not an exhaustive survey.
+It makes no numerical cross-paper performance comparisons. Compilation
+checks document validity, not independent scientific review.
+
+## Placement revision
+
+Aditya placed Related Work before the combined Discussion and Conclusion
+and requested minor contextual revisions. Codex preserved that section
+order and changed the paragraph endings to refer back to the completed
+experiments, scope the observed forecast gains, and lead into the practical
+limits of warnings and intervention. No additional literature claims or
+citations were introduced.
+
+Aditya subsequently requested simpler wording for the FailureSpot, PREFAIL,
+and event-timing discussion and accepted the revision. The revised source
+compiled successfully in the desktop editor, and `git diff --check` passed.
+Aditya authorized committing and pushing the draft on
+`codex/aditya-paper-dec18`. Independent human checking of the cited papers
+has not been recorded.
