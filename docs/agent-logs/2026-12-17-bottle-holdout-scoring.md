@@ -29,8 +29,10 @@ preflight receipt before the failure.
 
 ## Remaining limitations
 
-Development replay, integrated freeze, independent review, assessment execution,
-and consolidated reporting remain pending.
+Development replay, integrated freeze, independent review, supervised assessment,
+and five-arm Qwen reporting have completed. The 27B Qwen arm is unavailable
+after persistent GPU driver initialization failures. Held-out latent
+reconstruction metrics were outside the frozen scoring output.
 
 Development replay attempts 02 and 03 reached all inference arms. Attempt 02
 failed with one CPU versus archived GPU budget decision difference. Attempt 03

@@ -134,7 +134,7 @@ inference.
 | Actual-future oracle minus current (verification) | +13.68 [12.14, 15.35] | +13.48, +14.25, +13.30 | 2000 |
 
 The two verification contrasts reproduced the frozen published values to
-absolute fraction tolerance (2\times10^{-16}). The post-hoc spatial
+absolute fraction tolerance 2e−16. The post-hoc spatial
 contrast interval includes zero. The requested comparison is weaker as
 a design control because the standard current-only head and the spatial
 forecast system differ in architecture and access to spatial features.
