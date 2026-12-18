@@ -91,7 +91,7 @@ def probs(model, *args):
     result = []
     for batch in stream._batches(torch.arange(len(args[0]), device="cpu")):
         logits = model(*(None if value is None else value[batch] for value in args))
-        result.append(logits.softmax(1).numpy())
+        result.append(logits.softmax(1).cpu().numpy())
     result = np.concatenate(result)
     if not np.isfinite(result).all():
         raise ValueError("nonfinite prediction")
@@ -103,7 +103,7 @@ def normalized(values, indices, mean, scale):
 
 
 @torch.no_grad()
-def infer(files, prior, control_receipt, global_data, grid_data, repeated_global, repeated_grid, meta, matched):
+def infer(files, prior, control_receipt, global_data, grid_data, repeated_global, repeated_grid, meta, matched, budget_device):
     current = meta["current_row"]
     current_matched = current[matched]
     arrays = {}
@@ -163,6 +163,9 @@ def infer(files, prior, control_receipt, global_data, grid_data, repeated_global
                     grid = normalized(spatial, rows, norm["grid_mean"], norm["grid_scale"]).reshape(-1, 16, 1024)
                 model = _DirectClassifier(seed)
                 model.load_state_dict(checkpoint["state" if budget else "model_state_dict"])
+                if budget:
+                    model = model.to(budget_device)
+                    x, grid = x.to(budget_device), grid.to(budget_device)
                 collect(arm, probs(model.eval(), x, grid))
     clock, decisions, _ = clock_predict(tuple(np.asarray(v) for v in prior["standard"]["clock_fit"]), meta["end"])
     return {k: np.stack(v) for k, v in arrays.items()}, clock, decisions
@@ -309,7 +312,7 @@ def freeze_plan(output, h1, h3, dev):
     document = json.loads(candidate.read_text())
     from .bottle_paper_intake import canonical_sha256
     source = subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip()
-    write_once(output, dict(schema_version=1, source=source, candidate_sha256=digest(candidate),
+    write_once(output, dict(schema_version=1, source=source, budget_device="cuda:0", candidate_sha256=digest(candidate),
                            candidate_canonical_sha256=canonical_sha256(document),
                            training_lock_sha256=digest(Path("training/uv.lock")),
                            development_replay_sha256=digest(dev / "final.json"),
@@ -346,9 +349,13 @@ def main():
     p.add_argument("--development", type=Path)
     p.add_argument("--supervised", type=Path)
     p.add_argument("--qwen-ledgers", type=Path, nargs=6)
+    p.add_argument("--budget-device", choices=("cpu", "cuda:0"), default="cpu")
     args = p.parse_args()
     torch.set_num_threads(2)
     torch.set_float32_matmul_precision("highest")
+    if args.budget_device == "cuda:0":
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
     if args.mode == "qwen":
         aggregate_qwen(args.output, args.stage, args.supervised, args.qwen_ledgers)
         return
@@ -363,7 +370,8 @@ def main():
         release = read_receipt(args.release)
         if (freeze["source"] != subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
                 or release["freeze_sha256"] != digest(args.freeze)
-                or release["scenes"] != list(range(760, 910)) or not release.get("authorization")):
+                or release["scenes"] != list(range(760, 910)) or not release.get("authorization")
+                or freeze["budget_device"] != args.budget_device):
             raise ValueError("assessment release does not bind frozen source and fresh membership")
         args.output.mkdir()
         write_once(args.output / "started.json", dict(freeze_sha256=digest(args.freeze),
@@ -389,7 +397,7 @@ def main():
         raise ValueError("repeated-frame cohort mismatch")
     arrays, clock, clock_decisions = infer(files, prior, controls, g, grid,
                                           repeat.reshape(len(repeat),16,1024).mean(1,dtype=np.float32),
-                                          repeat, meta, matched)
+                                          repeat, meta, matched, torch.device(args.budget_device))
     draws = SceneSummary([e["scene_id"] for e in episodes])
     causal = {k: arrays[k].argmax(2) for k in ("forecast","current")}
     causal["clock"] = clock_decisions[None]
@@ -409,6 +417,14 @@ def main():
                                      "forecast": arrays["forecast"][:,:,1].mean(0), "clock": clock[:,1]}, draws)
     landmarks = landmark_table(meta, episodes, causal, draws)
     if args.mode == "development":
+        from .bottle_paper_preflight import PAPER
+        with np.load(ROOT / PAPER / "rows.npz") as archived:
+            for k in ("current","forecast"):
+                np.testing.assert_allclose(archived[f"{k}_probabilities"], arrays[k], rtol=1e-5, atol=1e-6)
+            np.testing.assert_allclose(archived["actual_probabilities"], arrays["oracle"], rtol=1e-5, atol=1e-6)
+            np.testing.assert_array_equal(archived["clock_decisions"], clock_decisions)
+            np.testing.assert_allclose(archived["clock_probabilities"], clock, rtol=0, atol=1e-15)
+        print("development current, MLP, oracle and clock probability replay passed", flush=True)
         for key, arm in (("spatial_direct","direct"),("spatial_forecast","transformer"),
                          *((k,k) for k in CONTROL_NAMES)):
             for seed, decision in zip(SEEDS, decisions[key], strict=True):
@@ -417,14 +433,14 @@ def main():
                     np.testing.assert_array_equal(archived["target"],meta["target"][matched])
                     difference = np.flatnonzero(archived["fresh"] != decision)
                     print(f"development {key} {seed}: {len(difference)} decision differences", flush=True)
-                    if key not in ("direct-budget", "forecast-budget"):
+                    if not key.endswith("-budget") or args.budget_device == "cuda:0":
                         np.testing.assert_array_equal(archived["fresh"], decision, err_msg=f"{key} {seed}")
                     if "probability" in archived:
                         i = SEEDS.index(seed)
                         old = archived["probability"]
                         delta = float(np.max(np.abs(old - arrays[key][i])))
                         print(f"max absolute probability difference: {delta}", flush=True)
-                        if key.endswith("-budget"):
+                        if key.endswith("-budget") and args.budget_device == "cpu":
                             # GPU archive uses CUDA kernels; bound CPU replay drift
                             # before assessment and verify ties account for disagreement.
                             if delta > .005:
