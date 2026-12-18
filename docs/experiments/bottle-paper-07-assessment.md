@@ -111,6 +111,26 @@ The causal warning stream contains 7,397 at-risk windows from 750 attempts and 1
 | oracle_minus_current | 13.68 [12.14, 15.35] | 2000 |
 | spatial_forecast_minus_spatial_direct | -0.92 [-1.75, -0.16] | 2000 |
 
+### Class-specific scores
+
+Each cell contains precision, recall and F1 in percent, averaged equally over the available training seeds. Confusion matrices for every seed are in the hashed scoring receipt.
+
+| Arm | Continue P/R/F1 | Fail P/R/F1 | Complete P/R/F1 |
+| --- | ---: | ---: | ---: |
+| clip-current | 86.94 / 80.71 / 83.69 | 60.54 / 65.95 / 63.07 | 82.14 / 95.21 / 88.18 |
+| clip-direct | 85.39 / 84.02 / 84.66 | 64.27 / 63.64 / 63.84 | 87.20 / 95.32 / 91.05 |
+| clock | 80.75 / 50.50 / 62.14 | 44.30 / 65.95 / 53.00 | 48.09 / 86.88 / 61.91 |
+| current | 86.82 / 80.80 / 83.69 | 60.61 / 66.20 / 63.23 | 82.86 / 94.57 / 88.33 |
+| direct-budget | 84.48 / 85.04 / 84.75 | 64.39 / 61.41 / 62.86 | 88.77 / 94.72 / 91.65 |
+| forecast | 87.50 / 81.07 / 84.15 | 61.65 / 66.96 / 64.16 | 81.31 / 95.55 / 87.83 |
+| forecast-budget | 86.90 / 83.45 / 85.13 | 63.77 / 64.65 / 64.19 | 81.81 / 95.36 / 88.06 |
+| latest-current | 86.07 / 72.69 / 78.81 | 54.66 / 66.06 / 59.82 | 71.76 / 94.65 / 81.57 |
+| latest-direct | 83.71 / 78.04 / 80.77 | 56.94 / 63.64 / 60.09 | 84.52 / 91.48 / 87.84 |
+| majority | 61.13 / 100.00 / 75.88 | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 0.00 |
+| oracle | 96.13 / 93.64 / 94.87 | 87.82 / 89.63 / 88.71 | 89.14 / 96.61 / 92.70 |
+| spatial_direct | 86.34 / 82.17 / 84.17 | 62.21 / 66.96 / 64.43 | 88.56 / 94.76 / 91.51 |
+| spatial_forecast | 87.19 / 82.17 / 84.58 | 62.43 / 66.89 / 64.53 | 83.44 / 93.82 / 88.23 |
+
 ## Warning replay
 
 Denominators for success, failure and censoring are 221, 480 and 49 attempts.
