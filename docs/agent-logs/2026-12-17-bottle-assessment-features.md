@@ -14,7 +14,7 @@ No human implementation or review is recorded in this H1 log yet.
 
 ## Verification and evidence
 
-Python compilation and `git diff --check` passed. BS2 reported both GPUs idle at 2 MiB each and 2.8 TB shared disk space available. Development label parity and hardware qualification are pending.
+Python compilation and `git diff --check` passed. BS2 reported both GPUs idle at 2 MiB each and 2.8 TB shared disk space available. Development replay at f886ad6 compared the seven arrays against the locked archived labels and reproduced all 35,404 rows exactly. Hardware qualification was dispatched after creating a new development output directory; the initial launch failed because the checkout did not yet contain an outputs directory.
 
 ## Remaining limitations
 
