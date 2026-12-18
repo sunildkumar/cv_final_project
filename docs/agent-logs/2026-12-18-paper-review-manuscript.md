@@ -19,3 +19,9 @@ The three CPU checks and GitGuardian passed on #100. Git showed no changes under
 ## Remaining limitations
 
 Writing is in progress. This opening commit changes no experiment results or manuscript text.
+
+## Section 5 revisions
+
+Sunil chose to focus Section 5.4 on feature weighting, requested clearer classifier terminology and moved Related Work before Conclusion. Codex removed the KL comparison from the manuscript, retained the underlying [experiment report](../experiments/bottle-fit-audit.md), and cited Kang et al. for the related feature weighting idea.
+
+Codex checked the [weighting experiment](../experiments/bottle-weighted.md) archives for seeds 2026–2028 using NumPy. Each vector had 1,024 entries, mean one, and an exact shuffled permutation. Across seeds, 19.08% of weights were below 0.5 and 5.99% exceeded 2. The Codex LaTeX compiler passed. Codex inspected the revised heading, equations, table and reference in Tectonic previews. Section 5 reports validation diagnostics.
