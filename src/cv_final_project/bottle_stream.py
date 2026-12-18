@@ -61,10 +61,10 @@ def _valid_frame(value):
     return type(value) is int and value >= 0
 
 
-def _scene_splits(scene_ids):
+def _scene_splits(scene_ids, *, assessment=False):
     membership = {}
     for split, scenes in scene_ids.items():
-        if split not in {"train", "validation", "test"}:
+        if split not in ({"assessment"} if assessment else {"train", "validation", "test"}):
             raise ValueError(f"unknown split: {split}")
         for scene in scenes:
             if scene in membership:
@@ -80,6 +80,7 @@ def stream_windows(
     horizon_frames: int = FUTURE_OFFSET,
     stride_frames: int = FPS,
     clip_frames: int = FRAMES,
+    assessment: bool = False,
 ) -> list[StreamWindow]:
     """Sample a fixed episode-relative grid and use (t, t + H] for targets.
 
@@ -90,7 +91,7 @@ def stream_windows(
     if any(type(value) is not int or value <= 0
            for value in (horizon_frames, stride_frames, clip_frames)):
         raise ValueError("horizon, stride, and clip length must be positive integer frame counts")
-    membership = _scene_splits(scene_ids)
+    membership = _scene_splits(scene_ids, assessment=assessment)
     result = []
     seen = set()
     for episode in episodes:

@@ -145,3 +145,22 @@ def test_post_release_close_does_not_override_stable_placement():
     arrays, _ = build_labels(*_indexes(row))
     assert arrays["target"][-1] == 2
     assert 1 not in arrays["target"]
+
+
+def test_assessment_requires_separate_role_and_preserves_temporal_targets():
+    events, pooled = _indexes(_episode(760, native=55, split="assessment"))
+    events["role"] = pooled["role"] = "assessment"
+    with pytest.raises(ValueError, match="requested role"):
+        build_labels(events, pooled)
+    arrays, summary = build_labels(events, pooled, role="assessment")
+    np.testing.assert_array_equal(arrays["end"], [15, 25, 35, 45, 55])
+    np.testing.assert_array_equal(arrays["target"], [0, -1, -1, -1, -1])
+    np.testing.assert_array_equal(arrays["train"], [False] * 5)
+    assert summary["scene_counts"] == {"assessment": 1}
+
+
+def test_assessment_rejects_development_scene():
+    events, pooled = _indexes(_episode(759, native=55, split="assessment"))
+    events["role"] = pooled["role"] = "assessment"
+    with pytest.raises(ValueError, match="scene or split"):
+        build_labels(events, pooled, role="assessment")
