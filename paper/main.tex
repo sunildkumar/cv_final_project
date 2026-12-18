@@ -897,7 +897,42 @@ arrive early enough to prevent failure would require evaluating an
 intervention, an important limit when interpreting their practical value.
 
 
-\section{Conclusion}
+\section{Discussion and Conclusion}
+
+We began by asking whether learning to predict a future visual
+representation helps a model anticipate events better than predicting
+them directly from observed video. In the controlled motion task,
+both direct and joint models learned to forecast position, but adding
+future-embedding supervision gave no measurable advantage. The bottle
+experiments sharpened this question: did future footage contain useful
+information, and could our predictors recover it? Access to the actual
+future substantially improved classification, while predicted future
+embeddings gave only small, uncertain gains on held-out scenes.
+Our diagnostics showed that the forecasts captured useful changes in
+object position, yet struggled with properties such as tipping.
+Classification mistakes were also associated with larger errors in
+directions that mattered to the oracle classifier. Together, these
+findings suggest that reducing overall embedding error is insufficient
+to ensure better event forecasts, although they do not establish why
+particular predictions failed.
+
+The scope of this conclusion is limited by both our data and the
+information available to the monitor. Overlapping training clips
+provide many examples without an equivalent number of independent
+situations, and our main test covers new scenes within one simulated
+task. A short video may also be consistent with several possible next
+actions, which our monitor must infer without access to the robot's
+plans.
+
+Future work could test whether longer visual histories resolve
+this ambiguity and whether forecasting a representation trained for
+failure recognition preserves more useful cues. Testing scene diversity
+and predictor capacity separately would help distinguish data limits
+from model limits. Finally, predicting simulator confirmation does not
+establish that a warning precedes visible failure or leaves enough time
+to intervene. Our models learned useful aspects of future motion, but
+these experiments provide little evidence that predicting these
+embeddings consistently improves event anticipation.
 
 \section*{Individual Contributions}
 

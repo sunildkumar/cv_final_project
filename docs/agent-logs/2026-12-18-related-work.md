@@ -71,3 +71,21 @@ Checks found no conflict markers, a single Related Work heading, no restored
 auxiliary-KL table, and no whitespace errors. The comparison against the
 latest target contains our Related Work and citations plus the duplicate-word
 correction, preserving the rest of Sunil's manuscript. No experiments ran.
+
+## Discussion and Conclusion draft
+
+Aditya requested a roughly two-paragraph discussion and conclusion based on
+Sunil's writing handoff, focusing on the research questions rather than
+repeating numerical results. Codex reread the handoff and current bottle
+results and drafted two paragraphs under a combined heading after Related
+Work, preserving Aditya's requested section order. The draft distinguishes
+actual-future information from predicted features, describes the diagnostic
+evidence as associative, and notes scene generalization, overlapping windows,
+unobserved actions, and event-timing limits. It proposes targeted future tests
+without claiming their outcomes. The removed KL material was not restored.
+Human review of these new paragraphs remains pending.
+
+Aditya reviewed the draft, adjusted its paragraph breaks, and explicitly
+requested committing it without adding numerical results. Codex preserved
+that wording and removed one trailing space flagged by `git diff --check`.
+The saved manuscript compiled successfully with the desktop LaTeX compiler.
