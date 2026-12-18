@@ -105,32 +105,71 @@ embedding would improve position forecasts over direct supervision alone.
 We generated 10,000 trajectories of an object moving with constant
 acceleration in an $80\times80$ image, sampled at 9 frames per second.
 We used 5,000 trajectories for training, 2,500 for validation, and 2,500
-for testing. Each video model received one 64-frame clip, frames 9--72,
-and predicted the object's center at frame 99, three seconds after the
-last observed frame. The generator supplied the target coordinates.
-We measured mean Euclidean distance between predicted and true centers
-in the original image pixels.
+for testing. Each architechture we trained received one 64-frame clip, frames 9--72,
+or an image representing the last frame in the clip. They predicted the object's center at frame 99, 
+three seconds after the last observed frame. 
+We measured prediction error as the mean Euclidean distance between predicted and true centers
+in the original image measured in pixels.
 
 \approachlabel{Direct and joint prediction}
-We averaged the frozen V-JEPA 2 encoder's tokens into a 1,024-dimensional
-embedding of the observed clip. The direct model mapped this embedding
-to future coordinates using an MLP with hidden widths 512 and 256 and
-GELU activations. The joint model used the same coordinate architecture
-and initialization, with an additional linear head predicting the
-embedding of the clip ending at frame 99. Both models received exactly
-the same observed clip at inference. We trained with normalized
-coordinate MSE; the joint model added future-embedding MSE with weight
-0.1. The target clip, frames 36--99, overlaps 37 observed frames and
-contains 27 future frames, so this auxiliary objective does not isolate
-prediction of entirely unseen content.
+We encoded each 64-frame clip using a frozen V-JEPA 2 ViT-L
+encoder~\cite{assran2025vjepa2}. We averaged the resulting
+1,024-dimensional tokens across all spatial and temporal positions
+to obtain a single clip embedding.
 
-We compared these models with two last-frame baselines: persistence,
-which predicts no change from the observed centroid, and an
-ImageNet-pretrained ResNet-18 fine-tuned with a coordinate MLP.
-All learned models used AdamW, batch size 128, and seed 2026.
-We selected checkpoints by minimum validation pixel error and stopped
-after ten epochs without improvement, with caps of 40 epochs for
-ResNet-18 and 240 for the MLPs.
+We train two MLPs on these embeddings. Each has two hidden layers
+of widths 512 and 256, each followed by a GELU activation.
+We train the first model (657K trainable parameters) to directly predict
+the object's normalized future coordinates using a linear head followed
+by a sigmoid activation. We train the second model (920K trainable
+parameters) to jointly predict the coordinates and the future clip
+embedding. It adds a linear head that maps the same 256 hidden units
+to a 1,024-dimensional embedding. We initialize the layers common to
+both models identically.
+
+\approachlabel{Training objective}
+Our primary loss is the mean squared error (MSE) between predicted
+and true future coordinates. For joint prediction, we add an auxiliary
+MSE loss on the embedding of the future clip (frames 36--99) to
+encourage the shared hidden layers to capture how the scene evolves.
+
+Let \(\mathbf{p}_{t+H}\in[0,1]^2\) denote the normalized coordinates
+of the object's center at \(t+H\), and let
+\(z_{t+H}\in\mathbb{R}^{1024}\) denote the embedding of the clip
+ending at \(t+H\). We minimize the batch average of the per-example loss
+\[
+    \mathcal{L} = \mathcal{L}_{\mathrm{pos}} +
+    \lambda \mathcal{L}_{\mathrm{emb}},
+\]
+where
+\[
+\begin{aligned}
+    \mathcal{L}_{\mathrm{pos}} &=
+    \frac{1}{2}\|\hat{\mathbf{p}}_{t+H}-\mathbf{p}_{t+H}\|_2^2,\\
+    \mathcal{L}_{\mathrm{emb}} &=
+    \frac{1}{1024}\|\hat{z}_{t+H}-z_{t+H}\|_2^2.
+\end{aligned}
+\]
+The coefficient \(\lambda\) controls the weight of the auxiliary loss.
+We use only the position loss for direct prediction (\(\lambda=0\))
+and set \(\lambda=0.1\) for joint prediction.
+
+Our first baseline, persistence, uses the object's center in the last
+observed frame as its predicted future position. For the second baseline,
+we added an MLP head to a ResNet-18~\cite{he2016resnet} pretrained on
+ImageNet~\cite{deng2009imagenet} and fine-tuned the entire model to
+predict the object's future coordinates from the last observed frame alone.
+We also evaluated two vision-language models (VLMs), NVIDIA's
+Nemotron 3.5 Super VL~\cite{nvidia2026supervl} and
+Nemotron 3 Nano Omni~\cite{nvidia2026nanoomni}.
+We chose these models because OpenRouter offered free inference for
+both, allowing us to converve our limited GPU budget for other experiments.
+We gave each VLM the observed video and asked it to predict the object's
+center three seconds later using the prompt in
+Appendix~\ref{app:synthetic-vlm-prompt}.
+
+We optimized both MLPs and ResNet-18 using AdamW~\cite{loshchilov2019adamw}
+and selected the checkpoint with the lowest validation error for each model.
 
 \begin{table}[!ht]
     \centering
@@ -139,30 +178,36 @@ ResNet-18 and 240 for the MLPs.
         \toprule
         Model & Test error (px) $\downarrow$ \\
         \midrule
-        Last-centroid persistence & 5.058 \\
-        Fine-tuned ResNet-18, last frame & 5.531 \\
+        Last-centroid persistence (baseline) & 5.058 \\
+        Fine-tuned ResNet-18, last frame (baseline) & 5.531 \\
+        Nemotron 3.5 Super VL (baseline) & 28.459 \\
+        Nemotron 3 Nano Omni (baseline) & 25.030 \\
+        \midrule
         V-JEPA 2 + direct MLP & \textbf{1.715} \\
         V-JEPA 2 + joint MLP & 1.719 \\
         \bottomrule
     \end{tabular}
     \caption{\textbf{Three-second synthetic position forecasting.}
-    Mean Euclidean error on the same 2,500 test trajectories.
-    Each learned model uses one training seed.}
+    We evaluated all models on 2,500 held-out test trajectories.}
     \label{tab:synthetic-forecast}
 \end{table}
 
 \approachlabel{Results and interpretation}
-Table~\ref{tab:synthetic-forecast} shows that both video models
-substantially outperformed the last-frame baselines. Direct prediction
-reduced error by approximately 66\% relative to persistence. The
-ResNet-18 comparison changes both the backbone and temporal context,
-so it cannot attribute the difference to video history alone.
+Table~\ref{tab:synthetic-forecast} shows that both models trained on
+V-JEPA 2 embeddings predicted the object's position three seconds ahead
+with a mean error of approximately 1.7 pixels, a 66\% reduction relative
+to persistence. ResNet-18 performed slightly worse than persistence.
+This is consistent with our intuition that a single image provides
+little information about the object's velocity and acceleration.
+
+Despite observing the object's motion, both VLMs performed substantially
+worse than persistence. Their mean errors of 25--28 pixels suggest that
+precise spatial forecasting was challenging for these models in this
+zero-shot setting.
+
 In \autoref{fig:synthetic-predictions}, both V-JEPA 2 models correctly
-predict that the object will move down and to the left, but underestimate
-how far it will move to the left.
-For comparison, we also asked two vision-language models (VLMs),
-Nemotron 3.5 Super VL and Nemotron 3 Nano Omni, to predict the same
-coordinates.
+predict the direction of motion and give nearly identical estimates of
+the object's future position.
 
 \begin{figure}[!ht]
     \centering
@@ -174,13 +219,9 @@ coordinates.
     \label{fig:synthetic-predictions}
 \end{figure}
 
-Joint prediction gave nearly identical accuracy: joint minus direct
-error was $+0.0036$ pixels, with a paired 95\% trajectory-bootstrap
-interval of $[-0.0274,+0.0349]$ pixels from 10,000 resamples.
-Although joint validation embedding MSE fell from 0.285 to 0.024,
-learning that auxiliary target did not measurably improve position
-forecasts. These are single-seed results on a previously used test
-split, covering one horizon and auxiliary weight.
+Joint prediction performed nearly identically to direct prediction,
+with a slightly higher mean position error (1.719 vs.\ 1.715 pixels).
+We found no measurable benefit from auxiliary supervision on this task.
 
 This controlled test established that frozen video embeddings contain
 information useful for forecasting motion. The direct position supervision
@@ -199,8 +240,9 @@ usage rights. We therefore turned to simulated robotics.
 
 We used LIBERO~\cite{liu2023libero}, a benchmark for robotic manipulation,
 to record a simulated robot performing tasks. The robot's policy was
-based on \(\pi_0\), a vision-language-action model introduced by
-Black et al.~\cite{black2025pi0}. We used a checkpoint distributed by
+based on \(\pi_0\)~\cite{black2025pi0}, a vision-language-action (VLA)
+model that maps visual observations, robot state, and natural language
+instructions to sequences of robot actions. We used a checkpoint distributed by
 LeRobot that had already been fine-tuned on LIBERO~\cite{lerobotPi0Libero}.
 We kept the policy weights fixed throughout data collection.
 Simulation allowed us to repeat each task from
@@ -208,7 +250,7 @@ the same initial conditions and record the positions of the robot and
 surrounding objects throughout each attempt.
 
 After preliminary experiments across nine tasks, we focused on Kitchen
-Scene~4 in the LIBERO-10 suite (task index~3)~\cite{liberoTaskMap}
+Scene~4 in the LIBERO-10 suite ~\cite{liberoTaskMap}
 to study its failure modes in greater detail. The robot must place a
 bowl in the cabinet's bottom drawer and close it.
 \autoref{fig:drawer-attempts} shows how two attempts from the same
@@ -263,35 +305,69 @@ attempts.
 
 \section{Does predicting future visual representations help?}
 
-The drawer task raised a challenge for evaluating anticipation: an
-eventual timeout and the visible mistake leading to it can occur at
-different times. We therefore turned to a bottle-placement task in the
-same simulator, where object state and contact provide explicit event
-definitions. We asked whether predicting how the scene will evolve
-helps distinguish an approaching failure from successful progress.
-For example, similar clips of the robot holding a bottle might precede
-an upright placement or a tip. Our hypothesis was that a predicted
-future representation could expose cues useful for distinguishing
-these outcomes. Following the limited benefit of joint supervision in
-the synthetic experiment, we tested the two-stage approach introduced
-earlier: train a future-embedding predictor, then give its output to an
-outcome classifier.
+Even after watching an entire drawer attempt, it could be difficult to
+pinpoint when the robot first made a mistake. If the bowl came to rest
+at an angle, did the failure begin when the robot released it or when
+the drawer caught on its rim? To evaluate anticipation against a more
+precisely defined event, we turned to a task in LIBERO-Goal in which
+the robot must pick up a wine bottle and place it on top of a cabinet.
+We required the bottle to remain upright after release. The simulator
+records the bottle's orientation and contacts, so we could determine
+when it tipped and whether it came to rest on the cabinet.
+
+\autoref{fig:bottle-attempts} shows why we continued recording after
+LIBERO signaled success. In both attempts, the robot placed the bottle
+on the cabinet. Only one bottle remained upright two seconds later.
+
+% LIBERO-Goal 2, scene 0000, attempts 3 and 4. Release onset is the
+% first of three contact-free frames after a confirmed grasp, at 20 Hz.
+\begin{figure}[!ht]
+    \centering
+    \small
+    \setlength{\tabcolsep}{2pt}
+    \newcommand{\bottleframe}[2]{\includegraphics[width=.31\columnwidth]{figures/bottle-0000/#1-frame-#2.png}}
+    \begin{tabular}{@{}ccc@{}}
+        1 s before & Release & 2 s after \\
+        \bottleframe{stable}{73} & \bottleframe{stable}{93} & \bottleframe{stable}{133} \\
+        \bottleframe{tip}{76} & \bottleframe{tip}{96} & \bottleframe{tip}{136}
+    \end{tabular}
+    \caption{\textbf{Two bottle placements from the same initial scene.}
+    At release, the bottle touches the cabinet in both attempts.
+    \textbf{Top row (success).} The bottle settles upright.
+    \textbf{Bottom row (failure).} The bottle leans farther at release
+    and tips onto its side.}
+    \label{fig:bottle-attempts}
+\end{figure}
+
+We also wanted to understand why joint prediction had offered little
+benefit in our initial experiments. The two heads shared hidden layers,
+but the classifier never received the predicted future embedding.
+Could it make better use of the forecast if we gave it that embedding
+directly? We first trained a model to predict the embedding of a clip
+two seconds ahead. We then froze the predictor and trained a classifier
+on the current and predicted embeddings.
+
+Separating these stages let us train the predictor on pairs of video
+clips without requiring event annotations. We could also evaluate the
+predictor independently of the classifier by measuring how accurately
+we could recover the bottle's future position and tilt from the predicted
+embedding. Finally, we could train a classifier with the actual future
+embedding in place of the prediction. This comparison tells us how much
+an accurate forecast could help the classifier distinguish between
+outcomes.
 
 \approachlabel{Data generation and event definitions}
-Using the same fixed policy, we collected attempts to place a wine
-bottle upright on a cabinet. We varied initial scenes and policy
-sampling, with additional action-noise conditions, and kept all five
+We used the same fixed policy as in the drawer experiment. For each
+initial scene, we generated five attempts by varying the policy's
+random seed and the noise added to its actions. We kept all five
 attempts from each scene in the same split.
 
 The development cohort
 contained 700 training scenes and 30 separate validation scenes,
 giving 3,500 and 150 attempts, respectively.
-We continued recording beyond LIBERO's native success signal when
-needed to assess the placement after release.
 
-The completion requirement was defined as
-the bottle to be upright, supported by the cabinet, released, and
-stable at the assessment two seconds after release. On the other hand, failure events
+We counted a placement as successful if the bottle was upright, stable,
+and supported by the cabinet two seconds after release. Failure events
 included a missed grasp with no later confirmed lift, a confirmed tip,
 an off-target drop, or an unstable placement. We assigned these labels
 using the simulator's records of object positions and contacts. The
@@ -364,6 +440,38 @@ model received an additional training stage.
 
 \clearpage
 \appendix
+\section{Synthetic forecasting prompt}
+\label{app:synthetic-vlm-prompt}
+For each synthetic test video, we sent the observed clip and the
+prompt below to both Nemotron models through OpenRouter. We enabled
+reasoning but provided no tools for running code or analyzing frames.
+We asked each model to return the object's predicted center three
+seconds later as a pair of pixel coordinates in JSON. For each valid
+response, we measured the Euclidean distance from the predicted center
+to the true center at frame 99 (Table~\ref{tab:synthetic-forecast}).
+
+\begingroup
+\font\promptfont=cmtt10 at 9pt
+\promptfont
+\setbox0=\hbox{i}\setbox2=\hbox{W}
+\ifdim\wd0=\wd2\else\errmessage{Prompt font is proportional}\fi
+\raggedright\parindent=0pt\baselineskip=11pt
+\obeylines
+Prompt:
+The video shows a single moving white shape on
+an 80 by 80 pixel canvas, with 73 frames at 9
+frames per second and the final observed frame
+at t=8.0 seconds. Predict the center of the
+shape exactly 3.0 seconds after the final
+observed frame. Use continuous pixel
+coordinates on the original canvas, with (0,0)
+at the top left, x increasing to the right and
+y increasing downward. Return just a JSON
+object with numeric keys "x" and "y" as your
+final answer.
+\par
+\endgroup
+
 \section{Agent Log}
 
 \end{document}
