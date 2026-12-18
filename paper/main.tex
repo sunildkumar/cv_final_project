@@ -1,5 +1,5 @@
 \documentclass[10pt,twocolumn,letterpaper]{article}
-\usepackage{cvpr}
+\usepackage[pagenumbers]{cvpr}
 \usepackage{graphicx}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
@@ -25,6 +25,7 @@ TODO at the end
 \end{abstract}
 
 \section{Introduction}
+\label{sec:introduction}
 % todo add some citations to this section to lend some credibility
 
 \begin{figure}[!t]
@@ -309,15 +310,16 @@ Even after watching an entire drawer attempt, it could be difficult to
 pinpoint when the robot first made a mistake. If the bowl came to rest
 at an angle, did the failure begin when the robot released it or when
 the drawer caught on its rim? To evaluate anticipation against a more
-precisely defined event, we turned to a task in LIBERO-Goal in which
-the robot must pick up a wine bottle and place it on top of a cabinet.
-We required the bottle to remain upright after release. The simulator
-records the bottle's orientation and contacts, so we could determine
-when it tipped and whether it came to rest on the cabinet.
-
-\autoref{fig:bottle-attempts} shows why we continued recording after
-LIBERO signaled success. In both attempts, the robot placed the bottle
-on the cabinet. Only one bottle remained upright two seconds later.
+precisely defined event, we turned to a task named ``Put the wine bottle
+on top of the cabinet'' in LIBERO-Goal~\cite{liberoTaskMap}.
+As the name suggests, the robot must grasp a wine bottle and place
+it on top of a cabinet.
+Unlike in the original task definition, where placing the bottle on
+the cabinet was sufficient for success, we required the bottle to be
+upright and stable on the cabinet two seconds after release. We used
+the simulator's records of the bottle's orientation and contacts to
+determine when it tipped and whether it came to rest on the cabinet.
+\autoref{fig:bottle-attempts} illustrates the task.
 
 % LIBERO-Goal 2, scene 0000, attempts 3 and 4. Release onset is the
 % first of three contact-free frames after a confirmed grasp, at 20 Hz.
@@ -340,21 +342,24 @@ on the cabinet. Only one bottle remained upright two seconds later.
 \end{figure}
 
 We also wanted to understand why joint prediction had offered little
-benefit in our initial experiments. The two heads shared hidden layers,
-but the classifier never received the predicted future embedding.
-Could it make better use of the forecast if we gave it that embedding
-directly? We first trained a model to predict the embedding of a clip
-two seconds ahead. We then froze the predictor and trained a classifier
-on the current and predicted embeddings.
+benefit in our initial experiments. Although the two prediction heads
+shared hidden layers, the classifier never received the predicted future
+embedding. We hypothesized that giving the classifier this embedding
+alongside the current one might improve its ability to anticipate future
+events. We therefore tested the two-stage approach introduced in
+Section~\ref{sec:introduction}.
 
-Separating these stages let us train the predictor on pairs of video
-clips without requiring event annotations. We could also evaluate the
-predictor independently of the classifier by measuring how accurately
-we could recover the bottle's future position and tilt from the predicted
-embedding. Finally, we could train a classifier with the actual future
-embedding in place of the prediction. This comparison tells us how much
-an accurate forecast could help the classifier distinguish between
-outcomes.
+Separating the two objectives offered several advantages. First, we
+could train the predictor through self-supervised learning. The
+embeddings of subsequent video clips provided the training targets
+without requiring human annotations or simulator-derived labels.
+Second, we could evaluate the predictor independently
+of the classifier by measuring how accurately we could recover the
+bottle's future position and tilt from the predicted embedding.
+Finally, we could train an \emph{oracle classifier} that received the
+actual future embedding in place of the prediction. Comparing it with
+a classifier that saw only the current embedding let us estimate how
+much a perfect embedding forecast could improve event prediction.
 
 \approachlabel{Data generation and event definitions}
 We used the same fixed policy as in the drawer experiment. For each
