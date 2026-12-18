@@ -42,3 +42,15 @@ spatial and control checkpoint decision comparisons, and all six budget
 probability comparisons were bitwise exact. Current, MLP, oracle and clock
 probabilities also reproduced the development archive. Three new CPU metric
 tests passed.
+
+After freeze and one-time release, scoring independently reproduced all fresh
+labels, ordered current/exact-future endpoint keys and all 7201 roster members.
+The worker ran once at the integrated frozen source and exited zero after
+33 seconds. All final receipt hashes matched. The independent development
+warning and landmark comparison reproduced all archived fixed-point and
+landmark results.
+
+The [assessment report](../experiments/bottle-paper-07-assessment.md) records the
+supervised results, primary and secondary effect estimates, operating points,
+and evidence identities. Qwen device-specific qualification and inference
+continue separately.
