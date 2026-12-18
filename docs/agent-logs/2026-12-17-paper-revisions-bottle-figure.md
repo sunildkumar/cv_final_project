@@ -23,3 +23,9 @@ The desktop LaTeX compiler returned success. The prompt matched the saved OpenRo
 The final rendered page layout and font appearance remain visually unverified. No experiments were rerun.
 
 The follow-up names and cites the LIBERO-Goal task, explains the self-supervised predictor and oracle comparison, and enables CVPR page numbers. Desktop compilation passed. The rendered page numbers remain visually unverified.
+
+## Continuous forecasting revisions
+
+Sunil clarified the motivation for action noise, requested explicit event definitions and corrected the interpretation of the oracle comparison. Codex revised Sections 3 and 4 and corrected an initial claim that both classifiers used 128 hidden units. The current-only model used 256 and the oracle used 128.
+
+The desktop compiler passed. The [fit audit](../experiments/bottle-fit-audit.md) provides the validation scores. The [cosine replay](https://github.com/sunildkumar/cv_final_project/blob/fb3162b/docs/experiments/bottle-paper-embedding-cosine.md) reproduced all three MSE values on the same 1,429 validation pairs and measured standardized cosine distance. The draft flags validation results for follow-up. The final layout remains visually unverified.
