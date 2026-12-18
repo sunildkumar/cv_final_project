@@ -153,3 +153,24 @@ def test_scoring_rejects_manifest_and_derived_control_changes(tmp_path):
     (tmp_path / "validation.json").write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="Pinned validation manifest digest mismatch"):
         script.summarize(tmp_path, {}, tmp_path / "out", "wrong", "source", "runtime")
+
+
+def test_assessment_roster_checks_identity_order_and_membership(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    script = load_script("bottle-qwen-assessment")
+    row = {
+        "scene": 760, "attempt": 0, "end": 15, "target": 2,
+        "episode_id": "goal2-scene-0760-attempt-0", "video_path": "/tmp/clip.mp4",
+        "video_sha256": "digest", "frames_total": 60,
+    }
+    rows, _ = script.roster_rows([row, {**row, "end": 25}], "assessment")
+    assert [r["start"] for r in rows] == [0, 10]
+    assert [r["truth"] for r in rows] == ["complete", "complete"]
+    for bad in ({**row, "scene": 759}, {**row, "attempt": 2},
+                {**row, "target": -1}, {**row, "end": 16}):
+        with pytest.raises(ValueError):
+            script.roster_rows([bad], "assessment")
+    with pytest.raises(ValueError):
+        script.roster_rows([{**row, "end": 25}, row], "assessment")
+    with pytest.raises(ValueError):
+        script.roster_rows([row], "development", {})

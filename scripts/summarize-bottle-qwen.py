@@ -79,7 +79,7 @@ def verify_controls(inputs, manifest):
     return controls
 
 
-def verify_provenance(path, name, manifest_hash, source, runtime_hash):
+def verify_provenance(path, name, manifest_hash, source, runtime_hash, phase="validation"):
     size, mode = name.split("-", 1)
     if size not in REVISIONS or mode not in PROMPT_TOKENS or (mode == "image" and size != "4B"):
         raise ValueError(f"Unknown scored arm: {name}")
@@ -87,7 +87,7 @@ def verify_provenance(path, name, manifest_hash, source, runtime_hash):
     require_fields(
         provenance,
         {
-            "phase": "validation", "checkpoint": f"Qwen/Qwen3.5-{size}", "revision": REVISIONS[size],
+            "phase": phase, "checkpoint": f"Qwen/Qwen3.5-{size}", "revision": REVISIONS[size],
             "mode": mode, "manifest_sha256": manifest_hash, "source": source,
             "prompt_sha256": "a3a70ea7fe5cfcb334e67d7767168b97c268439f99650608e7976ea6d147bd2b",
             "dtype": "torch.bfloat16", "tp": 1, "batch_concurrency": 8, "timeout_s": 180,
@@ -106,7 +106,7 @@ def verify_provenance(path, name, manifest_hash, source, runtime_hash):
     require_fields(
         start,
         {
-            "phase": "validation", "size": size, "mode": mode, "manifest_sha256": manifest_hash,
+            "phase": phase, "size": size, "mode": mode, "manifest_sha256": manifest_hash,
             "source": source, "runtime_sha256": runtime_hash, "uuid": provenance["gpu"],
         },
         f"{name} worker admission",
