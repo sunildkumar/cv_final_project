@@ -965,13 +965,93 @@ classifier for each of the three weighting schemes.
 \end{table}
 
 \autoref{tab:oracle-weighting} shows that shuffling the weights
-preserved nearly all of the gain over standard MSE. There there is little
+preserved nearly all of the gain over standard MSE. There is little
 evidence that using the oracle to choose which dimensions to
 emphasize improved classification.
 
 \section{Related Work}
 
-\section{Conclusion}
+Learning to predict visual representations offers a way to learn from
+video without labeling every event. V-JEPA 2~\cite{assran2025vjepa2}
+learns video representations through self-supervised prediction and
+provides the frozen encoder used in our experiments. We train separate
+predictors on its outputs to ask whether forecasting these features
+helps predict outcomes. Anticipative Video Transformer
+(AVT)~\cite{girdhar2021avt} jointly learns to anticipate human actions
+and predict future frame features. This motivated our joint model's
+auxiliary objective. Our two-stage experiments extended that question
+by testing whether a classifier benefited from receiving the predicted
+future embedding alongside the observed embedding.
+
+Recent robotic monitors also use predictions of future representations.
+Foresight~\cite{zhang2026foresight} learns failure detection from
+trajectory outcomes using action-conditioned world-model features.
+Its comparison of current and predicted features finds benefits that
+vary across detector architectures and environments, motivating
+controls for classifier capacity in our study.
+ReAP~\cite{liu2026reap} first learns a visual representation for
+recognizing failure, then predicts its evolution under proposed
+actions. Both approaches can use the robot's intended actions,
+whereas our monitor receives only observed video. ReAP also predicts
+a representation trained specifically for failure recognition; we
+predict general video features from a frozen encoder. Our limited
+forecast gains therefore describe a setting in which the robot's next
+action must be inferred from video. Whether intended actions or a
+failure-specific representation would improve these forecasts remains
+an open question.
+
+Evaluating anticipation also requires distinguishing a final outcome,
+a visible mistake, and the point at which intervention could still
+help. FailureSpot~\cite{ma2026failurespot} studies when failures occur
+within an attempt: labeling the whole attempt as failed can wrongly
+mark normal behavior before the mistake as failure.
+PREFAIL~\cite{shangguan2026prefail} asks how late a robot can intervene
+to prevent failure during lift-and-place tasks. Our experiments also
+highlighted the importance of timing. We moved from estimating when
+drawer failures became visible to defining bottle events using simulator
+records. We predicted whether an event would be confirmed within two
+seconds, but signs of failure could already be visible at prediction
+time. Establishing whether these predictions
+arrive early enough to prevent failure would require evaluating an
+intervention, an important limit when interpreting their practical value.
+
+
+\section{Discussion and Conclusion}
+
+We began by asking whether learning to predict a future visual
+representation helps a model anticipate events better than predicting
+them directly from observed video. In the controlled motion task,
+both direct and joint models learned to forecast position, but adding
+future-embedding supervision gave no measurable advantage. The bottle
+experiments sharpened this question: did future footage contain useful
+information, and could our predictors recover it? Access to the actual
+future substantially improved classification, while predicted future
+embeddings gave only small, uncertain gains on held-out scenes.
+Our diagnostics showed that the forecasts captured useful changes in
+object position, yet struggled with properties such as tipping.
+Classification mistakes were also associated with larger errors in
+directions that mattered to the oracle classifier. Together, these
+findings suggest that reducing overall embedding error is insufficient
+to ensure better event forecasts, although they do not establish why
+particular predictions failed.
+
+The scope of this conclusion is limited by both our data and the
+information available to the monitor. Overlapping training clips
+provide many examples without an equivalent number of independent
+situations, and our main test covers new scenes within one simulated
+task. A short video may also be consistent with several possible next
+actions, which our monitor must infer without access to the robot's
+plans.
+
+Future work could test whether longer visual histories resolve
+this ambiguity and whether forecasting a representation trained for
+failure recognition preserves more useful cues. Testing scene diversity
+and predictor capacity separately would help distinguish data limits
+from model limits. Finally, predicting simulator confirmation does not
+establish that a warning precedes visible failure or leaves enough time
+to intervene. Our models learned useful aspects of future motion, but
+these experiments provide little evidence that predicting these
+embeddings consistently improves event anticipation.
 
 \bibliographystyle{ieeenat_fullname}
 \bibliography{references}
