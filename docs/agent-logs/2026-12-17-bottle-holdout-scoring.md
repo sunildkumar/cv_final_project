@@ -62,3 +62,14 @@ published MLP/current and oracle/current estimates reproduced to 2e−16
 absolute fraction tolerance. The new estimate was +0.69619 pp,
 95% interval [−0.10402, +1.48158] pp, labeled post-hoc in the assessment
 report.
+
+After H3 was interrupted, H2 took ownership of final evidence review at
+the coordinator’s direction. Five Qwen jobs had completed, each with
+7,201 valid responses. H2 did not modify jobs or run inference. The
+reporting-only five-arm auditor passed exact manifest, token,
+provenance and cross-arm pixel checks. A separate report computed
+shared paired scene estimates from fixed predictions only. The 27B arm
+remains unresolved and has no assessment response rows. Updated
+[Qwen evidence](../experiments/bottle-holdout-qwen.md) and the
+[consolidated assessment](../experiments/bottle-paper-07-assessment.md)
+include the missing arm explicitly.

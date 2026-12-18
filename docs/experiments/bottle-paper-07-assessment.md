@@ -293,7 +293,32 @@ reconstruction evidence remains in the existing experiment reports.
 
 ## Qwen assessment
 
-The fixed six-arm Qwen assessment is running separately on the same
-7,201 ordered rows. The complete independent ledger audit, arm scores,
-failures, timing, and paired scene bootstrap summaries will be added when
-the six original arms finish.
+Five Qwen arms completed all 7,201 matched windows with no invalid or
+timeout responses. Independent cross-arm audit verified exact roster,
+pixels, model/runtime provenance and token consistency. The 27B video
+arm remained unavailable due to persistent CUDA driver initialization
+failure before fresh requests. There are no 27B assessment predictions,
+and the arm has no reported score.
+
+| Fixed Qwen arm | Macro-F1 %, 95% whole-scene interval |
+| --- | ---: |
+| 0.8B video | 25.29 [24.41, 26.08] |
+| 2B video | 7.29 [6.39, 8.16] |
+| 4B video | 27.27 [26.02, 28.51] |
+| 9B video | 39.53 [37.52, 41.26] |
+| 27B video | Unavailable |
+| 4B image | 25.29 [24.41, 26.07] |
+
+The fixed 4B video-minus-image effect is +1.98 pp [1.16, 2.85].
+The 9B video arm exceeds the majority baseline by 14.24 pp
+[12.51, 15.75] and falls below the standard current-only classifier by
+38.89 pp [36.48, 41.56]. None of the five completed Qwen arms predicts
+fail on any assessed example. The 0.8B arm always predicts continue and
+the 2B arm always predicts complete. All results are single fixed runs
+with the same 2,000 whole-scene draws as the supervised analysis.
+The [Qwen assessment report](bottle-holdout-qwen.md) gives class-specific
+results, raw ledger identities, W&B links, operational qualification
+receipts, failures, hardware scope and reproduction commands. The
+reporting-only paired summary `qwen-paired-summary.json` binds the
+independent audit and supervised receipt; SHA-256
+`8f4aa2a8b5307d424dd6b57153a570c6da3a9aacc3d4a1c2e2a3e9e2d3663590`.

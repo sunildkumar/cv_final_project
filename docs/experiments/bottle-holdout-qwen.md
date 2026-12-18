@@ -107,7 +107,7 @@ bash scripts/bottle-qwen-worker.sh assessment "$gpu" "$size" "$mode" \
 
 The independent auditor verifies exact ordered row membership, the successful
 worker receipt, checkpoint, prompt and runtime, reply status/token consistency
-and identical video hashes and latest-frame RGB hashes across all six arms.
+and identical video hashes and latest-frame RGB hashes across the completed arms.
 The H2 scorer uses the same shared roster and its paired scene draws.
 
 ## Failures and limits
@@ -135,16 +135,122 @@ development fixtures do not establish full cross-device decision parity.
 
 ## Results
 
-Assessment inference in progress. The completed 9B-video arm independently
-passed its provenance and full-cohort ledger audit.
+Five of the six frozen candidate arms completed the entire released roster.
+All five passed the independent cross-arm audit, including exact ordered
+roster, original model/runtime provenance, response token checks and
+matching decoded video/latest-frame hashes. Every arm returned 7,201 valid
+responses with zero invalid and zero timeout responses. The 27B video arm
+remains unavailable because FC0/FC2 CUDA driver initialization failures
+prevented a qualified fresh run. There are zero assessment response rows
+for this arm and no score is assigned.
 
-| Arm | Matched windows | Valid / invalid / timeout | Macro-F1 (%) | Continue P / R (%) | Fail P / R (%) | Complete P / R (%) | Wall (s) | W&B |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 9B video | 7,201 | 7,201 / 0 / 0 | 39.53 | 64.18 / 95.62 | 0.00 / 0.00 | 49.61 / 36.09 | 792.37 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/859fss8a) |
+All results below use the fixed 7,201 matched test windows across 750
+attempts and 150 scenes. The 2,000 whole-scene bootstrap draws are shared
+with the supervised analysis. Each Qwen entry is one fixed inference run.
 
-The 9B-video ledger SHA-256 is
-`8a858c9e994097de10bbebc7e3b14040308ad863a5bfa9c3da2a7eeed6620028`, with
-independent audit SHA-256
-`3d49ef48346a4793f8a5d0cb23751695c1fe9221834422cf25f79437e54e500d`. It
-reported 6,558 continue and 643 complete calls, with zero fail calls.
+| Arm | Host / GPU | Macro-F1 %, 95% interval | Continue / fail / complete predictions | Wall (s) | W&B |
+| --- | --- | ---: | ---: | ---: | --- |
+| 0.8B video | BS2 / 0 | 25.29 [24.41, 26.08] | 7,201 / 0 / 0 | 490.43 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/dqnksqwp) |
+| 2B video | BS2 / 1 | 7.29 [6.39, 8.16] | 0 / 0 / 7,201 | 1205.73 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/6rjy1kna) |
+| 4B video | BS2 / 0 | 27.27 [26.02, 28.51] | 7,106 / 0 / 95 | 722.88 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/9xctf6wl) |
+| 9B video | FC / 2 | 39.53 [37.52, 41.26] | 6,558 / 0 / 643 | 792.37 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/859fss8a) |
+| 27B video | — | — | — | — | Unavailable |
+| 4B image | BS2 / 1 | 25.29 [24.41, 26.07] | 7,200 / 0 / 1 | 532.42 | [Run](https://forge.coreweave.com/wandb/cv-final-project/libero-forecasting/runs/azgwcyji) |
 
+| Arm | Continue P / R (%) | Fail P / R (%) | Complete P / R (%) | Median / p95 request latency (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 0.8B video | 61.13 / 100.00 | 0.00 / 0.00 | 0.00 / 0.00 | 0.286 / 0.338 |
+| 2B video | 0.00 / 0.00 | 0.00 / 0.00 | 12.28 / 100.00 | 0.337 / 0.404 |
+| 4B video | 61.29 / 98.93 | 0.00 / 0.00 | 31.58 / 3.39 | 0.481 / 0.581 |
+| 9B video | 64.18 / 95.62 | 0.00 / 0.00 | 49.61 / 36.09 | 0.589 / 0.620 |
+| 4B image | 61.12 / 99.98 | 0.00 / 0.00 | 0.00 / 0.00 | 0.325 / 0.398 |
+
+The 4B video-minus-image contrast is +1.98 pp [1.16, 2.85], and the 9B
+video-minus-majority contrast is +14.24 pp [12.51, 15.75]. The 9B
+video-minus-standard-current contrast is −38.89 pp [−41.56, −36.48].
+All intervals consist of 2,000 defined draws. The video input appears to
+improve the fixed 4B model's complete-class recall relative to the still
+input, but both failed to predict any of the 1,915 true failure windows.
+This limits the interpretation even for the highest-performing observed
+Qwen size. The full six-size comparison cannot be completed from the
+available results.
+
+The successful inference runs total 3,743.83 seconds of summed per-run wall
+time (62.40 minutes), excluding failed startups, qualification and media
+preparation. The five runs had 36,005 valid requests in all. These were
+local BF16 model calls with no paid inference. The BS2 runs used RTX 4090
+devices rather than the original A100 hardware, with the same pinned runtime,
+settings, model revisions and per-device smoke prerequisites. The timing
+measurements are descriptive across different GPUs and scheduling conditions.
+
+## Final audit and artifact inventory
+
+The five-arm cross-audit `assessment-summary.json` is stored under
+the H3 shared root and has SHA-256
+`bddb68c7ceeeefa81ee4f64f89f31c8162a632735e91a92da5d7c86a0f02c0a4`.
+It explicitly records `missing_arms=["27B-video"]`. The reporting-only
+auditor source is `87ccb5153e5392138dfea4c0e726b839281a89de`, integrated
+in reporting head `23e93c68e35ebb06eeb225943e55adfd0ccee96e`.
+The frozen inference runner remains `1ac6f53d7f1730924d7559c577a9ad2e51c9dab6`.
+The full per-arm confusion counts, class estimates and shared scene intervals
+are in `qwen-paired-summary.json` under the H2 shared root, SHA-256
+`8f4aa2a8b5307d424dd6b57153a570c6da3a9aacc3d4a1c2e2a3e9e2d3663590`.
+
+| Arm | Result directory under H3 root | Response ledger SHA-256 |
+| --- | --- | --- |
+| 0.8B video | `bs2-gpu0-0.8B-video-assessment/result` | `8c7e76a38d47ea4e40b385b8279a1fbc1966695e5f21dc5bce23468a87f58ea1` |
+| 2B video | `bs2-gpu1-2B-video-assessment/result` | `02ec8c86adb7e0123cd442fe130461866719dbd168729e686f14804e92f2b35c` |
+| 4B video | `bs2-gpu0-4B-video-assessment/result` | `ccc1d87d37b7af083b0d90e4ad201df2ac14cfe0073ba107d6e9a71f9f8ba664` |
+| 9B video | `gpu2-9B-video-assessment/result` | `8a858c9e994097de10bbebc7e3b14040308ad863a5bfa9c3da2a7eeed6620028` |
+| 4B image | `bs2-gpu1-4B-image-assessment/result` | `35b7de4bb38ab0d38f755bd600d0253edfcf68d086b1b0b56d6134ca2c4626c9` |
+
+Each result directory holds `responses.jsonl`, model/runtime provenance,
+and the finished-response ledger. Every corresponding assessment
+`worker.finish` records exit zero. The final 0.8B video assessment exited
+at 04:55:09 UTC.
+
+Operational authorization and evidence receipts are in the same H3 root:
+`qualification-receipt.json` (SHA
+`1eebebe2f4fcdd897b0ff268419c1a8878e4e8afe1e35850ff681f46c8629ca0`),
+`h3-plan-fc2-recovery.json` (SHA
+`bcf5912b701f86d25c71ffade2e501b2d4d237105511a0ab6b08e924f1223731`),
+`h3-plan-bs2-assessment-approval.json` (SHA
+`3cc01972d152fc044d07274cee4f26e112fd866703b7761e32c40c840836e6d0`),
+and `h3-plan-bs2-gpu0-approval.json` (SHA
+`c0df23ef2d3ed60969ccd72655a1f1d2c112cc031bed7444928f26f2e7db07e9`).
+BS2 GPU0's 4B and 0.8B video device-specific smokes completed before their
+assessment runs, each with 3 valid and zero invalid or timeout responses.
+Their `result/finish.json` SHA-256 values are respectively
+`43a1fcafcfeb4ee33dbf4a97c70c7942f013822981d7c4a86b15ddd5df0e58a2` and
+`f6d43ac0cc88bcfd3297c078182c9cb6915a70293a5480a370c8bc52fbd77340`.
+
+To reproduce the reporting-only audit and bootstrap from existing
+results, use the reporting checkout and pinned runtime. This command
+reads finished ledgers and performs no inference.
+
+```bash
+root=/millcreek/home/sunil
+h3="$root/cv-bottle-holdout-qwen-20261217"
+base="$root/cv-bottle-holdout-paper07/outputs"
+cd "$root/cv-bottle-holdout-reporting-20261217"
+python="$root/cv-bottle-paper-qwen-20261215/runtime/bin/python"
+"$python" scripts/bottle-qwen-assessment.py audit "$h3/assessment-media" \
+  45c0111f98d30f3b70608e1a68d753b47b1b3c51c30a79b46ccf5beff05df4a1 \
+  1ac6f53d7f1730924d7559c577a9ad2e51c9dab6 "$new_audit" \
+  "0.8B-video=$h3/bs2-gpu0-0.8B-video-assessment/result" \
+  "2B-video=$h3/bs2-gpu1-2B-video-assessment/result" \
+  "4B-video=$h3/bs2-gpu0-4B-video-assessment/result" \
+  "9B-video=$h3/gpu2-9B-video-assessment/result" \
+  "4B-image=$h3/bs2-gpu1-4B-image-assessment/result" --missing-arm 27B-video
+export CUDA_VISIBLE_DEVICES="" PYTHONPATH="$PWD/src"
+export UV_PROJECT_ENVIRONMENT="$root/.local/share/cv_final_project/s5-lightning-cu128"
+uv_bin="$root/.local/share/cv_final_project/qualification-tools/tools/uv/bin/uv"
+"$uv_bin" run --project training --locked --no-sync python \
+  scripts/report-bottle-holdout-qwen.py "$new_summary" \
+  "$base/scoring-v1" "$base/assessment-v1" "$new_audit" \
+  "0.8B-video=$h3/bs2-gpu0-0.8B-video-assessment/result/responses.jsonl" \
+  "2B-video=$h3/bs2-gpu1-2B-video-assessment/result/responses.jsonl" \
+  "4B-video=$h3/bs2-gpu0-4B-video-assessment/result/responses.jsonl" \
+  "9B-video=$h3/gpu2-9B-video-assessment/result/responses.jsonl" \
+  "4B-image=$h3/bs2-gpu1-4B-image-assessment/result/responses.jsonl"
+```

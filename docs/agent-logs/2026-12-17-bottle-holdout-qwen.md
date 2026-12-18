@@ -76,5 +76,17 @@ predictions, token IDs and decoded media hashes. Receipt SHA-256
 
 ## Remaining limitations
 
-The assessment inference queue is in progress. Final metrics, raw ledger hashes,
-coverage, runtime and W&B evidence will be recorded after the fixed arms finish.
+Five assessment arms completed with 7,201 valid responses each and zero
+invalid/timeout responses. H2 independently audited all five after H3 was
+interrupted and the coordinator transferred the final reporting task.
+All completed arms share exact roster, video/latest-frame hashes and
+original prompt/token/model provenance. The final cross-audit SHA-256
+is `bddb68c7ceeeefa81ee4f64f89f31c8162a632735e91a92da5d7c86a0f02c0a4`.
+The reporting-only paired summary is
+`8f4aa2a8b5307d424dd6b57153a570c6da3a9aacc3d4a1c2e2a3e9e2d3663590`.
+The [Qwen report](../experiments/bottle-holdout-qwen.md) gives the completed
+scores, ledger hashes, coverage, runtime and W&B evidence.
+
+The fixed 27B video arm remains unavailable because persistent driver
+initialization failures precluded a qualified fresh run. The owner held
+that arm after failed retries. No response rows or score are invented.
