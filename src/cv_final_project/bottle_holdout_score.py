@@ -302,7 +302,7 @@ def aggregate_qwen(output, stage, supervised, ledgers):
     write_once(output, result)
 
 
-def freeze_plan(output, h1, h3, dev):
+def freeze_plan(output, h1, h3, dev, supplement):
     _, prior, controls = evidence()
     dev_receipt = read_receipt(dev / "final.json")
     for name, expected in dev_receipt.items():
@@ -316,6 +316,10 @@ def freeze_plan(output, h1, h3, dev):
                            candidate_canonical_sha256=canonical_sha256(document),
                            training_lock_sha256=digest(Path("training/uv.lock")),
                            development_replay_sha256=digest(dev / "final.json"),
+                           development_replay_source="b6cd173" ,
+                           development_replay_log_sha256=digest(dev.with_suffix(".log")),
+                           h3_supplement_sha256=digest(supplement) if supplement else None,
+                           h3_supplement=json.loads(supplement.read_text()) if supplement else None,
                            h1_plan_sha256=digest(h1), h3_plan_sha256=digest(h3),
                            h1_plan=json.loads(h1.read_text()), h3_plan=json.loads(h3.read_text()),
                            evidence={"preflight":PREFLIGHT_SHA,"controls":FINAL_SHA,"normalizers":NORMALIZERS_SHA},
@@ -346,6 +350,7 @@ def main():
     p.add_argument("--release", type=Path)
     p.add_argument("--h1-plan", type=Path)
     p.add_argument("--h3-plan", type=Path)
+    p.add_argument("--h3-supplement", type=Path)
     p.add_argument("--development", type=Path)
     p.add_argument("--supervised", type=Path)
     p.add_argument("--qwen-ledgers", type=Path, nargs=6)
@@ -360,7 +365,7 @@ def main():
         aggregate_qwen(args.output, args.stage, args.supervised, args.qwen_ledgers)
         return
     if args.mode == "freeze":
-        freeze_plan(args.output, args.h1_plan, args.h3_plan, args.development)
+        freeze_plan(args.output, args.h1_plan, args.h3_plan, args.development, args.h3_supplement)
         return
     files, prior, controls = evidence()
     if args.mode == "development":

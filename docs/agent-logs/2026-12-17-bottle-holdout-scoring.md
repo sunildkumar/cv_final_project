@@ -31,3 +31,14 @@ preflight receipt before the failure.
 
 Development replay, integrated freeze, independent review, assessment execution,
 and consolidated reporting remain pending.
+
+Development replay attempts 02 and 03 reached all inference arms. Attempt 02
+failed with one CPU versus archived GPU budget decision difference. Attempt 03
+identified direct-budget seed 2026 probability drift of up to 0.000686, even
+with exact decisions for that seed. All spatial and clip/latest decisions
+were exact. The owner directed the use of the original GPU execution profile.
+Attempt 04 under the original CUDA FP32 profile (TF32 disabled) passed all 24
+spatial and control checkpoint decision comparisons, and all six budget
+probability comparisons were bitwise exact. Current, MLP, oracle and clock
+probabilities also reproduced the development archive. Three new CPU metric
+tests passed.
