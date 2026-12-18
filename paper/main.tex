@@ -728,6 +728,7 @@ the observed video. Our compute budget limited our ability to test
 how these models perform as both model and dataset size increase.
 
 \subsection{Which embedding errors matter for classification?}
+\label{sec:embedding-errors}
 Our embedding prediction objective (MSE) penalizes errors equally
 across all 1,024 dimensions. However, some dimensions may be more
 informative for downstream classification than others. We hypothesized
@@ -779,45 +780,51 @@ and along the directions identified by the linear classifier
 
 \autoref{fig:bottle-error-by-outcome} shows that when the classifier
 predicted the wrong outcome, overall MSE was 28\% higher, while
-projected MSE was 143\% higher. This larger difference led us to ask
-whether giving more weight to errors along these directions during
-training would improve event prediction.
+projected MSE was 143\% higher. Could we improve event prediction by
+penalizing errors more heavily in the embedding dimensions that most
+influence the linear classifier's decision?
 
-\subsection{Does oracle guidance improve classification?}
-We tested two ways to help the residual MLP predict the aspects of
-the future embedding that matter for classification. The first used
-the linear oracle's learned weights. The second used the MLP oracle's
-class probabilities. After training each predictor, we froze it and
-trained a new classifier on the current and predicted future embeddings.
-We report macro-F1 on 1,429 validation examples, averaged over three seeds.
+\subsection{Weighting MSE by feature importance}
+In feature-based knowledge distillation, a student model learns to reproduce
+features of a teacher model. Kang et al.~\cite{kang2022afc} used
+gradients to estimate which features mattered most for classification
+and penalized errors in those features more heavily. We adapted this
+idea to future embedding prediction by estimating feature importance
+directly from the weights of a trained classifier.
 
-% TODO: Both guidance experiments use validation results. Keep the split explicit.
-\approachlabel{Oracle-weighted MSE}
-For each dimension of the future embedding, the linear oracle learns
-three weights, one for each class.
-If the three weights are identical, an error in that dimension shifts
-all three class scores equally and leaves the predicted probabilities
-unchanged.
+In \hyperref[sec:embedding-errors]{Section~\ref*{sec:embedding-errors}},
+we trained a linear classifier on current and true future embeddings.
+It learned three weights for each dimension of the future embedding,
+one for each class. The more these weights differ, the more a change
+in that dimension can influence which class the classifier favors.
 
-Let \(W_{cj}\) be the weight the oracle learned for class \(c\) and
+Let \(W_{cj}\) be the weight the classifier learned for class \(c\) and
 dimension \(j\), and let \(\bar W_j\) be the mean of the three weights
-for that dimension. We estimated the importance of dimension \(j\)
-for classification from how much these weights varied across classes,
+for that dimension. We used the spread of these weights to estimate
+the importance \(w_j\) of dimension \(j\) for classification,
 \[
     w_j = \sqrt{\sum_{c=1}^{3}(W_{cj}-\bar W_j)^2}.
 \]
-When training the residual MLP, we penalized the squared error in
-each dimension in proportion to its estimated importance \(w_j\),
+When training the residual MLP to predict the future embedding,
+we weighted the squared error in each dimension by its estimated
+importance \(w_j\),
 \[
     \mathcal L_{\mathrm{weighted}} =
     \frac{\sum_{j=1}^{d} w_j(\hat z_{t+H,j}-z_{t+H,j})^2}
          {\sum_{j=1}^{d} w_j}.
 \]
+After normalizing the weights to have a mean of one, we found that
+across the three seeds, 19\% of dimensions received less than half
+the penalty of standard MSE and 6\% received more than twice the
+penalty.
 
 We compared this loss with standard MSE, which gives every dimension
 equal weight. To test whether it mattered which dimensions received
 the largest penalties, we also retrained the models after randomly
-shuffling the \(w_j\) values across dimensions.
+shuffling the \(w_j\) values across dimensions. We trained a separate
+classifier for each of the three weighting schemes.
+
+% TODO: These are validation results. Keep the split explicit.
 
 \begin{table}[!ht]
     \centering
@@ -831,59 +838,17 @@ shuffling the \(w_j\) values across dimensions.
         Randomly shuffled importance & 79.37 \\
         \bottomrule
     \end{tabular*}
-    \caption{Event classification with three ways of weighting
-    prediction errors. The difference between the original and
+    \caption{Event classification on 1,429 validation examples,
+    averaged over three seeds. The difference between the original and
     shuffled weights was \(+0.07\) percentage points
     (95\% confidence interval of \(-0.38\) to \(+0.48\)).}
     \label{tab:oracle-weighting}
 \end{table}
 
 \autoref{tab:oracle-weighting} shows that shuffling the weights
-preserved nearly all of the gain over standard MSE. We found little
-evidence that the linear oracle identified which dimensions to
-emphasize.
-
-\approachlabel{Auxiliary KL divergence}
-We next asked whether the predicted future embedding could preserve
-the probabilities the oracle assigned to each outcome. We ran the
-frozen MLP oracle \(C\) twice on each training example. We paired the
-current embedding with the true future embedding to obtain the target
-probabilities \(p\), then with the predicted embedding to obtain \(q\),
-\[
-    \begin{aligned}
-        p &= C([z_t,z_{t+H}]),\\
-        q &= C([z_t,\hat z_{t+H}]).
-    \end{aligned}
-\]
-We trained the predictor with MSE and an auxiliary loss that
-encouraged \(q\) to match \(p\). We measured their disagreement
-using the Kullback--Leibler (KL) divergence,
-\[
-    \mathcal L_{\mathrm{guided}} = \mathcal L_{\mathrm{emb}}
-    + 0.01\,D_{\mathrm{KL}}(p\|q).
-\]
-
-\begin{table}[!ht]
-    \centering
-    \small
-    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
-        \toprule
-        Training loss & KL (nats) & Macro-F1 (\%) \\
-        \midrule
-        MSE alone & 0.516 & 79.49 \\
-        MSE + auxiliary KL & 0.471 & 78.99 \\
-        \bottomrule
-    \end{tabular*}
-    \caption{Mean KL divergence between the frozen oracle's two
-    output distributions and macro-F1 of the downstream classifier.
-    We trained a separate MSE baseline for this comparison.}
-    \label{tab:oracle-kl}
-\end{table}
-
-\autoref{tab:oracle-kl} shows that the predictor trained with the
-auxiliary loss matched the oracle's target probabilities more closely,
-but downstream classification did not improve. The predictors also
-differed in depth, so we cannot isolate the effect of the loss.
+preserved nearly all of the gain over standard MSE. There is little
+evidence that using the oracle to choose which dimensions to
+emphasize improved classification.
 
 \section{Related Work}
 
@@ -932,8 +897,7 @@ arrive early enough to prevent failure would require evaluating an
 intervention, an important limit when interpreting their practical value.
 
 
-\section{Discussion and Conclusion}
-
+\section{Conclusion}
 
 \section*{Individual Contributions}
 

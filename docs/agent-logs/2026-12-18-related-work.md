@@ -52,3 +52,22 @@ compiled successfully in the desktop editor, and `git diff --check` passed.
 Aditya authorized committing and pushing the draft on
 `codex/aditya-paper-dec18`. Independent human checking of the cited papers
 has not been recorded.
+
+## Synchronization and conflict resolution
+
+Aditya authorized fetching the latest target branch, preserving Sunil's
+updates and our Related Work, compiling, and pushing the resolution to #103.
+The target had advanced from `fe6ffcf` to `aacc600`. Merging it produced
+conflicts in the manuscript and bibliography. Codex retained Sunil's revised
+feature-importance discussion and removal of the auxiliary-KL material,
+inserted our unchanged Related Work into his current section order, and
+combined his new Kang et al. reference with our five bibliography additions.
+His Conclusion heading was preserved; the duplicate word in "There there"
+was corrected. The earlier failure to synchronize before PR creation caused
+these overlaps to be left for review instead of resolved beforehand.
+
+The desktop LaTeX compiler returned success for the combined manuscript.
+Checks found no conflict markers, a single Related Work heading, no restored
+auxiliary-KL table, and no whitespace errors. The comparison against the
+latest target contains our Related Work and citations plus the duplicate-word
+correction, preserving the rest of Sunil's manuscript. No experiments ran.
