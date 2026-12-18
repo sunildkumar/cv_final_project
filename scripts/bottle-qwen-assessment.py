@@ -112,7 +112,12 @@ def audit(inputs, manifest_hash, source, output, arms):
     rows = membership["rows"]
     scenes, scene_index = np.unique([row["scene"] for row in rows], return_inverse=True)
     truth = np.array([row["target"] for row in rows])
+    expected_arms = {f"{size}-video" for size in scorer.REVISIONS} | {"4B-image"}
+    if set(arms) != expected_arms or len({p.resolve() for p in arms.values()}) != len(expected_arms):
+        raise ValueError("Expected six distinct fixed Qwen arms")
     results = {}
+    latest_frames = None
+    video_hashes = {}
     for name, result_path in arms.items():
         mode = scorer.verify_provenance(
             result_path, name, manifest_hash, source,
@@ -120,6 +125,18 @@ def audit(inputs, manifest_hash, source, output, arms):
             phase="assessment",
         )
         predictions, counts, responses = scorer.read_ledger(result_path, rows, mode)
+        observed_latest = [r["latest_frame_sha256"] for r in responses]
+        if latest_frames is None:
+            latest_frames = observed_latest
+        elif latest_frames != observed_latest:
+            raise ValueError(f"Latest RGB frame mismatch in {name}")
+        for row in responses:
+            if row["status"] == "timeout":
+                continue
+            if mode == "image" and row["media_sha256"] != row["latest_frame_sha256"]:
+                raise ValueError("Image control used pixels outside latest frame")
+            if mode == "video" and video_hashes.setdefault(row["position"], row["media_sha256"]) != row["media_sha256"]:
+                raise ValueError("Video arms disagree on exact decoded clip")
         matrix = scorer.scene_confusion(predictions, truth, scene_index, len(scenes))
         precision, recall, macro_f1 = scorer.ratios(matrix.sum(axis=0))
         results[name] = {
