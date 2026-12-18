@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 import importlib
 import json
 from pathlib import Path
-import re
 import hashlib
 
 import numpy as np
@@ -15,25 +14,38 @@ media = importlib.import_module("bottle-qwen-manifest")
 scorer = importlib.import_module("summarize-bottle-qwen")
 
 
-def roster_rows(roster, role):
+DEVELOPMENT_PLAN_SHA256 = "7f65a8a6b5df112d098ecb777cd06b5776863d6d54be7465d4fcf64fdc05dc60"
+
+
+def development_episodes(plan):
+    if plan is None or media.digest(plan) != DEVELOPMENT_PLAN_SHA256:
+        raise ValueError("Expected pinned development plan")
+    return {row["episode_id"]: row for row in json.loads(plan.read_text())["episodes"]
+            if row["split"] == "validation"}
+
+
+def roster_rows(roster, role, development=None):
     rows = []
     videos = {}
-    seen = set()
+    previous = None
     for position, item in enumerate(roster):
         scene, attempt, end, target = (item[key] for key in ("scene", "attempt", "end", "target"))
         episode = item["episode_id"]
         if role == "assessment" and not 760 <= scene <= 909:
             raise ValueError("Unexpected assessment scene")
-        if role == "development" and not 0 <= scene < 760:
-            raise ValueError("Unexpected development scene")
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", episode):
-            raise ValueError("Unsafe episode identifier")
-        if (scene, attempt, end) in seen or not 15 <= end < item["frames_total"] or (end - 15) % 10:
+        if not 0 <= attempt < 5 or episode != f"goal2-scene-{scene:04d}-attempt-{attempt}":
+            raise ValueError("Unexpected episode identity")
+        key = (scene, attempt, end)
+        if (previous is not None and key <= previous) or not 15 <= end < item["frames_total"] or (end - 15) % 10:
             raise ValueError("Duplicate or invalid endpoint")
         if target not in range(3):
             raise ValueError("Roster contains an unmatched target")
-        seen.add((scene, attempt, end))
+        previous = key
         source = {key: item[key] for key in ("episode_id", "video_path", "video_sha256", "frames_total")}
+        if role == "development":
+            pinned = development.get(episode)
+            if pinned is None or any(pinned[key] != value for key, value in source.items()):
+                raise ValueError("Development roster source does not belong to pinned validation")
         if videos.setdefault(episode, source) != source:
             raise ValueError("Conflicting episode identities")
         rows.append({
@@ -53,6 +65,8 @@ def check_release(freeze, release):
         if path.is_symlink():
             raise ValueError("Symlinked protocol receipt")
         envelope = json.loads(path.read_text())
+        if set(envelope) != {"payload", "payload_sha256"}:
+            raise ValueError("Invalid receipt envelope")
         payload = json.dumps(envelope["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False)
         if hashlib.sha256(payload.encode()).hexdigest() != envelope["payload_sha256"]:
             raise ValueError("Receipt checksum mismatch")
@@ -63,12 +77,13 @@ def check_release(freeze, release):
         raise ValueError("Assessment release mismatch")
 
 
-def prepare(roster_path, roster_hash, output, role, freeze=None, release=None):
+def prepare(roster_path, roster_hash, output, role, freeze=None, release=None, development_plan=None):
     if role == "assessment":
         check_release(freeze, release)
     if media.digest(roster_path) != roster_hash:
         raise ValueError("Roster hash mismatch")
-    rows, videos = roster_rows(json.loads(roster_path.read_text()), role)
+    development = development_episodes(development_plan) if role == "development" else None
+    rows, videos = roster_rows(json.loads(roster_path.read_text()), role, development)
     output.mkdir()
     rgb = output / "rgb"
     rgb.mkdir()
@@ -83,6 +98,8 @@ def prepare(roster_path, roster_hash, output, role, freeze=None, release=None):
     media.write_json(output / "assessment.json", {
         "data": "continuous-v1-assessment" if role == "assessment" else "continuous-v1-development",
         "roster_sha256": roster_hash, "rows": rows, "video_arrays": hashes,
+        "freeze_sha256": media.digest(freeze) if freeze else None,
+        "release_sha256": media.digest(release) if release else None,
         "geometry": media.GEOMETRY, "fps": 20,
     })
 
@@ -123,6 +140,7 @@ if __name__ == "__main__":
     materialize.add_argument("output", type=Path)
     materialize.add_argument("--freeze", type=Path)
     materialize.add_argument("--release", type=Path)
+    materialize.add_argument("--development-plan", type=Path)
     verify = sub.add_parser("audit")
     verify.add_argument("inputs", type=Path)
     verify.add_argument("manifest_hash")
@@ -131,7 +149,7 @@ if __name__ == "__main__":
     verify.add_argument("arms", nargs="+")
     args = parser.parse_args()
     if args.command == "prepare":
-        prepare(args.roster, args.roster_hash, args.output, args.role, args.freeze, args.release)
+        prepare(args.roster, args.roster_hash, args.output, args.role, args.freeze, args.release, args.development_plan)
     else:
         audit(args.inputs, args.manifest_hash, args.source, args.output,
               dict((name, Path(path)) for name, path in (arm.split("=", 1) for arm in args.arms)))
