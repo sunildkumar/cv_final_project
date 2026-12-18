@@ -29,3 +29,11 @@ The follow-up names and cites the LIBERO-Goal task, explains the self-supervised
 Sunil clarified the motivation for action noise, requested explicit event definitions and corrected the interpretation of the oracle comparison. Codex revised Sections 3 and 4 and corrected an initial claim that both classifiers used 128 hidden units. The current-only model used 256 and the oracle used 128.
 
 The desktop compiler passed. The [fit audit](../experiments/bottle-fit-audit.md) provides the validation scores. The [cosine replay](https://github.com/sunildkumar/cv_final_project/blob/fb3162b/docs/experiments/bottle-paper-embedding-cosine.md) reproduced all three MSE values on the same 1,429 validation pairs and measured standardized cosine distance. The draft flags validation results for follow-up. The final layout remains visually unverified.
+
+## Held-out forecasting and error analysis
+
+Sunil directed the interpretation and flagged the confusing quartile comparison. Codex revised Sections 4 and 5, added the interpolation and error figures, and separated the two oracle-guidance comparisons. The draft distinguishes held-out event classification from validation diagnostics.
+
+For Figure 6, Codex reproduced all eight quartile accuracies from the [archived per-window predictions](../experiments/bottle-paper-embedding-error.md). For each seed, group the 1,429 matched windows by whether the largest forecast logit selected the correct class. Average each group’s mean error over three seeds, then divide the incorrect mean by the correct mean. The ratios were 1.28 for overall MSE and 2.43 for projected MSE. These are descriptive associations. No models were retrained for the figure.
+
+Codex checked the [weighting controls](../experiments/bottle-weighted.md) and [KL comparison](../experiments/bottle-fit-audit.md), compiled the saved source in Codex, and visually inspected the revised equations and tables on pages 8 and 9 in a local Tectonic preview.

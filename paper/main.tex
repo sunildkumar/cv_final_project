@@ -422,7 +422,8 @@ once a full clip was available and stopped before the first confirmed
 failure or completion, or when the simulation reached its time limit.
 
 For each prediction time \(t\), we assigned the label according to the
-first event in \((t,t+2]\). If both events occurred in the same frame,
+first event whose timestamp satisfied \(t < t_{\mathrm{event}} \leq t+2\).
+If both events occurred in the same frame,
 we labeled the example as a failure. If an attempt timed out without
 a confirmed failure or completion, we treated its final outcome as
 unknown. We retained earlier examples from these attempts as
@@ -441,7 +442,14 @@ offer little benefit.
 
 We encoded each 16-frame clip using the frozen V-JEPA 2 encoder and
 averaged its 2,048 spatiotemporal tokens to obtain a single
-1,024-dimensional embedding. We then trained two classifiers.
+1,024-dimensional embedding. For each dimension, we computed the mean
+and standard deviation across the current clips in the training set.
+We standardized both current and future embeddings by subtracting
+these means and dividing by the corresponding standard deviations.
+Throughout this experiment, we used these standardized embeddings for
+classification, forecasting, and evaluation.
+
+We then trained two classifiers.
 The first received only the current embedding \(z_t\). The second,
 which we call the \emph{oracle}, received the concatenation of \(z_t\)
 and the embedding \(z_{t+H}\) of the actual clip ending two seconds
@@ -453,7 +461,6 @@ of trainable parameters (approximately 263,000 each). We trained both
 by minimizing cross-entropy loss, weighting each class in inverse
 proportion to its frequency in the training set.
 
-% TODO: Replace validation scores and sample count with matched held-out test results, then update the gap and interpretation.
 \begin{table}[!ht]
     \centering
     \small
@@ -461,12 +468,12 @@ proportion to its frequency in the training set.
         \toprule
         Classifier & Input & Macro-F1 (\%) \\
         \midrule
-        Current-only & \(z_t\) & 78.9 \\
-        Oracle & \(z_t, z_{t+H}\) & 93.8 \\
+        Current-only & \(z_t\) & 78.42 \\
+        Oracle & \(z_t, z_{t+H}\) & 92.09 \\
         \bottomrule
     \end{tabular*}
     \caption{\textbf{Two-second bottle task forecasts.}
-    Both classifiers were evaluated on the same 1,429 validation
+    Both classifiers were evaluated on the same 7,201 held-out test
     examples. Scores are means across three training seeds.
     We report macro-F1 because it gives each outcome equal weight
     despite the class imbalance in our dataset.}
@@ -474,7 +481,7 @@ proportion to its frequency in the training set.
 \end{table}
 
 \autoref{tab:bottle-oracle} shows that giving the classifier access to
-the true future embedding improved macro-F1 by 14.9 percentage points.
+the true future embedding improved macro-F1 by 13.68 percentage points.
 The future clip therefore provided substantial information about the
 outcome beyond what the classifier could extract from the current clip
 alone. We next asked whether a predicted future embedding could provide
@@ -505,8 +512,7 @@ added to the current embedding to obtain the forecast.
 \end{aligned}
 \]
 
-We standardized each embedding dimension using statistics computed
-on the training set and trained both predictors to minimize the mean
+We trained both predictors to minimize the mean
 squared error between the predicted and actual future embeddings,
 \[
     \mathcal{L}_{\mathrm{emb}} =
@@ -521,7 +527,8 @@ The MLP had one 512-unit hidden layer with a GELU activation
 blocks with four attention heads each (662K trainable parameters).
 We trained both on 33,043 clip pairs for 15 epochs using
 AdamW~\cite{loshchilov2019adamw} with a learning rate of
-\(3\times10^{-4}\) and a batch size of 256.
+\(3\times10^{-4}\) and a batch size of 256. We explored wider and deeper predictors, but they did not consistently reduce
+embedding MSE, possibly because of limited diversity in the training data.
 
 \approachlabel{Embedding prediction results}
 % TODO: These are validation results. Use matched test metrics only if separately evaluated.
@@ -531,6 +538,7 @@ distance by about 60\%, indicating that their forecasts aligned more
 closely with the true future embeddings even when ignoring vector
 magnitude. Despite its additional spatial inputs, the Transformer
 performed similarly to the MLP on both metrics.
+
 
 \begin{table}[!ht]
     \centering
@@ -552,21 +560,330 @@ performed similarly to the MLP on both metrics.
 \end{table}
 
 \approachlabel{Downstream classification}
-We then froze each predictor and trained a new classifier on the
-current and predicted embeddings using the same class-weighted
-cross-entropy loss.
+We next asked whether the improvements over persistence in
+\autoref{tab:bottle-embedding} translated into better event forecasts.
+We froze each embedding predictor and trained a new classifier with
+the same architecture as the oracle, replacing the ground-truth future
+embedding with the predicted future embedding,
+\[
+    \hat{y}_{t,H} = C([z_t,\hat{z}_{t+H}]).
+\]
+We used the same class-weighted cross-entropy loss as for the oracle.
 
-To distinguish forecasting from additional spatial information or
-model capacity, we also compared direct and two-stage spatial
-Transformers with the same deployed architecture. Both received the
-current global embedding and a $4\times4$ grid of pooled current
-features. Direct training optimized event classification end to end;
-two-stage training optimized future-embedding MSE before fitting the
-classifier. This pair matched inference capacity, while the forecast
-model received an additional training stage.
+\begin{table}[!ht]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.12}
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+        \toprule
+        Future input & Macro-F1 & \(\Delta\) & 95\% CI \\
+        \midrule
+        None & 78.42 & --- & --- \\
+        MLP & 78.71 & \(+0.29\) & \([-0.35, 0.91]\) \\
+        Transformer & 79.11 & \(+0.70\) & \([-0.10, 1.48]\) \\
+        \midrule
+        Ground truth & 92.09 & \(+13.68\) & \([12.14, 15.35]\) \\
+        \bottomrule
+    \end{tabular*}
+    \caption{All classifiers received the current embedding.
+    Macro-F1 (\%) averages three seeds on 7,201 test examples.
+    We report the change in macro-F1 relative to the current-only
+    classifier, with 95\% confidence intervals estimated by
+    bootstrapping across scenes.}
+    \label{tab:bottle-downstream}
+\end{table}
 
+\autoref{tab:bottle-downstream} shows that neither predicted future
+embedding yielded a statistically significant improvement over the
+current embedding alone. Both gains were below one percentage point,
+and both confidence intervals included zero. By comparison, adding
+the true future embedding raised macro-F1 by 13.68 percentage points.
 
-% Results, ablations, and interpretation to follow.
+If the true future embedding improved classification so substantially,
+why did predicting it offer so little benefit even though both models
+outperformed persistence? We hypothesized that our predictors accurately
+captured aspects of the scene that mattered little for classification
+while missing subtler visual cues needed to distinguish the three
+outcomes.
+
+\section{Understanding the Limitations of Future Embedding Prediction}
+
+Across both robotics experiments, we found that explicitly predicting
+future visual representations did little to improve event forecasting.
+In this section, we investigate why. We examine what information our
+predicted embeddings encode, how prediction errors affect downstream
+classification, and whether alternative training objectives can make
+these embeddings more useful for forecasting events.
+
+\subsection{What physical information do our predictions capture?}
+\approachlabel{Method}
+We trained linear probes using ridge regression to recover the physical
+state of the environment from a video embedding. During training, we
+paired each clip's embedding with simulator measurements taken at the
+end of that clip.
+
+At evaluation time, we froze the probes and asked how accurately we
+could recover the physical state two seconds into the future. We
+tested each probe with three inputs in turn: the current embedding
+\(z_t\), the predicted future embedding \(\hat{z}_{t+H}\), and the
+actual future embedding \(z_{t+H}\). In all three cases, we compared
+the probe's output with the same ground-truth simulator measurements
+at \(t+H\).
+
+In addition to estimating bottle and gripper positions, we evaluated
+three binary properties of the bottle separately. We asked whether
+the bottle was held by the gripper, supported by the cabinet, or
+tilted at least \(60^\circ\) from vertical.
+More than one property could hold at once,
+or none could hold, as when the bottle stood untouched on the table.
+
+% TODO: These probe results use validation examples. Update only if the same probes are evaluated on held-out scenes.
+\begin{table}[!ht]
+    \centering
+    \small
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+        \multicolumn{3}{@{}l}{(a) Mean position error (cm) \(\downarrow\)} \\
+        \toprule
+        Probe input & Bottle & Gripper \\
+        \midrule
+        Current & 11.31 & 16.89 \\
+        MLP forecast & 6.99 & 6.49 \\
+        Transformer forecast & 6.98 & 6.21 \\
+        Actual future & 3.21 & 2.89 \\
+        \bottomrule
+    \end{tabular*}
+    \par\medskip
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+        \multicolumn{4}{@{}l}{(b) Balanced accuracy (\%) \(\uparrow\)} \\
+        \toprule
+        Probe input & Grasped & Supported & Tipped \\
+        \midrule
+        Current & 44.45 & 75.82 & 59.65 \\
+        MLP forecast & 76.45 & 95.87 & 62.88 \\
+        Transformer forecast & 76.84 & 95.44 & 60.22 \\
+        Actual future & 97.21 & 98.11 & 93.33 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Physical state two seconds ahead on 1,429 validation
+    examples from 30 scenes. Panel (a) reports mean Euclidean distance
+    from the true position. Panel (b) reports balanced accuracy
+    separately for each property, giving equal weight to accuracy
+    when the property was present and when it was absent.
+    Forecast rows average three training seeds.}
+    \label{tab:bottle-physical}
+\end{table}
+
+\approachlabel{Results}
+\autoref{tab:bottle-physical} shows that both forecasts improved
+estimates of bottle and gripper positions, grasp, and cabinet support.
+Neither reliably improved tipping prediction, although the probe
+achieved 93.3\% balanced accuracy with the actual future embedding.
+Our predicted embeddings appear to encode the bottle's future position
+more reliably than whether the bottle will tip.
+
+\subsection{How accurate must future embeddings be to improve classification?}
+One possible explanation for our results is that our predicted
+embeddings are insufficiently accurate. Would a slightly more accurate
+embedding help the classifier, or would it need to be nearly identical
+to the true future embedding?
+
+We froze the oracle classifier and held its current input \(z_t\)
+fixed. We then moved its second input from the MLP forecast toward
+the actual future embedding by varying \(\alpha\) from 0 to 1 in
+steps of 0.1 in the following interpolation.
+\[
+    \tilde{z}_{t+H} = (1-\alpha)\hat{z}_{t+H} + \alpha z_{t+H}.
+\]
+As a control, we repeated the experiment starting from persistence,
+replacing \(\hat{z}_{t+H}\) with \(z_t\). At \(\alpha=0\), this gives
+the oracle two copies of the current embedding.
+
+% TODO: This interpolation analysis uses validation examples. Retain the split label unless evaluated separately on test scenes.
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/bottle-interpolation.png}
+    \caption{\textbf{Effect of embedding prediction error on classification.}
+    We interpolated from either the MLP forecast or the current
+    embedding (persistence) toward the true future embedding, giving
+    the latter a weight of \(\alpha\). Even small corrections to the
+    MLP forecast improved macro-F1, with diminishing gains as
+    \(\alpha\) approached 1. Scores are averages across three seeds
+    on 1,429 validation examples.}
+    \label{fig:bottle-interpolation}
+\end{figure}
+
+\autoref{fig:bottle-interpolation} shows that moving the MLP forecast
+just 10\% of the way toward the true future embedding raised macro-F1
+from 79.37\% to 82.25\%. At \(\alpha=0.5\), the predicted and true
+future embeddings contributed equally. The frozen classifier achieved
+91.32\% macro-F1 at this midpoint, compared with 93.77\% at
+\(\alpha=1\), when its second input was the true future embedding.
+
+Even a small correction toward the true future embedding improved
+classification. Training larger predictors on a larger, more diverse
+set of simulated trajectories might yield similar gains using only
+the observed video. Our compute budget limited our ability to test
+how these models perform as both model and dataset size increase.
+
+\subsection{Which embedding errors matter for classification?}
+Our embedding prediction objective (MSE) penalizes errors equally
+across all 1,024 dimensions. However, some dimensions may be more
+informative for downstream classification than others. We hypothesized
+that the residual MLP we trained to predict future embeddings
+disproportionately reduced errors in dimensions of little relevance
+to classification.
+
+\approachlabel{Measuring errors that affect class scores}
+To identify which features of the future embedding are most informative
+for classification, we trained a linear variant of our oracle classifier.
+Because each class score depends linearly on the future embedding,
+differences between the classes' weight vectors identify the directions
+in which prediction errors can change the relative class scores.
+We projected each prediction error onto the subspace spanned by
+these directions.
+
+% TODO: Both error analyses use validation examples. Retain the split label unless separately evaluated on held-out scenes.
+Contrary to our hypothesis, the residual MLP reduced MSE in this
+subspace by 87.3\% relative to persistence, compared with a 63.4\%
+reduction across all embedding dimensions. Despite receiving no
+class labels during training, our predictor was particularly effective
+at predicting changes in the embedding that mattered to the linear
+classifier.
+
+\noindent{\tenbf How do embedding errors differ between correct and incorrect classifications?}
+Two predicted future embeddings with the same overall MSE can have
+very different implications for classification. For example, an error
+in the representation of the bottle's orientation could affect
+classification more than an error in the representation of the
+robot's arm position after release.
+
+% TODO: This comparison uses validation examples. Retain the split label unless separately evaluated on held-out scenes.
+The downstream classifier received the current embedding and the
+future embedding predicted by the residual MLP. We divided the 1,429
+validation examples into two groups according to whether the classifier
+predicted the correct outcome. For each group, we compared the predicted
+and true future embeddings across all 1,024 dimensions (overall MSE)
+and along the directions identified by the linear classifier
+(projected MSE).
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/bottle-error-by-outcome.png}
+    \caption{Future embedding error for correct and incorrect event
+    predictions. For each measure, we averaged the group means across
+    three seeds and divided both by the mean for correct predictions.}
+    \label{fig:bottle-error-by-outcome}
+\end{figure}
+
+\autoref{fig:bottle-error-by-outcome} shows that when the classifier
+predicted the wrong outcome, overall MSE was 28\% higher, while
+projected MSE was 143\% higher. This larger difference led us to ask
+whether giving more weight to errors along these directions during
+training would improve event prediction.
+
+\subsection{Does oracle guidance improve classification?}
+We tested two ways to help the residual MLP predict the aspects of
+the future embedding that matter for classification. The first used
+the linear oracle's learned weights. The second used the MLP oracle's
+class probabilities. After training each predictor, we froze it and
+trained a new classifier on the current and predicted future embeddings.
+We report macro-F1 on 1,429 validation examples, averaged over three seeds.
+
+% TODO: Both guidance experiments use validation results. Keep the split explicit.
+\approachlabel{Oracle-weighted MSE}
+For each dimension of the future embedding, the linear oracle learns
+three weights, one for each class.
+If the three weights are identical, an error in that dimension shifts
+all three class scores equally and leaves the predicted probabilities
+unchanged.
+
+Let \(W_{cj}\) be the weight the oracle learned for class \(c\) and
+dimension \(j\), and let \(\bar W_j\) be the mean of the three weights
+for that dimension. We estimated the importance of dimension \(j\)
+for classification from how much these weights varied across classes,
+\[
+    w_j = \sqrt{\sum_{c=1}^{3}(W_{cj}-\bar W_j)^2}.
+\]
+When training the residual MLP, we penalized the squared error in
+each dimension in proportion to its estimated importance \(w_j\),
+\[
+    \mathcal L_{\mathrm{weighted}} =
+    \frac{\sum_{j=1}^{d} w_j(\hat z_{t+H,j}-z_{t+H,j})^2}
+         {\sum_{j=1}^{d} w_j}.
+\]
+
+We compared this loss with standard MSE, which gives every dimension
+equal weight. To test whether it mattered which dimensions received
+the largest penalties, we also retrained the models after randomly
+shuffling the \(w_j\) values across dimensions.
+
+\begin{table}[!ht]
+    \centering
+    \small
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lr@{}}
+        \toprule
+        Weight assigned to each dimension & Macro-F1 (\%) \\
+        \midrule
+        Equal weight (standard MSE) & 79.12 \\
+        Importance from the linear oracle & 79.44 \\
+        Randomly shuffled importance & 79.37 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Event classification with three ways of weighting
+    prediction errors. The difference between the original and
+    shuffled weights was \(+0.07\) percentage points
+    (95\% confidence interval of \(-0.38\) to \(+0.48\)).}
+    \label{tab:oracle-weighting}
+\end{table}
+
+\autoref{tab:oracle-weighting} shows that shuffling the weights
+preserved nearly all of the gain over standard MSE. We found little
+evidence that the linear oracle identified which dimensions to
+emphasize.
+
+\approachlabel{Auxiliary KL divergence}
+We next asked whether the predicted future embedding could preserve
+the probabilities the oracle assigned to each outcome. We ran the
+frozen MLP oracle \(C\) twice on each training example. We paired the
+current embedding with the true future embedding to obtain the target
+probabilities \(p\), then with the predicted embedding to obtain \(q\),
+\[
+    \begin{aligned}
+        p &= C([z_t,z_{t+H}]),\\
+        q &= C([z_t,\hat z_{t+H}]).
+    \end{aligned}
+\]
+We trained the predictor with MSE and an auxiliary loss that
+encouraged \(q\) to match \(p\). We measured their disagreement
+using the Kullback--Leibler (KL) divergence,
+\[
+    \mathcal L_{\mathrm{guided}} = \mathcal L_{\mathrm{emb}}
+    + 0.01\,D_{\mathrm{KL}}(p\|q).
+\]
+
+\begin{table}[!ht]
+    \centering
+    \small
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+        \toprule
+        Training loss & KL (nats) & Macro-F1 (\%) \\
+        \midrule
+        MSE alone & 0.516 & 79.49 \\
+        MSE + auxiliary KL & 0.471 & 78.99 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Mean KL divergence between the frozen oracle's two
+    output distributions and macro-F1 of the downstream classifier.
+    We trained a separate MSE baseline for this comparison.}
+    \label{tab:oracle-kl}
+\end{table}
+
+\autoref{tab:oracle-kl} shows that the predictor trained with the
+auxiliary loss matched the oracle's target probabilities more closely,
+but downstream classification did not improve. The predictors also
+differed in depth, so we cannot isolate the effect of the loss.
 
 \section{Discussion}
 
