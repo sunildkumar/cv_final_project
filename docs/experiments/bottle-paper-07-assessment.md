@@ -111,6 +111,64 @@ The causal warning stream contains 7,397 at-risk windows from 750 attempts and 1
 | oracle_minus_current | 13.68 [12.14, 15.35] | 2000 |
 | spatial_forecast_minus_spatial_direct | -0.92 [-1.75, -0.16] | 2000 |
 
+### Post-hoc spatial forecast comparison with the standard current-only arm
+
+Requested after the frozen assessment, this reporting-only contrast compares
+the spatial forecast head against the standard current-only MLP head. This
+comparison differs from the predeclared inference-capacity-matched spatial
+direct contrast and is descriptive. The same 7,201 matched test windows,
+150 scenes, three seeds and 2,000 paired whole-scene bootstrap draws are
+used. The spatial forecast probabilities and the matched subset of current
+probabilities are read from the hashed `scoring-v1/rows.npz` archive. Within
+each draw, compute macro-F1 across the three fixed classes separately for
+every seed, subtract current-only F1 from spatial forecast F1, then average
+the three differences. The paired interval is the 2.5th and 97.5th percentile
+of the 2,000 differences. The original stored scene weights were verified
+exactly against the frozen draw generator. There was no training or
+inference.
+
+| Contrast | Difference in macro-F1 (pp), 95% interval | Seed-specific differences (pp) | Defined draws |
+| --- | ---: | ---: | ---: |
+| Spatial forecast minus current | +0.70 [−0.10, +1.48] | +1.16, +0.16, +0.77 | 2000 |
+| Standard MLP forecast minus current (verification) | +0.29 [−0.35, +0.91] | +0.78, −0.07, +0.18 | 2000 |
+| Actual-future oracle minus current (verification) | +13.68 [12.14, 15.35] | +13.48, +14.25, +13.30 | 2000 |
+
+The two verification contrasts reproduced the frozen published values to
+absolute fraction tolerance (2\times10^{-16}). The post-hoc spatial
+contrast interval includes zero. The requested comparison is weaker as
+a design control because the standard current-only head and the spatial
+forecast system differ in architecture and access to spatial features.
+
+Receipt `paper-07-ci-posthoc.json` under the shared root has SHA-256
+`6df02e2539f4d54d3585dc0f71544f1b658b209405e3573ef0241fd2b7034ad6`.
+It binds the frozen scoring receipt, ordered roster and exact unrounded
+contrasts and seed values. To reproduce this arithmetic independently from
+the fixed prediction archive, use the pinned scoring code and locked
+training runtime on CPU.
+
+```python
+import numpy as np
+from cv_final_project.bottle_holdout_score import confusion_draws
+from cv_final_project.bottle_paper_metrics import SceneSummary, measure
+
+path = "/millcreek/home/sunil/cv-bottle-holdout-paper07/outputs/scoring-v1/rows.npz"
+with np.load(path, allow_pickle=False) as rows:
+    mask = rows["matched"]
+    y, scene = rows["target"][mask], rows["scene"][mask]
+    draws = SceneSummary(rows["scene_ids"])
+    np.testing.assert_array_equal(draws.weights, rows["scene_weights"])
+    current = rows["current"].argmax(2)[:, mask]
+    spatial = rows["spatial_forecast"].argmax(2)
+
+def seed_samples(predictions):
+    return np.stack([
+        confusion_draws(draws, y, pred, scene)[1][:, 0]
+        for pred in predictions
+    ])
+
+print(measure((seed_samples(spatial) - seed_samples(current)).mean(0)))
+```
+
 ### Class-specific scores
 
 Each cell contains precision, recall and F1 in percent, averaged equally over the available training seeds. Confusion matrices for every seed are in the hashed scoring receipt.

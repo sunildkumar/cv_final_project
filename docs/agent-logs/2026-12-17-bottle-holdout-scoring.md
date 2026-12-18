@@ -54,3 +54,11 @@ The [assessment report](../experiments/bottle-paper-07-assessment.md) records th
 supervised results, primary and secondary effect estimates, operating points,
 and evidence identities. Qwen device-specific qualification and inference
 continue separately.
+
+The owner requested PAPER-07-CI after scoring, a paired spatial forecast minus
+standard current-only contrast over already-saved predictions. No model was
+reloaded. The same scene weights and three seeds were reused, and previously
+published MLP/current and oracle/current estimates reproduced to 2e−16
+absolute fraction tolerance. The new estimate was +0.69619 pp,
+95% interval [−0.10402, +1.48158] pp, labeled post-hoc in the assessment
+report.
