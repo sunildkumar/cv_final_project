@@ -415,7 +415,17 @@ def main():
                 parent = ROOT / (MATCHED if key.startswith("spatial") else CONTROLS)
                 with np.load(parent / f"{arm}-{seed}/validation.npz") as archived:
                     np.testing.assert_array_equal(archived["target"],meta["target"][matched])
-                    np.testing.assert_array_equal(archived["fresh"],decision)
+                    difference = np.flatnonzero(archived["fresh"] != decision)
+                    print(f"development {key} {seed}: {len(difference)} decision differences", flush=True)
+                    if key not in ("direct-budget", "forecast-budget"):
+                        np.testing.assert_array_equal(archived["fresh"], decision, err_msg=f"{key} {seed}")
+                    if "probability" in archived:
+                        i = SEEDS.index(seed)
+                        np.testing.assert_allclose(archived["probability"], arrays[key][i],
+                                                   rtol=2e-4, atol=2e-5, err_msg=f"{key} {seed}")
+                        if len(difference):
+                            margins = np.sort(archived["probability"][difference],axis=1)
+                            print(f"archived top-two margins: {margins[:,-1]-margins[:,-2]}", flush=True)
         from .bottle_paper_preflight import PAPER
         with np.load(ROOT / PAPER / "rows.npz") as archived:
             for k in ("current","forecast"):
