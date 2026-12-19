@@ -115,6 +115,7 @@ where an object will be. Yet more accurate predictions of future embeddings
 do not consistently improve event forecasts.
 
 \section{Can we learn to predict the future in a simple and controlled environment?}
+\label{sec:synthetic-motion}
 We began with synthetic videos to test whether a frozen video representation
 retains enough information to forecast simple motion. Unlike a robot's
 actions, the motion in this setting follows a known rule, and the object's
@@ -252,6 +253,7 @@ the future could help with a more complex outcome: anticipating a
 robot's failure during manipulation.
 
 \section{Can We Anticipate Robotic Failures?}
+\label{sec:drawer-task}
 
 Having shown that our models could predict an object's future position,
 we next asked whether they could anticipate a robot's failure from video.
@@ -428,6 +430,7 @@ even when it struggles to anticipate whether those movements will
 cause the task to fail.
 
 \section{Does predicting future visual representations help?}
+\label{sec:bottle-task}
 
 Even after watching an entire drawer attempt, it could be difficult to
 pinpoint when the robot first made a mistake. If the bowl came to rest
@@ -747,6 +750,7 @@ why did predicting it offer so little benefit even though both models
 outperformed persistence? We explore this in the next section.
 
 \section{Understanding the Limitations of Future Embedding Prediction}
+\label{sec:embedding-analysis}
 
 Across both robotics experiments, we found that explicitly predicting
 future visual representations did little to improve event forecasting.
@@ -1079,6 +1083,15 @@ embeddings consistently improves event anticipation.
 \clearpage
 \appendix
 \section{Individual Contributions}
+
+Both authors contributed to all phases of the project, including the
+proposal, experimental design and implementation, and analysis of
+results. Aditya led the experiments presented in
+Section~\ref{sec:synthetic-motion}. Both authors contributed equally
+to the experiments in Section~\ref{sec:drawer-task}, while Sunil took
+a larger role in the experiments presented in
+Sections~\ref{sec:bottle-task} and~\ref{sec:embedding-analysis}.
+Both authors contributed equally to writing and revising the manuscript.
 
 \section{Agent Log}
 

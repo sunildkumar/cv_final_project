@@ -29,3 +29,7 @@ Sunil revised the account of how the team delegated experiments, caught a mismat
 Sunil pointed out that one CI job's pass count did not answer how many tests the team wrote. Codex counted 496 distinct Python test functions across 114 test files at 6edc782. Parameterized runs can execute a function multiple times. The source count does not independently establish authorship.
 
 Codex checked the counts of 97 dated logs and 84 timeline entries, compiled the manuscript, inspected the rendered appendix and checked PDF hyperlink destinations. No experiments were rerun.
+
+## Individual contributions
+
+Sunil described the division of experimental work and shared manuscript writing, then approved the paragraph for Appendix A. Codex added the paragraph and linked Sections 2 through 5. The desktop compiler and Tectonic succeeded. Codex visually checked the paragraph and section numbers on page 13. No new experiments were needed.
