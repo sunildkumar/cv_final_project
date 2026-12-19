@@ -33,3 +33,9 @@ Codex checked the counts of 97 dated logs and 84 timeline entries, compiled the 
 ## Individual contributions
 
 Sunil described the division of experimental work and shared manuscript writing, then approved the paragraph for Appendix A. Codex added the paragraph and linked Sections 2 through 5. The desktop compiler and Tectonic succeeded. Codex visually checked the paragraph and section numbers on page 13. No new experiments were needed.
+
+## Manuscript before shortening
+
+Sunil selected the title, requested a narrower synthetic results table, and approved the drawer and bottle synthesis and the forecast horizon comparison. Codex checked the [five-horizon sweep](../experiments/bottle-horizons.md) against the validation results. The manuscript describes it as a separate experiment and records the split in a source comment. Only the two-second comparison in Table 6 used held-out test scenes.
+
+The initial title wrapped its last word onto a separate line. Codex adjusted the break and inspected the title, Table 1, Section 4 and conclusion in rendered PDFs. The table width warning cleared. No new experiments were run.

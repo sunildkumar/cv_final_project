@@ -13,7 +13,7 @@
 \def\paperID{0000}
 \def\confName{CVPR}
 \def\confYear{2026}
-\title{Working Title}
+\title{Does Predicting Future Visual Representations\\Help Anticipate Robot Task Failures?}
 \author{Sunil Kumar \qquad Aditya Jain\\
 NYU Computer Vision \quad Fall 2026 \quad Agent Track}
 
@@ -196,9 +196,10 @@ and selected the checkpoint with the lowest validation error for each model.
 \begin{table}[!ht]
     \centering
     \small
-    \begin{tabular}{@{}lr@{}}
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lr@{}}
         \toprule
-        Model & Test error (px) $\downarrow$ \\
+        Model & Error (px) $\downarrow$ \\
         \midrule
         Last-centroid persistence (baseline) & 5.058 \\
         Fine-tuned ResNet-18, last frame (baseline) & 5.531 \\
@@ -208,7 +209,7 @@ and selected the checkpoint with the lowest validation error for each model.
         V-JEPA 2 + direct MLP & \textbf{1.715} \\
         V-JEPA 2 + joint MLP & 1.719 \\
         \bottomrule
-    \end{tabular}
+    \end{tabular*}
     \caption{\textbf{Three-second synthetic position forecasting.}
     We evaluated all models on 2,500 held-out test trajectories.}
     \label{tab:synthetic-forecast}
@@ -745,6 +746,14 @@ than one percentage point, and both confidence intervals included
 zero. By comparison, adding
 the true future embedding raised macro-F1 by 13.68 percentage points.
 
+% TODO: The five-horizon sweep used validation scenes. Only the
+% two-second comparison in Table 6 was evaluated on held-out test scenes.
+We also asked whether two seconds was too far ahead to predict.
+In a separate experiment, we compared the current-only classifier
+with one that also received the MLP's predicted embedding at horizons
+of 0.5, 1, 2, 3, and 4 seconds. At no horizon did we observe a
+statistically significant improvement in macro-F1.
+
 If the true future embedding improved classification so substantially,
 why did predicting it offer so little benefit even though both models
 outperformed persistence? We explore this in the next section.
@@ -1046,13 +1055,17 @@ We began by asking whether learning to predict a future visual
 representation helps a model anticipate events better than predicting
 them directly from observed video. In the controlled motion task,
 both direct and joint models learned to forecast position, but adding
-future-embedding supervision gave no measurable advantage. The bottle
-experiments sharpened this question: did future footage contain useful
-information, and could our predictors recover it? Access to the actual
-future substantially improved classification, while predicted future
-embeddings gave only small, uncertain gains on held-out scenes.
-Our diagnostics showed that the forecasts captured useful changes in
-object position, yet struggled with properties such as tipping.
+future-embedding supervision gave no measurable advantage. In the
+drawer task, joint prediction helped us forecast the positions of
+the bowl and gripper and how far the drawer would open, but did
+little to improve failure anticipation.
+
+We saw a similar pattern with two-stage prediction in the bottle
+task. Giving the classifier the true future embedding improved
+macro-F1 by 13.68 percentage points on held-out scenes. Neither
+predicted embedding improved macro-F1 by even one point. Our probes
+showed that the predicted embeddings helped us estimate where the
+bottle would be, but gave little indication of whether it would tip.
 Classification mistakes were also associated with larger errors in
 directions that mattered to the oracle classifier. Together, these
 findings suggest that reducing overall embedding error is insufficient
