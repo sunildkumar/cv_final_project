@@ -26,24 +26,27 @@ NYU Computer Vision \quad Fall 2026 \quad Agent Track}
 
 \begin{abstract}
 Can learning to predict future visual representations improve a model's
-ability to anticipate events? We investigate this question by comparing
+ability to anticipate robotic failures? We compare
 models trained to predict events directly from observed video with
-models trained to additionally predict future video embeddings, either
+models that additionally learn to predict future video embeddings, either
 jointly or in a separate training stage. We evaluate these approaches
 on synthetic motion and two simulated robotic manipulation tasks using
-a frozen V-JEPA 2 video encoder. We find that predicting future
-embeddings improves our ability to recover aspects of the future
-physical state but yields little improvement in event anticipation.
-Our two-stage approach also allowed us to quantify the potential
-benefit of accurately predicting the future. In our bottle placement
-task, providing the classifier with the true future embedding improved
-macro-F1 from 78.42\% to 92.09\%, whereas providing our best predicted
-embedding improved it to only 79.11\%. We conduct a comprehensive
-retrospective analysis to understand why improvements in future
-embedding prediction yield limited gains in event anticipation.
-We find that our predicted embeddings more reliably capture object
-motion than properties critical to task failure, such as whether an
-object will tip over.
+a frozen V-JEPA 2 video encoder.
+
+We find that learning to predict future embeddings improves forecasts
+of object positions in our robotic manipulation tasks but yields little
+improvement in failure anticipation. In our bottle placement task,
+access to the true future embedding increased macro-F1 from 78.42\%
+to 92.09\%, while our best predicted embedding increased it to only
+79.11\%.
+
+To understand this discrepancy, we investigate what information our
+predicted embeddings encode. We find that our models more reliably
+predict directly observable aspects of the future physical state, such
+as object positions, than whether a robot will fail its task. We further
+find that classification mistakes are associated with disproportionately
+large prediction errors in the embedding directions most relevant to
+classification.
 Our code is available on
 \href{https://github.com/sunildkumar/cv_final_project}{GitHub}.
 \end{abstract}

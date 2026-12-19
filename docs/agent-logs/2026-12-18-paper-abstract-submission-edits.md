@@ -43,3 +43,7 @@ The initial title wrapped its last word onto a separate line. Codex adjusted the
 ## Paper layout
 
 Sunil chose 10pt Times and a centered 7.1-inch text area after reviewing layout trials. Codex enabled T1 encoding because the original PDF used Latin Modern despite the template requesting Times. Codex verified the embedded Nimbus Roman font and visually inspected pages 1, 4 and 10 after widening the columns. The conclusion moved from page 11 to page 10. Line spacing and text height stayed unchanged.
+
+## Abstract revision
+
+Sunil requested a clearer distinction between observable physical state and robot failure. Codex revised the abstract using the external review and the results on physical state and classification errors. Tectonic rebuilt the paper and Codex visually checked the abstract, GitHub link and Figure 1 on page one.
