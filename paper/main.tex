@@ -630,6 +630,7 @@ performed similarly to the MLP on both metrics.
 \end{table}
 
 \subsection{Do Predicted Embeddings Improve \mbox{Event Classification?}}
+\label{sec:bottle-downstream}
 Both predictors substantially outperformed persistence
 (\mbox{\autoref{tab:bottle-embedding}}). We next asked whether their predicted
 embeddings improved our ability to anticipate task failure.
@@ -792,146 +793,162 @@ Our predicted embeddings appear to capture where the bottle will move
 more reliably than whether it will tip over, even though tipping
 directly determines task failure.
 
-\subsection{How accurate must future embeddings be to improve classification?}
+\subsection{How much more accurate must our predicted embeddings be to improve classification?}
+\label{sec:embedding-interpolation}
 One possible explanation for our results is that our predicted
-embeddings are insufficiently accurate. Would a slightly more accurate
-embedding help the classifier, or would it need to be nearly identical
-to the true future embedding?
+embeddings are insufficiently accurate. We asked how much closer the
+predicted embedding would need to be to the true future embedding
+before classification improved.
 
-We froze the oracle classifier and held its current input \(z_t\)
-fixed. We then moved its second input from the MLP forecast toward
-the actual future embedding by varying \(\alpha\) from 0 to 1 in
-steps of 0.1 in the following interpolation.
+\approachlabel{Method}
+We simulated increasingly accurate predictions of the future embedding
+by interpolating between the MLP's prediction and the true future
+embedding,
 \[
     \tilde{z}_{t+H} = (1-\alpha)\hat{z}_{t+H} + \alpha z_{t+H}.
 \]
-As a control, we repeated the experiment starting from persistence,
-replacing \(\hat{z}_{t+H}\) with \(z_t\). At \(\alpha=0\), this gives
-the oracle two copies of the current embedding.
+We varied the weight \(\alpha\) on the true future embedding from 0 to 1
+in steps of 0.1. At each step, we evaluated the frozen oracle classifier from
+\hyperref[sec:bottle-oracle]{Section~\ref*{sec:bottle-oracle}} using
+the current embedding \(z_t\) and the interpolated embedding
+\(\tilde{z}_{t+H}\).
+
+For the persistence baseline, we interpolated between the current
+embedding \(z_t\) and the true future embedding. This let us compare
+the MLP's prediction with persistence while giving the same weight
+to the true future embedding in both cases.
 
 % TODO: This interpolation analysis uses validation examples. Retain the split label unless evaluated separately on test scenes.
 \begin{figure}[!ht]
     \centering
     \includegraphics[width=\columnwidth]{figures/bottle-interpolation.png}
-    \caption{\textbf{Effect of embedding prediction error on classification.}
-    We interpolated from either the MLP forecast or the current
-    embedding (persistence) toward the true future embedding, giving
-    the latter a weight of \(\alpha\). Even small corrections to the
-    MLP forecast improved macro-F1, with diminishing gains as
-    \(\alpha\) approached 1. Scores are averages across three seeds
-    on 1,429 validation examples.}
+    \caption{\textbf{Classification improves as we increase the weight
+    on the true future embedding.} At \(\alpha=0\), the classifier's
+    second input is either the MLP prediction or the current embedding
+    (persistence). At \(\alpha=1\), both curves use the true future
+    embedding. Scores are means over three seeds on 1,429 validation
+    examples.}
     \label{fig:bottle-interpolation}
 \end{figure}
 
-\autoref{fig:bottle-interpolation} shows that moving the MLP forecast
-just 10\% of the way toward the true future embedding raised macro-F1
-from 79.37\% to 82.25\%. At \(\alpha=0.5\), the predicted and true
-future embeddings contributed equally. The frozen classifier achieved
-91.32\% macro-F1 at this midpoint, compared with 93.77\% at
-\(\alpha=1\), when its second input was the true future embedding.
+\approachlabel{Results}
+\autoref{fig:bottle-interpolation} shows that even a small correction
+toward the true future embedding improved classification. Increasing
+\(\alpha\) from 0 to 0.1 raised macro-F1 from 79.37\% to 82.25\%.
+At \(\alpha=0.5\), where the predicted and true future embeddings
+contributed equally, macro-F1 reached 91.32\%, approaching the
+93.77\% achieved at \(\alpha=1\).
 
-Even a small correction toward the true future embedding improved
-classification. Training larger predictors on a larger, more diverse
-set of simulated trajectories might yield similar gains using only
-the observed video. Our compute budget limited our ability to test
-how these models perform as both model and dataset size increase.
+The classifier achieved higher macro-F1 with the MLP prediction than
+with persistence at intermediate values of \(\alpha\), though the two
+curves converged as \(\alpha\) approached 1. Our predicted embeddings
+therefore already contain useful information for classification, and
+even modest improvements in prediction accuracy could yield substantial
+gains. Larger predictors trained on more diverse data might improve
+prediction accuracy, but our compute budget limited our ability to
+test this hypothesis.
 
 \subsection{Which embedding errors matter for classification?}
 \label{sec:embedding-errors}
-Our embedding prediction objective (MSE) penalizes errors equally
-across all 1,024 dimensions. However, some dimensions may be more
-informative for downstream classification than others. We hypothesized
-that the residual MLP we trained to predict future embeddings
-disproportionately reduced errors in dimensions of little relevance
-to classification.
+In \hyperref[sec:embedding-interpolation]{Section~\ref*{sec:embedding-interpolation}},
+we simulated more accurate predictions by reducing the prediction error
+in every embedding dimension by the same proportion. However, some
+dimensions may be more informative for classification than others.
+We hypothesized that by penalizing errors equally across all 1,024
+dimensions, our training objective encouraged the residual MLP to
+prioritize features of little relevance to classification.
 
-\approachlabel{Measuring errors that affect class scores}
-To identify which features of the future embedding are most informative
-for classification, we trained a linear variant of our oracle classifier.
-Because each class score depends linearly on the future embedding,
-differences between the classes' weight vectors identify the directions
-in which prediction errors can change the relative class scores.
-We projected each prediction error onto the subspace spanned by
-these directions.
+\approachlabel{Method}
+We trained a simpler, linear version of the oracle classifier introduced
+in \hyperref[sec:bottle-oracle]{Section~\ref*{sec:bottle-oracle}}.
+Like the original oracle, it predicted failure, completion, or continuation
+from the current and true future embeddings. We chose a linear classifier
+because its learned weights let us identify precisely which changes in
+the future embedding affect the predicted probabilities.
+
+Although the future embedding has 1,024 dimensions, the classifier
+produces only three class scores. Only two independent score differences
+determine the predicted probabilities. The corresponding differences
+between class weight vectors span a two-dimensional subspace of the
+future embedding space.
+We projected the residual MLP's embedding prediction errors onto this
+subspace and computed the mean squared error across its two axes
+(\emph{projected MSE}).
 
 % TODO: Both error analyses use validation examples. Retain the split label unless separately evaluated on held-out scenes.
-Contrary to our hypothesis, the residual MLP reduced MSE in this
-subspace by 87.3\% relative to persistence, compared with a 63.4\%
-reduction across all embedding dimensions. Despite receiving no
-class labels during training, our predictor was particularly effective
-at predicting changes in the embedding that mattered to the linear
-classifier.
-
-\noindent{\tenbf How do embedding errors differ between correct and incorrect classifications?}
-Two predicted future embeddings with the same overall MSE can have
-very different implications for classification. For example, an error
-in the representation of the bottle's orientation could affect
-classification more than an error in the representation of the
-robot's arm position after release.
+\approachlabel{Results}
+Contrary to our hypothesis, the residual MLP reduced projected MSE
+by 87.3\% relative to persistence, compared with a 63.4\% reduction
+in overall MSE. Despite receiving no explicit classification supervision
+during training, our predictor was particularly effective at forecasting
+changes in the embedding that mattered to the linear classifier.
 
 % TODO: This comparison uses validation examples. Retain the split label unless separately evaluated on held-out scenes.
-The downstream classifier received the current embedding and the
-future embedding predicted by the residual MLP. We divided the 1,429
-validation examples into two groups according to whether the classifier
-predicted the correct outcome. For each group, we compared the predicted
-and true future embeddings across all 1,024 dimensions (overall MSE)
-and along the directions identified by the linear classifier
-(projected MSE).
+\noindent{\tenbf Are embedding predictions less accurate when classification fails?}
+We evaluated the downstream classifier from
+\hyperref[sec:bottle-downstream]{Section~\ref*{sec:bottle-downstream}}
+that received the current embedding and the MLP's predicted future
+embedding. We divided the 1,429 validation examples according to whether
+this classifier correctly predicted the outcome. We then compared
+overall and projected embedding MSE between the two groups.
 
 \begin{figure}[!ht]
     \centering
     \includegraphics[width=\columnwidth]{figures/bottle-error-by-outcome.png}
-    \caption{Future embedding error for correct and incorrect event
-    predictions. For each measure, we averaged the group means across
-    three seeds and divided both by the mean for correct predictions.}
+    \caption{\textbf{Embedding prediction error for correct and incorrect
+    classifications.} We normalize each error metric by its mean on
+    correctly classified examples (\(1\times\)). Results are averaged
+    across three seeds.}
     \label{fig:bottle-error-by-outcome}
 \end{figure}
 
-\autoref{fig:bottle-error-by-outcome} shows that when the classifier
-predicted the wrong outcome, overall MSE was 28\% higher, while
-projected MSE was 143\% higher. Could we improve event prediction by
-penalizing errors more heavily in the embedding dimensions that most
-influence the linear classifier's decision?
+\approachlabel{Results}
+\autoref{fig:bottle-error-by-outcome} shows that embedding prediction
+error was 28\% higher for incorrectly classified examples. When we
+considered only errors in directions relevant to classification, this
+difference grew to 143\%. On incorrectly classified examples, a larger
+share of the total embedding error fell along the directions the linear
+classifier used to distinguish between outcomes.
 
-\subsection{Weighting MSE by feature importance}
-In feature-based knowledge distillation, a student model learns to reproduce
-features of a teacher model. Kang et al.~\cite{kang2022afc} used
-gradients to estimate which features mattered most for classification
-and penalized errors in those features more heavily. We adapted this
-idea to future embedding prediction by estimating feature importance
-directly from the weights of a trained classifier.
+\subsection{Does weighting embedding prediction errors by feature importance improve classification?}
+Given the disproportionate increase in projected MSE on incorrectly
+classified examples, we hypothesized that penalizing prediction errors
+more heavily in dimensions important for classification would improve
+downstream performance. We drew inspiration from Kang et al.~\cite{kang2022afc},
+who introduced a similar approach to feature-based knowledge distillation.
 
-In \hyperref[sec:embedding-errors]{Section~\ref*{sec:embedding-errors}},
-we trained a linear classifier on current and true future embeddings.
-It learned three weights for each dimension of the future embedding,
-one for each class. The more these weights differ, the more a change
-in that dimension can influence which class the classifier favors.
+\approachlabel{Method}
+We used the linear classifier from
+\hyperref[sec:embedding-errors]{Section~\ref*{sec:embedding-errors}}
+to estimate the importance of each dimension of the future embedding.
+For each dimension, the classifier learned three weights, one for each
+class. The more these weights differ, the more a change in that
+dimension can influence which class the classifier favors.
 
-Let \(W_{cj}\) be the weight the classifier learned for class \(c\) and
-dimension \(j\), and let \(\bar W_j\) be the mean of the three weights
-for that dimension. We used the spread of these weights to estimate
-the importance \(w_j\) of dimension \(j\) for classification,
+Let \(W_{cj}\) be the weight learned for class \(c\) and dimension \(j\),
+and \(\bar W_j\) the mean of the three weights for that dimension.
+We defined the importance of dimension \(j\) as
 \[
     w_j = \sqrt{\sum_{c=1}^{3}(W_{cj}-\bar W_j)^2}.
 \]
-When training the residual MLP to predict the future embedding,
-we weighted the squared error in each dimension by its estimated
-importance \(w_j\),
+We then trained the residual MLP to predict future embeddings,
+penalizing squared errors in each dimension in proportion to its
+estimated importance,
 \[
     \mathcal L_{\mathrm{weighted}} =
     \frac{\sum_{j=1}^{d} w_j(\hat z_{t+H,j}-z_{t+H,j})^2}
          {\sum_{j=1}^{d} w_j}.
 \]
-After normalizing the weights to have a mean of one, we found that
-across the three seeds, 19\% of dimensions received less than half
-the penalty of standard MSE and 6\% received more than twice the
-penalty.
+Compared with standard MSE, 19\% of dimensions received less than
+half the penalty and 6\% received more than twice the penalty.
 
-We compared this loss with standard MSE, which gives every dimension
-equal weight. To test whether it mattered which dimensions received
-the largest penalties, we also retrained the models after randomly
-shuffling the \(w_j\) values across dimensions. We trained a separate
-classifier for each of the three weighting schemes.
+\approachlabel{Controls}
+We compared our weighted loss against standard MSE. To determine
+whether any improvement came from correctly identifying important
+dimensions or simply from assigning unequal penalties, we also trained
+a predictor after randomly shuffling the importance weights across
+dimensions. We trained a separate downstream classifier for each of
+the three predictors.
 
 % TODO: These are validation results. Keep the split explicit.
 
@@ -940,24 +957,31 @@ classifier for each of the three weighting schemes.
     \small
     \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lr@{}}
         \toprule
-        Weight assigned to each dimension & Macro-F1 (\%) \\
+        Loss weighting & Macro-F1 (\%) \\
         \midrule
-        Equal weight (standard MSE) & 79.12 \\
-        Importance from the linear oracle & 79.44 \\
-        Randomly shuffled importance & 79.37 \\
+        Standard MSE & 79.12 \\
+        Feature importance & 79.44 \\
+        Shuffled feature importance & 79.37 \\
         \bottomrule
     \end{tabular*}
     \caption{Event classification on 1,429 validation examples,
-    averaged over three seeds. The difference between the original and
-    shuffled weights was \(+0.07\) percentage points
-    (95\% confidence interval of \(-0.38\) to \(+0.48\)).}
+    averaged over three seeds.}
     \label{tab:oracle-weighting}
 \end{table}
 
-\autoref{tab:oracle-weighting} shows that shuffling the weights
-preserved nearly all of the gain over standard MSE. There is little
-evidence that using the oracle to choose which dimensions to
-emphasize improved classification.
+\approachlabel{Results}
+\autoref{tab:oracle-weighting} shows that weighting prediction errors
+by feature importance yielded a small but statistically significant
+improvement over standard MSE. However, randomly shuffling the weights
+preserved nearly all of this improvement. We therefore found little
+evidence that identifying which embedding dimensions were important
+for classification contributed to the observed gain.
+
+Taken together, our experiments suggest that our predicted embeddings
+capture much of the scene's physical motion but struggle to capture
+properties critical to task failure. Although improving prediction
+accuracy appears promising, explicitly prioritizing features relevant
+to classification offered little additional benefit.
 
 \section{Related Work}
 

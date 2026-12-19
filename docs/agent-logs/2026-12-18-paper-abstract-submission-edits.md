@@ -67,3 +67,7 @@ Sunil approved leading with the supervised comparison and naming the three-class
 ## Physical state probes in Section 5.1
 
 Sunil pointed out that the proposed opening assumed a result the paper had yet to establish and asked how the probe training targets differed from evaluation targets. Codex revised the motivation, explained the persistence baseline and clarified the tipping comparison. Codex rebuilt the paper with Tectonic and checked both panels of Table 6, its caption and the results on page 7.
+
+## Embedding error analysis and weighting in Sections 5.2–5.4
+
+Sunil clarified that interpolation simulates better predictions and flagged ambiguity about which classifier determined correctness. Codex revised the experiment descriptions, figures’ captions, and interpretation of the shuffled control. Codex checked the scores against the oracle diagnostics and weighting reports, rebuilt the paper with Tectonic, and visually reviewed pages 7–9. The build completed with BibTeX warnings.
