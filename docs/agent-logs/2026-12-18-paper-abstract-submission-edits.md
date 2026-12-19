@@ -21,3 +21,11 @@ The desktop compiler and Tectonic built the PDF. Codex inspected the first page,
 ## Remaining limitations
 
 The manuscript still needs shortening. The synthetic table width warning predates the abstract.
+
+## Agent Log appendix
+
+Sunil revised the account of how the team delegated experiments, caught a mismatch between the intended and implemented synthetic inputs, and reviewed annotated rollouts. Codex drafted the appendix and linked the original tickets, reports, and cache regression test.
+
+Sunil pointed out that one CI job's pass count did not answer how many tests the team wrote. Codex counted 496 distinct Python test functions across 114 test files at 6edc782. Parameterized runs can execute a function multiple times. The source count does not independently establish authorship.
+
+Codex checked the counts of 97 dated logs and 84 timeline entries, compiled the manuscript, inspected the rendered appendix and checked PDF hyperlink destinations. No experiments were rerun.

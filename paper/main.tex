@@ -1082,6 +1082,79 @@ embeddings consistently improves event anticipation.
 
 \section{Agent Log}
 
+The \href{https://www.sainingxie.com/cv-fall2026/project/}{course
+instructions} ask us to address three questions, paraphrased below.
+\begin{enumerate}[topsep=4pt,itemsep=2pt,parsep=0pt]
+    \item Which tools did we use, and how did we divide the work
+    between our team and the agents?
+    \item Where did the agents go wrong? Which bugs, misguided
+    approaches, or confident but incorrect claims did we encounter?
+    \item What did we diagnose or implement ourselves, and how did
+    we check that the system worked?
+\end{enumerate}
+
+\noindent We documented our use of AI agents in
+\href{https://github.com/sunildkumar/cv_final_project/tree/6edc782c9a798cf7da5e47028aae569a331687db/docs/agent-logs}{97 pull request logs}.
+Each log describes the work assigned to agents, what went wrong,
+how we intervened, and how we checked the changes. We also kept
+\href{https://github.com/sunildkumar/cv_final_project/tree/6edc782c9a798cf7da5e47028aae569a331687db/docs/experiments}{over 100 Markdown files documenting our experiments}.
+
+\subsection{How we worked with agents}
+Throughout the project, we used a single long-running OpenAI Codex agent as an orchestrator for our project.
+We developed  research questions and
+discussed experimental design with this agent. Its role was to
+write tickets representing experiments or experiment infrastructure and delegate implementation to subagents. Each ticket was very granular, specifying the exact research question, inputs, controls, and evaluation criteria.
+
+The orchestrator assigned independent tasks to subagents in parallel. We reviewed changes
+through GitHub pull requests and tracked training runs in Weights \& Biases.
+
+The project quickly outgrew a single agent's context window. As each experiment
+was documented with a comprehensive experiment report (linked above), a new
+agent was get up to speed in a relatively efficient manner by reading the relevant reports. When we began
+writing, we asked the orchestrator to compile a
+\href{https://github.com/sunildkumar/cv_final_project/blob/6edc782c9a798cf7da5e47028aae569a331687db/docs/paper-results/experiment-timeline.md}{chronological index of 84 experiments and checks}.
+We used the index to identify the most informative experiments that we should include in our paper.
+We also used Codex to draft and revise the paper and OpenAI's image generation tool to build \autoref{fig:forecasting-approaches}.
+
+\subsection{Where the agents went wrong}
+We wanted every model in our synthetic experiment to predict the
+object's future position from a single video clip. When we reviewed
+the model inputs, we discovered that the
+\href{https://github.com/sunildkumar/cv_final_project/blob/6edc782c9a798cf7da5e47028aae569a331687db/docs/synthetic-pilot-tickets.md}{original ticket}
+gave the baseline MLP one clip and three other models two overlapping
+clips. The subagent followed the ticket, but the ticket violated our
+intended single-clip design. We had run a different experiment from
+the one we thought we had specified.
+
+We reran the experiment after checking that both models received
+only the embedding of frames 9--72 at inference. In subsequent
+requests, we specified exactly which inputs each model could use
+during training and inference. We also reviewed experimental design with
+the orchestrator more carefully before it handed the ticket to a subagent.
+
+\subsection{How we verified the work}
+\approachlabel{Reviewing labels}
+We asked an agent to propose rules for identifying failures from
+simulator measurements for our experiments in Section 4. The agent reviewed rollout videos, refined
+the rules, and prepared a batch of annotated videos for us to check
+against our own judgment. We paid particular attention to whether
+the robot could recover after a missed grasp. In one of the
+\href{https://github.com/sunildkumar/cv_final_project/blob/6edc782c9a798cf7da5e47028aae569a331687db/docs/experiments/bottle-continuous-cache.md#human-review}{examples we reviewed}, we found an edge case not considered by the agent and collaborated with that agent to solve this problem.
+
+\approachlabel{Testing code and infrastructure}
+By the end of the project, our agents had written
+\href{https://github.com/sunildkumar/cv_final_project/tree/6edc782c9a798cf7da5e47028aae569a331687db/tests}{496 tests}
+to check that the experiment code matched our specifications.
+GitHub Actions ran the tests on each pull request.
+
+One gap in these tests surfaced when we built a cache of video embedding tokens to accelerate experiments.
+Although the agent's implementation passed all unit tests, it failed
+when we attempted to build the cache on the full dataset. We discovered
+that the agent had tested individual components of the caching pipeline
+without testing them together. We subsequently required an
+\href{https://github.com/sunildkumar/cv_final_project/blob/6edc782c9a798cf7da5e47028aae569a331687db/tests/test_bottle_raw_queue.py#L27}{end-to-end test}
+that built and loaded a cache using a small set of synthetic embeddings.
+
 \section{Synthetic forecasting prompt}
 \label{app:synthetic-vlm-prompt}
 For each synthetic test video, we sent the observed clip and the
