@@ -66,9 +66,11 @@ Our code is available on
     \label{fig:forecasting-approaches}
 \end{figure}
 
-For our final project, we were interested in understanding whether models can learn to predict future events from a live video stream. We provide the model with successive clips of a video and ask it to predict what will happen within a specified time horizon. Specifically, we investigate whether explicitly training a model to predict a representation of the future improves its ability to forecast events, compared to directly predicting those events from the observed video.
-
-Anticipating future events is particularly useful in settings where there is an opportunity to intervene. For example, consider a robot completing a long and relatively difficult task. Being able to predict that the robot will make a mistake or fail before it does could prevent damage to equipment in a manufacturing setting or the loss of fragile goods in an automated warehouse.
+Anticipating a robot's failure before it occurs could allow an operator
+to intervene, preventing damage to equipment or fragile goods. We
+investigate whether training a model to predict how a scene will evolve
+improves its ability to anticipate such failures from a live video stream,
+compared with training it to predict failures directly.
 
 One challenge in learning to anticipate such events is that the events themselves may be relatively sparse. While a video of a robot performing a task may contain hundreds of frames, it may contain only a single failure. However, every segment of the video for which subsequent footage is available provides an opportunity to learn how the scene evolves. We hypothesize that learning to predict future visual representations can help a model learn the underlying dynamics of a scene and, in turn, improve its ability to anticipate events.
 

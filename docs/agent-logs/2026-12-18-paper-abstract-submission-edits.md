@@ -47,3 +47,7 @@ Sunil chose 10pt Times and a centered 7.1-inch text area after reviewing layout 
 ## Abstract revision
 
 Sunil requested a clearer distinction between observable physical state and robot failure. Codex revised the abstract using the external review and the results on physical state and classification errors. Tectonic rebuilt the paper and Codex visually checked the abstract, GitHub link and Figure 1 on page one.
+
+## Introduction opening
+
+Sunil approved combining the opening paragraphs. Codex led with the opportunity for intervention and the comparison with direct failure prediction, rebuilt the PDF and visually checked page one.
