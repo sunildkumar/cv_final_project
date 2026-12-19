@@ -39,3 +39,7 @@ Sunil described the division of experimental work and shared manuscript writing,
 Sunil selected the title, requested a narrower synthetic results table, and approved the drawer and bottle synthesis and the forecast horizon comparison. Codex checked the [five-horizon sweep](../experiments/bottle-horizons.md) against the validation results. The manuscript describes it as a separate experiment and records the split in a source comment. Only the two-second comparison in Table 6 used held-out test scenes.
 
 The initial title wrapped its last word onto a separate line. Codex adjusted the break and inspected the title, Table 1, Section 4 and conclusion in rendered PDFs. The table width warning cleared. No new experiments were run.
+
+## Paper layout
+
+Sunil chose 10pt Times and a centered 7.1-inch text area after reviewing layout trials. Codex enabled T1 encoding because the original PDF used Latin Modern despite the template requesting Times. Codex verified the embedded Nimbus Roman font and visually inspected pages 1, 4 and 10 after widening the columns. The conclusion moved from page 11 to page 10. Line spacing and text height stayed unchanged.
