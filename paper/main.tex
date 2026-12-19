@@ -493,16 +493,25 @@ had to remain upright and stable on the cabinet without gripper contact
 throughout the preceding half-second.
 
 We defined four types of failure.
-(1) \textbf{Missed grasp.} We recorded a failure when the gripper
+
+\approachlabel{(1) Missed grasp}
+We recorded a failure when the gripper
 reopened or withdrew without lifting the bottle, provided the robot
 never lifted it later in the attempt.
-(2) \textbf{Tipping.} We recorded a tip on the third consecutive frame
+
+\approachlabel{(2) Tipping}
+We recorded a tip on the third consecutive frame
 in which the bottle tilted at least \(60^\circ\) from vertical, provided
 it was still tipped at the two-second assessment.
+
 We identified the remaining two failures at that assessment.
-(3) \textbf{Off-target drop.} The bottle was out of the gripper and
+
+\approachlabel{(3) Off-target drop}
+The bottle was out of the gripper and
 either outside the target region or unsupported by the cabinet.
-(4) \textbf{Unstable placement.} The bottle failed the placement
+
+\approachlabel{(4) Unstable placement}
+The bottle failed the placement
 criteria without meeting any other failure definition.
 
 The models we train on these data will receive only video and will
