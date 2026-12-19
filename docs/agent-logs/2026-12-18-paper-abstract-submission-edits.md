@@ -1,6 +1,6 @@
 # 2026-12-18 — Paper abstract; Submission edits
 
-PR link pending.
+PR: [#104](https://github.com/sunildkumar/cv_final_project/pull/104)
 
 ## Work and tooling
 
