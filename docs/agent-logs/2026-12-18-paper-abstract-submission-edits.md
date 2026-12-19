@@ -51,3 +51,7 @@ Sunil requested a clearer distinction between observable physical state and robo
 ## Introduction opening
 
 Sunil approved combining the opening paragraphs. Codex led with the opportunity for intervention and the comparison with direct failure prediction, rebuilt the PDF and visually checked page one.
+
+## Revisions through Section 3
+
+Sunil selected the cuts, reviewed the wording and chose the clip labeling diagram. Codex streamlined Sections 1–3 and added the image generation credit. Sunil spotted that the replacement legend symbols in Figure 2 differed from the plot. Codex reused the original markers and matched the gold star in both places. Codex checked the rendered figures and tables, compared the drawer results with the experiment records and rebuilt the manuscript with Tectonic in the PR worktree. Sections 4–7 remained unchanged.
