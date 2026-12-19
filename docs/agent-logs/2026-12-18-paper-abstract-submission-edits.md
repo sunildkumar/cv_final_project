@@ -59,3 +59,7 @@ Sunil selected the cuts, reviewed the wording and chose the clip labeling diagra
 ## Bottle experiment through Section 4.3
 
 Sunil reviewed the task definition and asked to retain the architecture comparison and parameter counts. Codex revised the text, consolidated the oracle results into the downstream table, and checked both parameter counts against the model code. Tectonic rebuilt the PDF with BibTeX warnings. Codex inspected pages 4–6 and verified the subsection headings, figure and tables fit their columns.
+
+## Event classification in Section 4.4
+
+Sunil approved leading with the supervised comparison and naming the three-class task in the heading. Codex revised the method, zero-shot baselines, results and transition to Section 5. The first render split the word Classification across lines. Codex kept Event Classification together and checked the revised heading and transition on page 6 of the rebuilt PDF.

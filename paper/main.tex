@@ -531,6 +531,7 @@ yielded 33,043 training examples, 1,429 validation examples, and 7,201
 held-out test examples.
 
 \subsection{How Useful Is Knowledge of the Future?}
+\label{sec:bottle-oracle}
 Before attempting to predict future embeddings, we asked whether
 access to the true future embedding would improve event classification.
 
@@ -628,23 +629,23 @@ performed similarly to the MLP on both metrics.
     \label{tab:bottle-embedding}
 \end{table}
 
-\approachlabel{Downstream classification}
-We next asked whether the improvements over persistence in
-\autoref{tab:bottle-embedding} translated into better event forecasts.
-We froze each embedding predictor and trained a new classifier with
-the same architecture as the oracle, replacing the ground-truth future
-embedding with the predicted future embedding,
-\[
-    \hat{y}_{t,H} = C([z_t,\hat{z}_{t+H}]).
-\]
-We used the same class-weighted cross-entropy loss as for the oracle.
+\subsection{Do Predicted Embeddings Improve \mbox{Event Classification?}}
+Both predictors substantially outperformed persistence
+(\mbox{\autoref{tab:bottle-embedding}}). We next asked whether their predicted
+embeddings improved our ability to anticipate task failure.
 
-For a zero-shot comparison, we gave four Qwen3.5 vision-language
-models~\cite{qwen35} the same 16-frame clips as our supervised models.
-We asked each model to predict failure, completion, or continuation
-over the next two seconds using the prompt in
-\hyperref[app:bottle-vlm-prompt]{\mbox{Appendix~\ref*{app:bottle-vlm-prompt}}}.
-We also tested the 4B model using only the last frame of each clip.
+\approachlabel{Method}
+We froze each embedding predictor and trained a classifier on the
+concatenation of the current and predicted future embeddings. We used
+the same architecture and class-weighted cross-entropy loss as the
+oracle classifier in \hyperref[sec:bottle-oracle]{\mbox{Section~\ref*{sec:bottle-oracle}}}.
+
+\approachlabel{Zero-shot baselines}
+We evaluated four Qwen3.5 vision-language models~\cite{qwen35} on the
+same 16-frame clips, prompting each to predict failure, completion, or
+continuation within the next two seconds
+(\hyperref[app:bottle-vlm-prompt]{\mbox{Appendix~\ref*{app:bottle-vlm-prompt}}}).
+We also evaluated Qwen3.5-4B using only the final frame of each clip.
 
 \begin{table}[!ht]
     \centering
@@ -678,16 +679,17 @@ We also tested the 4B model using only the last frame of each clip.
     \label{tab:bottle-downstream}
 \end{table}
 
-\autoref{tab:bottle-downstream} shows that the strongest zero-shot
-model, Qwen3.5-9B, scored 39.53\% macro-F1, compared with 78.42\%
-for the supervised current-only classifier. None of the Qwen models
-predicted failure on any test clip, even though 1,915 clips had
-that label.
+\approachlabel{Results}
+\autoref{tab:bottle-downstream} shows that adding predicted future
+embeddings improved macro-F1 by less than one percentage point for
+either predictor. Neither improvement was statistically significant.
+In contrast, access to the true future embedding improved macro-F1
+by 13.68 percentage points.
 
-Adding either predicted future embedding improved macro-F1 by less
-than one percentage point, and both confidence intervals included
-zero. By comparison, adding
-the true future embedding raised macro-F1 by 13.68 percentage points.
+The strongest zero-shot model, Qwen3.5-9B, achieved 39.53\% macro-F1,
+compared with 78.42\% for our current-only classifier. None of the
+VLMs predicted failure on any of the 7,201 test clips, despite 1,915
+being labeled as failures.
 
 % TODO: The five-horizon sweep used validation scenes. Only the
 % two-second comparison in Table 6 was evaluated on held-out test scenes.
@@ -697,9 +699,9 @@ with one that also received the MLP's predicted embedding at horizons
 of 0.5, 1, 2, 3, and 4 seconds. At no horizon did we observe a
 statistically significant improvement in macro-F1.
 
-If the true future embedding improved classification so substantially,
-why did predicting it offer so little benefit even though both models
-outperformed persistence? We explore this in the next section.
+Although both predictors substantially reduced embedding prediction
+error, neither significantly improved event classification. In the
+following section, we investigate why.
 
 \section{Understanding the Limitations of Future Embedding Prediction}
 \label{sec:embedding-analysis}
