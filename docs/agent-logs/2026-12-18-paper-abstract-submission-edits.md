@@ -55,3 +55,7 @@ Sunil approved combining the opening paragraphs. Codex led with the opportunity 
 ## Revisions through Section 3
 
 Sunil selected the cuts, reviewed the wording and chose the clip labeling diagram. Codex streamlined Sections 1–3 and added the image generation credit. Sunil spotted that the replacement legend symbols in Figure 2 differed from the plot. Codex reused the original markers and matched the gold star in both places. Codex checked the rendered figures and tables, compared the drawer results with the experiment records and rebuilt the manuscript with Tectonic in the PR worktree. Sections 4–7 remained unchanged.
+
+## Bottle experiment through Section 4.3
+
+Sunil reviewed the task definition and asked to retain the architecture comparison and parameter counts. Codex revised the text, consolidated the oracle results into the downstream table, and checked both parameter counts against the model code. Tectonic rebuilt the PDF with BibTeX warnings. Codex inspected pages 4–6 and verified the subsection headings, figure and tables fit their columns.
