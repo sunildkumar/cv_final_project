@@ -63,3 +63,7 @@ Sunil reviewed the task definition and asked to retain the architecture comparis
 ## Event classification in Section 4.4
 
 Sunil approved leading with the supervised comparison and naming the three-class task in the heading. Codex revised the method, zero-shot baselines, results and transition to Section 5. The first render split the word Classification across lines. Codex kept Event Classification together and checked the revised heading and transition on page 6 of the rebuilt PDF.
+
+## Physical state probes in Section 5.1
+
+Sunil pointed out that the proposed opening assumed a result the paper had yet to establish and asked how the probe training targets differed from evaluation targets. Codex revised the motivation, explained the persistence baseline and clarified the tipping comparison. Codex rebuilt the paper with Tectonic and checked both panels of Table 6, its caption and the results on page 7.

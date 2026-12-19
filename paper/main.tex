@@ -706,27 +706,35 @@ following section, we investigate why.
 \section{Understanding the Limitations of Future Embedding Prediction}
 \label{sec:embedding-analysis}
 
-Across both robotics experiments, we found that explicitly predicting
-future visual representations did little to improve event forecasting.
-In this section, we investigate why. We examine what information our
-predicted embeddings encode, how prediction errors affect downstream
-classification, and whether alternative training objectives can make
-these embeddings more useful for forecasting events.
+Across both robotics experiments, predicting future visual
+representations did little to improve our ability to anticipate task
+failure. This result was particularly surprising given the substantial
+improvement in classification we observed when providing the true
+future embedding in \hyperref[sec:bottle-task]{Section~\ref*{sec:bottle-task}}.
+We therefore conducted a series of experiments to understand why our
+predicted embeddings offered so little benefit.
 
 \subsection{What physical information do our predictions capture?}
-\approachlabel{Method}
-We trained linear probes using ridge regression to recover the physical
-state of the environment from a video embedding. During training, we
-paired each clip's embedding with simulator measurements taken at the
-end of that clip.
+In \hyperref[sec:drawer-state]{Section~\ref*{sec:drawer-state}}, we found
+that joint prediction improved our ability to estimate the future
+positions of objects despite offering little benefit for failure
+anticipation. We asked whether our two-stage approach had learned
+to predict similar aspects of the physical state.
 
-At evaluation time, we froze the probes and asked how accurately we
-could recover the physical state two seconds into the future. We
-tested each probe with three inputs in turn: the current embedding
-\(z_t\), the predicted future embedding \(\hat{z}_{t+H}\), and the
-actual future embedding \(z_{t+H}\). In all three cases, we compared
-the probe's output with the same ground-truth simulator measurements
-at \(t+H\).
+\approachlabel{Method}
+We asked whether we could recover the same physical information from
+predicted embeddings as from embeddings of actual video clips. We used
+ridge regression to train linear probes to map each clip's embedding
+\(z_t\) to simulator measurements taken at the end of that clip, at
+time \(t\).
+
+We then froze the probes and evaluated them against the physical state
+two seconds later, at \(t+H\). We gave each probe the true future
+embedding \(z_{t+H}\), the predicted future embedding \(\hat{z}_{t+H}\),
+and the current embedding \(z_t\) in turn. The current embedding served
+as a persistence baseline. Even if the probe decoded the bottle's
+current position perfectly, its error would equal the distance between
+the bottle's current and future positions.
 
 In addition to estimating bottle and gripper positions, we evaluated
 three binary properties of the bottle separately. We asked whether
@@ -746,8 +754,8 @@ or none could hold, as when the bottle stood untouched on the table.
         Probe input & Bottle & Gripper \\
         \midrule
         Current & 11.31 & 16.89 \\
-        MLP forecast & 6.99 & 6.49 \\
-        Transformer forecast & 6.98 & 6.21 \\
+        MLP prediction & 6.99 & 6.49 \\
+        Transformer prediction & 6.98 & 6.21 \\
         Actual future & 3.21 & 2.89 \\
         \bottomrule
     \end{tabular*}
@@ -755,30 +763,34 @@ or none could hold, as when the bottle stood untouched on the table.
     \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
         \multicolumn{4}{@{}l}{(b) Balanced accuracy (\%) \(\uparrow\)} \\
         \toprule
-        Probe input & Grasped & Supported & Tipped \\
+        Probe input & Grasped & On cabinet & Tipped \\
         \midrule
         Current & 44.45 & 75.82 & 59.65 \\
-        MLP forecast & 76.45 & 95.87 & 62.88 \\
-        Transformer forecast & 76.84 & 95.44 & 60.22 \\
+        MLP prediction & 76.45 & 95.87 & 62.88 \\
+        Transformer prediction & 76.84 & 95.44 & 60.22 \\
         Actual future & 97.21 & 98.11 & 93.33 \\
         \bottomrule
     \end{tabular*}
-    \caption{Physical state two seconds ahead on 1,429 validation
-    examples from 30 scenes. Panel (a) reports mean Euclidean distance
-    from the true position. Panel (b) reports balanced accuracy
-    separately for each property, giving equal weight to accuracy
-    when the property was present and when it was absent.
-    Forecast rows average three training seeds.}
+    \caption{For each of 1,429 validation clips, we used each input
+    embedding to estimate the bottle's state and the gripper's position
+    two seconds after the clip ended. We averaged MLP and Transformer
+    results over three seeds.}
     \label{tab:bottle-physical}
 \end{table}
 
 \approachlabel{Results}
-\autoref{tab:bottle-physical} shows that both forecasts improved
-estimates of bottle and gripper positions, grasp, and cabinet support.
-Neither reliably improved tipping prediction, although the probe
-achieved 93.3\% balanced accuracy with the actual future embedding.
-Our predicted embeddings appear to encode the bottle's future position
-more reliably than whether the bottle will tip.
+\autoref{tab:bottle-physical} shows that both predicted embeddings
+improved estimates of the bottle's and gripper's positions. They also
+helped the probes determine whether the gripper held the bottle and
+whether the bottle was on the cabinet.
+However, balanced accuracy for tipping increased only from 59.65\%
+with the current embedding to 62.88\% with the MLP prediction and
+60.22\% with the Transformer prediction. With the true future
+embedding, the same probe achieved 93.33\%.
+
+Our predicted embeddings appear to capture where the bottle will move
+more reliably than whether it will tip over, even though tipping
+directly determines task failure.
 
 \subsection{How accurate must future embeddings be to improve classification?}
 One possible explanation for our results is that our predicted
