@@ -71,3 +71,7 @@ Sunil pointed out that the proposed opening assumed a result the paper had yet t
 ## Embedding error analysis and weighting in Sections 5.2–5.4
 
 Sunil clarified that interpolation simulates better predictions and flagged ambiguity about which classifier determined correctness. Codex revised the experiment descriptions, figures’ captions, and interpretation of the shuffled control. Codex checked the scores against the oracle diagnostics and weighting reports, rebuilt the paper with Tectonic, and visually reviewed pages 7–9. The build completed with BibTeX warnings.
+
+## Related work and conclusion
+
+Sunil flagged unsupported claims that AVT and Foresight motivated design choices. Codex checked the original handoff and corrected the comparisons, including its own proposed attribution to AVT. Sunil reviewed the discussion of compute and generalization. Codex revised Sections 6 and 7, removed the requested appendix link, inspected the rendered edits and confirmed the final conclusion ends on page 9. Tectonic reported BibTeX warnings.
