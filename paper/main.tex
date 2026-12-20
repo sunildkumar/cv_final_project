@@ -1,0 +1,1282 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[pagenumbers]{cvpr}
+\setlength{\textwidth}{7.1in}
+\setlength{\oddsidemargin}{-0.30in}
+\setlength{\evensidemargin}{-0.30in}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=blue]{hyperref}
+
+% Use \autoref{fig:...} for every figure so the full reference is clickable.
+
+% Use CVPR's 10-point bold face without the spacing of a section heading.
+\newcommand{\approachlabel}[1]{\noindent{\tenbf #1.}}
+
+\def\paperID{0000}
+\def\confName{CVPR}
+\def\confYear{2026}
+\title{Does Predicting Future Visual Representations\\Help Anticipate Robot Task Failures?}
+\author{Sunil Kumar \qquad Aditya Jain\\
+NYU Computer Vision \quad Fall 2026 \quad Agent Track}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Can learning to predict future visual representations improve a model's
+ability to anticipate robotic failures? We compare
+models trained to predict events directly from observed video with
+models that additionally learn to predict future video embeddings, either
+jointly or in a separate training stage. We evaluate these approaches
+on synthetic motion and two simulated robotic manipulation tasks using
+a frozen V-JEPA 2 video encoder.
+
+We find that learning to predict future embeddings improves forecasts
+of object positions in our robotic manipulation tasks but yields little
+improvement in failure anticipation. In our bottle placement task,
+access to the true future embedding increased macro-F1 for event
+classification from 78.42\% to 92.09\%, while our best predicted embedding
+increased it to only 79.11\%.
+
+To understand this discrepancy, we investigate what information our
+predicted embeddings encode. We find that our models predict observable
+changes in physical state, such as object motion, more reliably than
+they anticipate task failures. We further
+find that classification mistakes are associated with disproportionately
+large prediction errors in the embedding directions most relevant to
+classification.
+Our code is available on
+\href{https://github.com/sunildkumar/cv_final_project}{GitHub}.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+% todo add some citations to this section to lend some credibility
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/forecasting-approaches.png}
+    \caption{\textbf{Three approaches to event forecasting.}
+    (a) Direct prediction uses the current embedding alone.
+    (b) Joint prediction adds a future embedding as an auxiliary target.
+    (c) Two-stage prediction feeds both the current and predicted future
+    embeddings to the classifier.}
+    \label{fig:forecasting-approaches}
+\end{figure}
+
+Anticipating a robot's failure before it occurs could allow an operator
+to intervene, preventing damage to equipment or fragile goods. We
+investigate whether training a model to predict how a scene will evolve
+improves its ability to anticipate such failures from a live video stream,
+compared with training it to predict failures directly.
+
+One challenge in learning to anticipate failures is the scarcity of
+supervision. A video of a robot performing a task may contain hundreds
+of frames but only a single failure. Yet every clip for which subsequent
+footage is available provides a training example for predicting how the
+scene will evolve, without requiring additional annotations. We
+hypothesize that learning to predict future visual representations will
+help models learn the underlying dynamics of the scene and, in turn,
+better anticipate failures.
+
+Let \(x_t\) denote the video clip ending at time \(t\) and
+\(z_t = E(x_t)\) its embedding produced by a frozen video encoder \(E\).
+Our objective is to predict an outcome \(y_{t,H}\) within the next
+\(H\) seconds. We compare three approaches
+(\autoref{fig:forecasting-approaches}).
+
+\approachlabel{Direct prediction}
+We train a classifier to predict the outcome from \(z_t\) alone.
+
+\approachlabel{Joint prediction}
+We train a model with shared hidden layers and two prediction heads,
+one predicting the outcome and the other predicting the future
+embedding \(z_{t+H}\).
+
+\approachlabel{Two-stage prediction}
+We first train a model to predict the future embedding \(\hat{z}_{t+H}\)
+from \(z_t\). We then train a classifier on the concatenation of
+\(z_t\) and \(\hat{z}_{t+H}\).
+
+All three approaches use only video observed by time \(t\) at inference.
+
+We evaluate these approaches on synthetic motion and two simulated
+robotic manipulation tasks. We find that predicting future embeddings
+improves forecasts of physical state but offers little benefit for
+failure anticipation. We then investigate why.
+
+\section{Can We Forecast Simple Object Motion?}
+\label{sec:synthetic-motion}
+We began with synthetic videos of a moving object, where the underlying
+dynamics are known and the object's future position can be computed
+exactly. We first asked whether frozen video embeddings contain enough
+information to forecast the object's motion and whether joint prediction
+improves upon direct prediction.
+
+\approachlabel{Data generation and prediction task}
+We generated 10,000 videos of an object moving with constant acceleration
+on an $80\times80$ pixel canvas. We used 5,000 videos for training and
+2,500 each for validation and testing. Given a 64-frame clip sampled at
+9 frames per second, our models predicted the object's center three
+seconds later. We measured the mean Euclidean distance between predicted
+and true positions in pixels.
+
+\approachlabel{Method}
+We used a frozen V-JEPA 2 ViT-L encoder~\cite{assran2025vjepa2} and
+averaged its spatiotemporal tokens to obtain a 1,024-dimensional
+embedding of each clip. We trained two multilayer perceptrons (MLPs) with identically initialized
+hidden layers of widths 512 and 256 and GELU activations. Both predicted
+the object's normalized future coordinates. For joint prediction, we
+added a linear head to predict the future clip embedding. We minimized
+the following objective
+\[
+    \mathcal{L} = \mathcal{L}_{\mathrm{pos}} +
+    \lambda \mathcal{L}_{\mathrm{emb}},
+\]
+where \(\mathcal{L}_{\mathrm{pos}}\) and \(\mathcal{L}_{\mathrm{emb}}\)
+are the mean squared errors (MSE) of the predicted coordinates and
+future embedding, respectively. We set \(\lambda=0\) for direct
+prediction and \(\lambda=0.1\) for joint prediction.
+We trained all supervised models using AdamW~\cite{loshchilov2019adamw}
+and selected checkpoints by validation error.
+
+\approachlabel{Baselines}
+Our simplest baseline, persistence, assumes the object remains at its
+last observed position. To assess the importance of temporal information,
+we fine-tuned an ImageNet-pretrained ResNet-18~\cite{deng2009imagenet,he2016resnet}
+with an MLP head to predict the object's future position from the last
+observed frame alone. We also evaluated two zero-shot vision-language
+models (VLMs), NVIDIA's
+Nemotron 3.5 Super VL~\cite{nvidia2026supervl} and
+Nemotron 3 Nano Omni~\cite{nvidia2026nanoomni}, using the prompt in
+Appendix~\ref{app:synthetic-vlm-prompt}.
+
+\begin{table}[!ht]
+    \centering
+    \small
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lr@{}}
+        \toprule
+        Model & Error (px) $\downarrow$ \\
+        \midrule
+        Last-centroid persistence (baseline) & 5.058 \\
+        Fine-tuned ResNet-18, last frame (baseline) & 5.531 \\
+        Nemotron 3.5 Super VL (baseline) & 28.459 \\
+        Nemotron 3 Nano Omni (baseline) & 25.030 \\
+        \midrule
+        V-JEPA 2 + direct MLP & \textbf{1.715} \\
+        V-JEPA 2 + joint MLP & 1.719 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{\textbf{Three-second synthetic position forecasting.}
+    We evaluated all models on 2,500 held-out test trajectories.}
+    \label{tab:synthetic-forecast}
+\end{table}
+
+\approachlabel{Results}
+Table~\ref{tab:synthetic-forecast} shows that both models trained on
+V-JEPA 2 embeddings reduced mean position error by approximately 66\%
+relative to persistence. \autoref{fig:synthetic-predictions} illustrates
+their predictions on one test trajectory. The single-frame ResNet-18
+performed slightly worse than persistence, consistent with our intuition
+that a single frame provides little information about velocity or
+acceleration. Both zero-shot VLMs performed substantially worse than
+persistence despite observing the object's motion, suggesting that even
+under constant acceleration, predicting the object's precise future
+position was challenging for these models.
+
+\begin{figure}[!ht]
+    \centering
+    % Replace the raster legend with a typeset key. The original plot is
+    % 1339 x 1157 px at 260 dpi. Trim only the bottom 200 px of legend.
+    \setlength{\unitlength}{\dimexpr\columnwidth/1339\relax}
+    \definecolor{targetgold}{HTML}{E9B600}
+    \newcommand{\truestar}{{\footnotesize\color{targetgold}$\bigstar$}}
+    \begin{picture}(1339,957)
+        \put(0,0){\includegraphics[width=\columnwidth,trim=0 55.38bp 0 0,clip]{figures/synthetic-predictions.png}}
+        % Ground truth is centered at (682,597) from the top left.
+        \put(682,360){\makebox(0,0){\truestar}}
+    \end{picture}\par
+    \begingroup
+    \footnotesize
+    % Reuse the original legend symbols. Each viewport is 40 px square.
+    \newcommand{\plotmarker}[1]{\raisebox{-2pt}{%
+        \includegraphics[viewport=#1,clip,width=10pt]{figures/synthetic-predictions.png}}}
+    \setlength{\tabcolsep}{2pt}
+    \begin{tabular}{@{}cl@{\hspace{1em}}cl@{}}
+        \truestar & True future position &
+        \plotmarker{33.78 26.03 44.86 37.11} & Last observed position \\
+        \plotmarker{153.97 38.22 165.05 49.29} & Direct MLP &
+        \plotmarker{153.97 26.03 165.05 37.11} & Joint MLP \\
+        \plotmarker{33.78 13.29 44.86 24.37} & ResNet-18 &
+        \plotmarker{225.69 38.22 236.77 49.29} & Nemotron 3.5 Super VL \\
+        \plotmarker{225.69 26.03 236.77 37.11} & Nemotron 3 Nano Omni & &
+    \end{tabular}
+    \endgroup
+    \caption{\textbf{Predicting the future position of a moving dot.}
+    The image shows the last frame each model saw in a clip of a white
+    dot moving across a black background. Each model predicted where the
+    dot's center would be three seconds later. The orange cross marks the
+    last observed center, the yellow star marks its true future position,
+    and the other symbols show the models' predictions.}
+    \label{fig:synthetic-predictions}
+\end{figure}
+
+Direct and joint prediction achieved nearly identical mean position
+errors of 1.715 and 1.719 pixels, respectively. While frozen video
+embeddings retained sufficient information to forecast simple motion,
+we found no measurable benefit from auxiliary supervision. We next
+investigated whether joint prediction could help anticipate failures
+in robotic manipulation.
+
+\section{Can We Anticipate Robotic Failures?}
+\label{sec:drawer-task}
+
+In robotic manipulation, small differences in how a robot interacts
+with its environment can determine whether it succeeds or fails. We
+investigated whether these failures could be anticipated from video
+using LIBERO~\cite{liu2023libero}, a benchmark for simulated robotic
+manipulation.
+
+After preliminary experiments across nine tasks, we focused on Kitchen
+Scene~4 in the LIBERO-10 suite~\cite{liberoTaskMap}, where the robot
+must place a bowl in a cabinet's bottom drawer and close it.
+\autoref{fig:drawer-attempts} illustrates how a slight difference in
+the bowl's placement can prevent the robot from closing the drawer.
+
+% Source: task3-moderate/scene-0180, attempts 0 and 4, 20 Hz.
+\begin{figure}[!ht]
+    \centering
+    \small
+    \setlength{\tabcolsep}{2pt}
+    \newcommand{\drawerframe}[2]{\includegraphics[width=.31\columnwidth]{figures/drawer-180-#1-#2.png}}
+    \begin{tabular}{@{}ccc@{}}
+        5 s & 10 s & Final frame \\
+        \drawerframe{0}{100} & \drawerframe{0}{200} & \drawerframe{0}{233} \\
+        \drawerframe{4}{100} & \drawerframe{4}{200} & \drawerframe{4}{520}
+    \end{tabular}
+    \caption{\textbf{Two attempts from the same initial scene.}
+    \textbf{Top row (success).} The bowl lies flat at 10 seconds, and the
+    robot closes the drawer at 11.65 seconds.
+    \textbf{Bottom row (timeout).} The robot places the bowl at an angle,
+    preventing the drawer from closing.}
+    \label{fig:drawer-attempts}
+\end{figure}
+
+\subsection{Data generation and labeling}
+We controlled the robot using \(\pi_0\)~\cite{black2025pi0}, a
+vision-language-action (VLA) model. We used a checkpoint distributed
+by LeRobot that had already been fine-tuned on LIBERO~\cite{lerobotPi0Libero}
+and kept the policy frozen throughout data collection. Simulation
+allowed us to repeat the task from identical initial conditions and
+record the physical state of the scene throughout each attempt.
+
+We varied the initial positions of the objects and robot arm to
+generate 200 scenes. We ran the policy five times per scene with
+different random seeds. Of the 1,000 attempts, 294 succeeded and
+706 timed out. In 130 scenes, identical initial conditions produced
+both outcomes. We reserved 140 scenes for training, 30 for validation,
+and 30 for testing.
+
+We used Gemini 3.8 Flash~\cite{deepmind2026gemini38flash} to annotate
+each unsuccessful trajectory with its {\font\onsetit=cmti10 at 10pt\onsetit failure onset}, defined
+as the timestamp of the first visible mistake that led to failure.
+We provided the full video and instructed Gemini to ignore mistakes
+from which the robot recovered
+(\hyperref[app:drawer-onset]{\mbox{Appendix~\ref*{app:drawer-onset}}}).
+Successful trajectories therefore required no annotation.
+
+Gemini identified failure onset in 660 of the 706 failed trajectories.
+We excluded the remaining 46 trajectories from failure prediction
+because Gemini returned no timestamp. In 43 of these cases, Gemini
+judged the task successful despite the simulator recording a timeout.
+We manually verified all assigned labels.
+
+\subsection{Does joint prediction improve\\failure anticipation?}
+We asked the model to predict whether failure would begin within
+the next 3.2 seconds.
+To simulate a live video stream, we made a prediction every 0.8 seconds
+using only the most recent 16 frames.
+
+\autoref{fig:drawer-clip-labels} shows how we labeled clips from a
+failed trajectory. We labeled all clips from successful trajectories
+as negative.
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/drawer-clip-labels.png}
+    \caption{\textbf{Clip labels for a failed attempt.} Each column
+    represents a 0.8-second clip. Training labels turn positive 3.2 seconds
+    before failure onset and stay positive thereafter. We exclude clips
+    ending at or after onset from average precision (AP) so that detecting
+    an ongoing failure earns no credit for anticipation.}
+    \label{fig:drawer-clip-labels}
+\end{figure}
+
+\approachlabel{Method}
+Unlike in \hyperref[sec:synthetic-motion]{Section~\ref*{sec:synthetic-motion}},
+we retained all 2,048 spatiotemporal tokens produced by the frozen
+V-JEPA 2 encoder to preserve spatial information about the robot and
+surrounding objects. We passed these tokens and a learned classification
+token through two Transformer blocks with 16 attention heads each.
+A linear head followed by a sigmoid
+mapped the classification token to a failure score between 0 and 1.
+For joint prediction, a second linear head predicted the change in
+each visual token 3.2 seconds ahead. We minimized
+\[
+    \mathcal L = \mathcal L_{\mathrm{BCE}}
+    + \lambda \mathcal L_{\mathrm{emb}},
+\]
+where \(\mathcal L_{\mathrm{BCE}}\) is binary cross-entropy balanced
+across classes and trajectories, and \(\mathcal L_{\mathrm{emb}}\) is
+the mean squared error between predicted and actual future tokens.
+Direct prediction (\(\lambda=0\)) used only the classification head.
+
+\approachlabel{Evaluation}
+We measured average precision (AP) across individual clips to evaluate
+how well each model predicted imminent failure. We excluded the final 3.2 seconds of each
+recording from training and AP evaluation because the corresponding
+future embeddings did not exist.
+
+At the trajectory level, we measured the percentage of failures each
+model anticipated.
+The model raised an alarm when its failure score reached or exceeded
+a threshold. We chose a threshold for each model so that at most 5\%
+of successful validation trajectories triggered a false alarm. We
+credited the model with anticipating a failure only if its first alarm
+occurred in the 3.2 seconds before failure onset.
+
+\begin{table}[!ht]
+    \centering
+    \small
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+        \toprule
+        Loss weight & AP & Failures anticipated & False alarms \\
+        \midrule
+        \(\lambda=0\) & 0.515 & 10.2\% & 6.8\% \\
+        \(\lambda=1\) & 0.523 & 10.2\% & 9.1\% \\
+        \(\lambda=10\) & 0.515 & 12.2\% & 4.5\% \\
+        \(\lambda=100\) & 0.525 & 8.2\% & 4.5\% \\
+        \bottomrule
+    \end{tabular*}
+    \caption{We evaluated each model on 98 failed and 44 successful
+    test trajectories. We trained all models with the same random seed.}
+    \label{tab:drawer-warnings}
+\end{table}
+
+\approachlabel{Results}
+\autoref{tab:drawer-warnings} shows little variation in AP across
+loss weights. At \(\lambda=10\), the joint model anticipated a larger
+share of failures than the direct baseline (12.2\% versus 10.2\%)
+with a lower false alarm rate (4.5\% versus 6.8\%).
+
+\subsection{Does joint prediction improve\\physical state forecasting?}
+\label{sec:drawer-state}
+None of our models anticipated more than 12.2\% of failures. We hypothesized
+that predicting motion in the scene would be easier than
+anticipating task failure.
+
+\approachlabel{Method}
+We froze the three Transformers from \autoref{tab:drawer-warnings}
+trained with \(\lambda=0,1,100\) and trained a separate linear probe
+for each using ridge regression. Each probe received two representations
+of the current clip, the mean-pooled encoder output \(z_t\) and the
+mean-pooled hidden representation \(h_t\) from the final Transformer
+block, concatenated as \([z_t,h_t]\). Each probe
+predicted the state of the scene 3.2 seconds into the future,
+including the 3D positions of the bowl and gripper and how far
+the drawer would be open. The simulator provided ground-truth
+measurements for all 150 test trajectories.
+
+\begin{table}[!ht]
+    \centering
+    \small
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+        \toprule
+        Loss weight & Bowl & Gripper & Drawer & Mean \\
+        & (cm)~\(\downarrow\) & (cm)~\(\downarrow\) & (cm)~\(\downarrow\) & (cm)~\(\downarrow\) \\
+        \midrule
+        \(\lambda=0\) & 3.867 & 3.801 & 1.374 & 3.014 \\
+        \(\lambda=1\) & 3.760 & 3.644 & 1.231 & 2.878 \\
+        \(\lambda=100\) & 3.527 & 3.576 & 1.190 & 2.764 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Mean prediction error in centimeters across 3,481 test
+    clip pairs. We measured Euclidean distance
+    for the bowl and gripper positions and absolute error for the
+    drawer opening. The final column weights all three equally.}
+    \label{tab:drawer-state}
+\end{table}
+
+\approachlabel{Results}
+\autoref{tab:drawer-state} shows that prediction error decreased
+for all three objects as \(\lambda\) increased. Increasing \(\lambda\)
+from 0 to 100 reduced mean prediction error by 8.3\%, yet the
+\(\lambda=100\) model anticipated fewer failures than the direct
+baseline (8.2\% versus 10.2\%, \autoref{tab:drawer-warnings}).
+These results suggest that auxiliary supervision improves the extent
+to which the model's hidden representations encode future physical
+state, without necessarily improving failure anticipation.
+
+\section{Does Predicting Future Visual\\Representations Help?}
+\label{sec:bottle-task}
+
+Even after reviewing the full video of a failed attempt at the drawer
+task in \hyperref[sec:drawer-task]{Section~\ref*{sec:drawer-task}}, it
+could be difficult to pinpoint when the robot first made a mistake.
+If the bowl came to rest
+at an angle, did the failure begin when the robot released it or when
+the drawer caught on its rim?
+
+To evaluate anticipation against a more precisely defined event, we
+turned to a task named ``Put the wine bottle on top of the cabinet''
+in LIBERO-Goal~\cite{liberoTaskMap}.
+As the name suggests, the robot must grasp a wine bottle and place
+it on top of a cabinet. In the original LIBERO benchmark, placing the
+bottle on the cabinet was sufficient for success. We modified the task
+to require that the bottle also be upright and stable two seconds after
+release. We used simulator measurements to identify failures such as
+the bottle tipping over (\autoref{fig:bottle-attempts}).
+
+% LIBERO-Goal 2, scene 0000, attempts 3 and 4. Release onset is the
+% first of three contact-free frames after a confirmed grasp, at 20 Hz.
+\begin{figure}[!ht]
+    \centering
+    \small
+    \setlength{\tabcolsep}{2pt}
+    \newcommand{\bottleframe}[2]{\includegraphics[width=.31\columnwidth]{figures/bottle-0000/#1-frame-#2.png}}
+    \begin{tabular}{@{}ccc@{}}
+        1 s before & Release & 2 s after \\
+        \bottleframe{stable}{73} & \bottleframe{stable}{93} & \bottleframe{stable}{133} \\
+        \bottleframe{tip}{76} & \bottleframe{tip}{96} & \bottleframe{tip}{136}
+    \end{tabular}
+    \caption{\textbf{Two bottle placements from the same initial scene.}
+    \textbf{Top row (success).} The bottle remains upright two seconds
+    after release. \textbf{Bottom row (failure).} The robot releases
+    the bottle at a steeper angle, and it tips onto its side.}
+    \label{fig:bottle-attempts}
+\end{figure}
+
+Our results in \hyperref[sec:drawer-state]{Section~\ref*{sec:drawer-state}}
+suggested that joint prediction helped the model encode information
+about future physical state. Although the two prediction heads shared
+hidden layers, the classifier never received the predicted future
+embedding. We hypothesized that providing this embedding directly to
+the classifier might improve failure anticipation. We therefore explored
+the two-stage approach introduced in
+\hyperref[sec:introduction]{Section~\ref*{sec:introduction}}.
+
+Separating embedding prediction from classification allowed us to train
+the predictor using self-supervision and evaluate its accuracy independently
+of the classifier. It also allowed us to measure how much the classifier
+could benefit from a perfect prediction by substituting the true future
+embedding for the predicted one.
+
+\subsection{Data generation and task formulation}
+\approachlabel{Data generation}
+We used the same frozen policy as in the drawer experiment to generate
+4,400 trajectories across 880 initial scenes. To encourage diversity,
+we generated five trajectories per scene using different random seeds
+and varying levels of Gaussian noise applied to the robot's arm movements.
+
+We split the data by initial scene, reserving 700 scenes for training,
+30 for validation, and 150 for testing. All five trajectories from each
+scene belonged to the same split.
+
+\approachlabel{Event definitions}
+We used simulator measurements of object positions, orientations, and
+contacts to label each attempt. We evaluated each placement two seconds
+after the robot released the bottle. To count as successful, the bottle
+had to remain upright and stable on the cabinet without gripper contact
+throughout the preceding half-second.
+
+We defined four types of failure.
+
+\approachlabel{(1) Missed grasp}
+We recorded a failure when the gripper
+reopened or withdrew without lifting the bottle, provided the robot
+never lifted it later in the attempt.
+
+\approachlabel{(2) Tipping}
+We recorded a tip on the third consecutive frame
+in which the bottle tilted at least \(60^\circ\) from vertical, provided
+it was still tipped at the two-second assessment.
+
+We identified the remaining two failure types at that assessment.
+
+\approachlabel{(3) Off-target drop}
+The bottle was out of the gripper and
+either outside the target region or unsupported by the cabinet.
+
+\approachlabel{(4) Unstable placement}
+The bottle failed the placement
+criteria without meeting any other failure definition.
+
+We used simulator measurements only to label events. All models
+trained on this dataset received video as their sole input.
+Our failure timestamps correspond to when the simulator confirms a
+failure, which may be later than its first visible signs.
+
+\approachlabel{Continuous forecasting task}
+In \hyperref[sec:drawer-task]{Section~\ref*{sec:drawer-task}}, we
+treated all clips without an imminent or ongoing failure as negative
+examples. This formulation did not distinguish between a robot about
+to complete its task and one still working toward its goal. To test
+whether predicting future embeddings could help us anticipate task
+progress more generally, we asked whether the robot would fail,
+complete the task, or continue working over the next two seconds.
+
+To simulate a live video stream, we made a prediction every 0.5 seconds
+using only the most recent 0.8 seconds of video (16 frames at 20 fps).
+
+We labeled each clip according to the first event occurring within the
+subsequent two seconds. If neither failure nor completion occurred, we
+labeled the clip as continuation. We excluded clips ending at or after
+either event and clips without two seconds of subsequent footage. This
+yielded 33,043 training examples, 1,429 validation examples, and 7,201
+held-out test examples.
+
+\subsection{How useful is knowledge of the future?}
+\label{sec:bottle-oracle}
+Before attempting to predict future embeddings, we asked whether
+access to the true future embedding would improve event classification.
+
+\approachlabel{Method}
+We encoded each 16-frame clip using the frozen V-JEPA 2 encoder and
+averaged its 2,048 spatiotemporal tokens to obtain a 1,024-dimensional
+embedding. To put all dimensions on a common scale, we standardized
+both current and future embeddings using each dimension's mean and
+standard deviation across current clips in the training set.
+
+We trained two classifiers. The first received only the current
+embedding \(z_t\). The second, which we call the \emph{oracle},
+received the concatenation of \(z_t\) and the true future embedding
+\(z_{t+H}\). Both were single-hidden-layer MLPs with GELU activations.
+The oracle's input was twice as wide, so we used 128 hidden units
+for the oracle and 256 for the current-only classifier, giving both
+approximately 263,000 trainable parameters.
+
+We trained both classifiers using class-weighted cross-entropy loss,
+with weights inversely proportional to class frequency in the training
+set. We report macro-F1 because it gives each outcome equal weight
+despite the class imbalance.
+
+\approachlabel{Results}
+Access to the true future embedding increased macro-F1 from 78.42\%
+to 92.09\% (\autoref{tab:bottle-downstream}). The future embedding
+therefore contained substantial information about the outcome beyond
+what the classifier could extract from the current clip alone. We next
+investigated how much of this improvement we could recover by
+predicting the future embedding.
+
+\subsection{Can we predict future visual embeddings?}
+We considered two architectures for predicting the embedding of a
+video clip ending two seconds in the future. As a baseline, we used
+\emph{persistence}, which assumes the future embedding is identical
+to the current embedding.
+
+\approachlabel{Method}
+Since much of the scene remains unchanged over two seconds, we
+hypothesized that predicting the change in the embedding would be
+easier than predicting the entire future embedding from scratch.
+We therefore trained both models to predict the residual \(z_{t+H}-z_t\).
+
+Our first predictor was an MLP operating on the mean-pooled embedding
+\(z_t\). Since mean pooling may discard information about the relative
+positions of the robot and bottle, we also trained a Transformer that
+received \(z_t\) alongside 16 additional embeddings \(S_t\), obtained
+by averaging tokens within each cell of a \(4\times4\) spatial grid.
+\[
+\begin{aligned}
+    \text{MLP:}\quad &\hat{z}_{t+H} = z_t + P_{\mathrm{MLP}}(z_t),\\
+    \text{Transformer:}\quad &\hat{z}_{t+H} = z_t + P_{\mathrm{Tr}}(z_t,S_t).
+\end{aligned}
+\]
+
+We trained both predictors to minimize the mean squared error between
+predicted and actual future embeddings. This self-supervised objective
+required no outcome labels.
+
+\approachlabel{Training}
+We varied the width and depth of both predictors. Wider or deeper
+models did not consistently reduce embedding MSE.
+The selected MLP had a single hidden layer with 512 units and a GELU
+activation (1.05M trainable parameters). The selected Transformer had two 128-dimensional
+blocks with four attention heads each (662K trainable parameters).
+We trained both predictors on 33,043 clip pairs for 15 epochs using
+AdamW~\cite{loshchilov2019adamw} with a learning rate of
+\(3\times10^{-4}\) and a batch size of 256.
+
+\approachlabel{Embedding prediction results}
+% TODO: These are validation results. Use matched test metrics only if separately evaluated.
+\autoref{tab:bottle-embedding} shows that both predictors reduced
+MSE by about 63\% relative to persistence. Both also reduced cosine
+distance by about 60\%, indicating that the predicted embeddings more
+closely matched the direction of the true future embeddings.
+Despite its additional spatial inputs, the Transformer
+performed similarly to the MLP on both metrics.
+
+
+\begin{table}[!ht]
+    \centering
+    \small
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+        \toprule
+        Predictor & MSE & Cosine distance \\
+        \midrule
+        Persistence & 1.1333 & 0.5695 \\
+        Residual MLP & 0.4145 & 0.2286 \\
+        Residual Transformer & 0.4212 & 0.2307 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{\textbf{Error in predicting the video embedding two seconds
+    into the future.} We evaluated all three methods on 1,429 validation
+    clip pairs and averaged the MLP and Transformer results over three seeds.}
+    \label{tab:bottle-embedding}
+\end{table}
+
+\subsection{Do predicted embeddings improve\\event classification?}
+\label{sec:bottle-downstream}
+Both predictors substantially outperformed persistence
+(\mbox{\autoref{tab:bottle-embedding}}). We next asked whether their predicted
+embeddings improved our ability to anticipate task failure.
+
+\approachlabel{Method}
+We froze each embedding predictor and trained a classifier on the
+concatenation of the current and predicted future embeddings. We used
+the same architecture and class-weighted cross-entropy loss as the
+oracle classifier in \hyperref[sec:bottle-oracle]{\mbox{Section~\ref*{sec:bottle-oracle}}}.
+
+\approachlabel{Zero-shot baselines}
+We evaluated four Qwen3.5 vision-language models~\cite{qwen35} on the
+same 16-frame clips, prompting each to predict failure, completion, or
+continuation within the next two seconds
+(\hyperref[app:bottle-vlm-prompt]{\mbox{Appendix~\ref*{app:bottle-vlm-prompt}}}).
+We also evaluated Qwen3.5-4B using only the final frame of each clip.
+
+\begin{table}[!ht]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.12}
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+        \toprule
+        Method & Macro-F1 & \(\Delta\) & 95\% CI \\
+        \midrule
+        \multicolumn{4}{@{}l}{\textit{Zero-shot Qwen3.5}} \\
+        0.8B (video) & 25.29 & --- & --- \\
+        2B (video) & 7.29 & --- & --- \\
+        4B (last frame) & 25.29 & --- & --- \\
+        4B (video) & 27.27 & --- & --- \\
+        9B (video) & 39.53 & --- & --- \\
+        \midrule
+        \multicolumn{4}{@{}l}{\textit{Supervised classifiers}} \\
+        Current only & 78.42 & --- & --- \\
+        + MLP estimate & 78.71 & \(+0.29\) & \([-0.35, 0.91]\) \\
+        + Transformer estimate & 79.11 & \(+0.70\) & \([-0.10, 1.48]\) \\
+        \midrule
+        + True future (oracle) & 92.09 & \(+13.68\) & \([12.14, 15.35]\) \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Two-second event prediction on the same 7,201 test
+    examples. We report macro-F1 (\%), averaging three seeds for
+    supervised models. \(\Delta\) measures the change in percentage
+    points from adding a future embedding to the current one.
+    We estimated 95\% confidence intervals by resampling scenes.}
+    \label{tab:bottle-downstream}
+\end{table}
+
+\approachlabel{Results}
+\autoref{tab:bottle-downstream} shows that adding predicted future
+embeddings improved macro-F1 by less than one percentage point for
+either predictor. Neither improvement was statistically significant.
+In contrast, access to the true future embedding improved macro-F1
+by 13.68 percentage points.
+
+The strongest zero-shot model, Qwen3.5-9B, achieved 39.53\% macro-F1,
+compared with 78.42\% for our current-only classifier. None of the
+VLMs predicted failure on any of the 7,201 test clips, despite 1,915
+being labeled as failures.
+
+% TODO: The five-horizon sweep used validation scenes. Only the
+% two-second comparison in Table 6 was evaluated on held-out test scenes.
+We also asked whether two seconds was too far ahead to predict.
+In a separate experiment, we compared the current-only classifier
+with one that also received the MLP's predicted embedding at horizons
+of 0.5, 1, 2, 3, and 4 seconds. At no horizon did we observe a
+statistically significant improvement in macro-F1.
+
+Although both predictors substantially reduced embedding prediction
+error, neither significantly improved event classification. In the
+following section, we investigate why.
+
+\section{Understanding the Limitations of\\Future Embedding Prediction}
+\label{sec:embedding-analysis}
+
+Across both robotics experiments, predicting future visual
+representations did little to improve our ability to anticipate task
+failure. This result was particularly surprising given the substantial
+improvement in classification we observed when providing the true
+future embedding in \hyperref[sec:bottle-task]{Section~\ref*{sec:bottle-task}}.
+We therefore conducted a series of experiments to understand why our
+predicted embeddings offered so little benefit.
+
+\subsection{What physical information do our predictions capture?}
+In \hyperref[sec:drawer-state]{Section~\ref*{sec:drawer-state}}, we found
+that joint prediction improved our ability to estimate the future
+positions of objects despite offering little benefit for failure
+anticipation. We asked whether our two-stage approach had learned
+to predict similar aspects of the physical state.
+
+\approachlabel{Method}
+We asked whether we could recover the same physical information from
+predicted embeddings as from embeddings of actual video clips. We used
+ridge regression to train linear probes to map each clip's embedding
+\(z_t\) to simulator measurements taken at the end of that clip, at
+time \(t\).
+
+We then froze the probes and evaluated them against the physical state
+two seconds later, at \(t+H\). We gave each probe the true future
+embedding \(z_{t+H}\), the predicted future embedding \(\hat{z}_{t+H}\),
+and the current embedding \(z_t\) in turn. The current embedding served
+as a persistence baseline. Even if the probe decoded the bottle's
+current position perfectly, its error would equal the distance between
+the bottle's current and future positions.
+
+In addition to estimating bottle and gripper positions, we evaluated
+three binary properties of the bottle separately. We asked whether
+the bottle was held by the gripper, supported by the cabinet, or
+tilted at least \(60^\circ\) from vertical.
+More than one property could hold at once,
+or none could hold, as when the bottle stood untouched on the table.
+
+% TODO: These probe results use validation examples. Update only if the same probes are evaluated on held-out scenes.
+\begin{table}[!ht]
+    \centering
+    \small
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+        \multicolumn{3}{@{}l}{(a) Mean position error (cm) \(\downarrow\)} \\
+        \toprule
+        Probe input & Bottle & Gripper \\
+        \midrule
+        Current & 11.31 & 16.89 \\
+        MLP prediction & 6.99 & 6.49 \\
+        Transformer prediction & 6.98 & 6.21 \\
+        Actual future & 3.21 & 2.89 \\
+        \bottomrule
+    \end{tabular*}
+    \par\medskip
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+        \multicolumn{4}{@{}l}{(b) Balanced accuracy (\%) \(\uparrow\)} \\
+        \toprule
+        Probe input & Grasped & On cabinet & Tipped \\
+        \midrule
+        Current & 44.45 & 75.82 & 59.65 \\
+        MLP prediction & 76.45 & 95.87 & 62.88 \\
+        Transformer prediction & 76.84 & 95.44 & 60.22 \\
+        Actual future & 97.21 & 98.11 & 93.33 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{For each of 1,429 validation clips, we used each input
+    embedding to estimate the bottle's state and the gripper's position
+    two seconds after the clip ended. We averaged MLP and Transformer
+    results over three seeds.}
+    \label{tab:bottle-physical}
+\end{table}
+
+\approachlabel{Results}
+\autoref{tab:bottle-physical} shows that both predicted embeddings
+improved estimates of the bottle's and gripper's positions. They also
+helped the probes determine whether the gripper held the bottle and
+whether the bottle was on the cabinet.
+However, balanced accuracy for tipping increased only from 59.65\%
+with the current embedding to 62.88\% with the MLP prediction and
+60.22\% with the Transformer prediction. With the true future
+embedding, the same probe achieved 93.33\%.
+
+Our predicted embeddings appear to capture where the bottle will move
+more reliably than whether it will tip over, an important indicator
+of task failure.
+
+\subsection{How much more accurate must our predicted embeddings be to improve classification?}
+\label{sec:embedding-interpolation}
+One possible explanation for our results is that our predicted
+embeddings are insufficiently accurate. We asked how much closer the
+predicted embedding would need to be to the true future embedding
+before classification improved.
+
+\approachlabel{Method}
+We simulated increasingly accurate predictions of the future embedding
+by interpolating between the MLP's prediction and the true future
+embedding,
+\[
+    \tilde{z}_{t+H} = (1-\alpha)\hat{z}_{t+H} + \alpha z_{t+H}.
+\]
+We varied the weight \(\alpha\) on the true future embedding from 0 to 1
+in steps of 0.1. At each step, we evaluated the frozen oracle classifier from
+\hyperref[sec:bottle-oracle]{Section~\ref*{sec:bottle-oracle}} using
+the current embedding \(z_t\) and the interpolated embedding
+\(\tilde{z}_{t+H}\).
+
+For the persistence baseline, we interpolated between the current
+embedding \(z_t\) and the true future embedding. This let us compare
+the MLP's prediction with persistence while giving the same weight
+to the true future embedding in both cases.
+
+% TODO: This interpolation analysis uses validation examples. Retain the split label unless evaluated separately on test scenes.
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/bottle-interpolation.png}
+    \caption{\textbf{Classification improves as we increase the weight
+    on the true future embedding.} At \(\alpha=0\), the classifier's
+    second input is either the MLP prediction or the current embedding
+    (persistence). At \(\alpha=1\), both curves use the true future
+    embedding. Scores are means over three seeds on 1,429 validation
+    examples.}
+    \label{fig:bottle-interpolation}
+\end{figure}
+
+\approachlabel{Results}
+\autoref{fig:bottle-interpolation} shows that increasing \(\alpha\)
+from 0 to 0.1 raised macro-F1 from 79.37\% to 82.25\%.
+At \(\alpha=0.5\), where the predicted and true future embeddings
+contributed equally, macro-F1 reached 91.32\%, approaching the
+93.77\% achieved at \(\alpha=1\).
+
+The classifier achieved higher macro-F1 with the MLP prediction than
+with persistence at intermediate values of \(\alpha\), though the two
+curves converged as \(\alpha\) approached 1. Our predicted embeddings
+therefore already contain useful information for classification.
+Even modest corrections toward the true future embedding substantially
+improved classification. Larger predictors trained on more diverse data might improve
+prediction accuracy, but our compute budget limited our ability to
+test this hypothesis.
+
+\subsection{Which embedding errors matter for classification?}
+\label{sec:embedding-errors}
+In \hyperref[sec:embedding-interpolation]{Section~\ref*{sec:embedding-interpolation}},
+we simulated more accurate predictions by reducing the prediction error
+in every embedding dimension by the same proportion. However, some
+dimensions may be more informative for classification than others.
+We hypothesized that by penalizing errors equally across all 1,024
+dimensions, our training objective encouraged the residual MLP to
+prioritize features of little relevance to classification.
+
+\approachlabel{Method}
+We trained a simpler, linear version of the oracle classifier introduced
+in \hyperref[sec:bottle-oracle]{Section~\ref*{sec:bottle-oracle}}.
+Like the original oracle, it predicted failure, completion, or continuation
+from the current and true future embeddings. We chose a linear classifier
+because its learned weights let us identify precisely which changes in
+the future embedding affect the predicted probabilities.
+
+Although the future embedding has 1,024 dimensions, the classifier
+produces only three class scores. Only two independent score differences
+determine the predicted probabilities. The corresponding differences
+between class weight vectors span a two-dimensional subspace of the
+future embedding space.
+We projected the residual MLP's embedding prediction errors onto this
+subspace and computed the mean squared error across its two axes
+(\emph{projected MSE}).
+
+% TODO: Both error analyses use validation examples. Retain the split label unless separately evaluated on held-out scenes.
+\approachlabel{Results}
+Contrary to our hypothesis, the residual MLP reduced projected MSE
+by 87.3\% relative to persistence, compared with a 63.4\% reduction
+in overall MSE. Despite receiving no explicit classification supervision
+during training, our predictor was particularly effective at forecasting
+changes in the embedding that mattered to the linear classifier.
+
+% TODO: This comparison uses validation examples. Retain the split label unless separately evaluated on held-out scenes.
+\noindent{\tenbf Are embedding predictions less accurate when classification fails?}
+We evaluated the downstream classifier from
+\hyperref[sec:bottle-downstream]{Section~\ref*{sec:bottle-downstream}}
+that received the current embedding and the MLP's predicted future
+embedding. We divided the 1,429 validation examples according to whether
+this classifier correctly predicted the outcome. We then compared
+overall and projected embedding MSE between the two groups.
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/bottle-error-by-outcome.png}
+    \caption{\textbf{Embedding prediction error for correct and incorrect
+    classifications.} We normalize each error metric by its mean on
+    correctly classified examples (\(1\times\)). Results are averaged
+    across three seeds.}
+    \label{fig:bottle-error-by-outcome}
+\end{figure}
+
+\approachlabel{Results}
+\autoref{fig:bottle-error-by-outcome} shows that embedding prediction
+error was 28\% higher for incorrectly classified examples. When we
+considered only errors in directions relevant to classification, this
+difference grew to 143\%. On incorrectly classified examples, a larger
+share of the total embedding error fell along the directions the linear
+classifier used to distinguish between outcomes.
+
+\subsection{Does weighting embedding prediction errors by feature importance improve classification?}
+Given the disproportionate increase in projected MSE on incorrectly
+classified examples, we hypothesized that penalizing prediction errors
+more heavily in dimensions important for classification would improve
+downstream performance. We drew inspiration from Kang et al.~\cite{kang2022afc},
+who introduced a similar approach to feature-based knowledge distillation.
+
+\approachlabel{Method}
+We used the linear classifier from
+\hyperref[sec:embedding-errors]{Section~\ref*{sec:embedding-errors}}
+to estimate the importance of each dimension of the future embedding.
+For each dimension, the classifier learned three weights, one for each
+class. The more these weights differ, the more a change in that
+dimension can influence which class the classifier favors.
+
+Let \(W_{cj}\) be the weight learned for class \(c\) and dimension \(j\),
+and \(\bar W_j\) the mean of the three weights for that dimension.
+We defined the importance of dimension \(j\) as
+\[
+    w_j = \sqrt{\sum_{c=1}^{3}(W_{cj}-\bar W_j)^2}.
+\]
+We then trained the residual MLP to predict future embeddings,
+weighting the squared error in each of the \(d = 1{,}024\) embedding
+dimensions by its estimated importance,
+\[
+    \mathcal L_{\mathrm{weighted}} =
+    \frac{\sum_{j=1}^{d} w_j(\hat z_{t+H,j}-z_{t+H,j})^2}
+         {\sum_{j=1}^{d} w_j}.
+\]
+Compared with standard MSE, 19\% of dimensions received less than
+half the penalty and 6\% received more than twice the penalty.
+
+\approachlabel{Controls}
+We compared our weighted loss against standard MSE. To determine
+whether any improvement came from correctly identifying important
+dimensions or simply from assigning unequal penalties, we also trained
+a predictor after randomly shuffling the importance weights across
+dimensions. We trained a separate downstream classifier for each of
+the three predictors.
+
+% TODO: These are validation results. Keep the split explicit.
+
+\begin{table}[!ht]
+    \centering
+    \small
+    \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lr@{}}
+        \toprule
+        Loss weighting & Macro-F1 (\%) \\
+        \midrule
+        Standard MSE & 79.12 \\
+        Feature importance & 79.44 \\
+        Shuffled feature importance & 79.37 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Event classification on 1,429 validation examples,
+    averaged over three seeds.}
+    \label{tab:oracle-weighting}
+\end{table}
+
+\approachlabel{Results}
+\autoref{tab:oracle-weighting} shows that weighting prediction errors
+by feature importance yielded a small but statistically significant
+improvement over standard MSE. However, randomly shuffling the weights
+preserved nearly all of this improvement. We therefore found little
+evidence that identifying which embedding dimensions were important
+for classification contributed to the observed gain.
+
+Taken together, our experiments suggest that our predicted embeddings
+capture much of the scene's physical motion but struggle to capture
+properties critical to task failure. Although improving prediction
+accuracy appears promising, explicitly prioritizing features relevant
+to classification offered little additional benefit.
+
+\section{Related Work}
+
+\approachlabel{Predictive video representations}
+Our approach builds on self-supervised learning, using future video
+clips to supervise embedding prediction without requiring event
+annotations. We use the frozen encoder from V-JEPA 2~\cite{assran2025vjepa2},
+which learns visual representations through self-supervised prediction.
+Like the Anticipative Video Transformer (AVT)~\cite{girdhar2021avt},
+which jointly predicts human actions and future frame features, our
+joint models use future visual representations as an auxiliary training
+objective. In our
+two-stage approach, we additionally investigate whether providing
+predicted future embeddings directly to the classifier improves event
+prediction.
+
+\approachlabel{Robotic failure prediction}
+Foresight~\cite{zhang2026foresight} uses action-conditioned world
+models to predict future representations for robotic failure detection.
+ReAP~\cite{liu2026reap} learns a visual representation specifically for
+recognizing failures and predicts how that representation will evolve
+under proposed actions.
+
+Our approach differs from these methods in two important respects.
+First, our models receive only observed video, without access to the
+robot's intended actions. Second, unlike ReAP, we predict general-purpose
+visual representations obtained from a frozen encoder. Our experiments
+therefore investigate whether failure prediction can benefit from
+forecasting visual representations without access to the underlying
+policy or a task-specific encoder.
+
+\approachlabel{Failure localization and intervention}
+FailureSpot~\cite{ma2026failurespot} investigates when failures occur
+within a robotic trajectory, recognizing that a failed trajectory may
+contain many correctly executed actions. PREFAIL~\cite{shangguan2026prefail}
+investigates how late a robot can intervene to prevent failure during
+lift-and-place tasks.
+
+Our experiments focus on anticipating failures from observed video.
+In the drawer task, we defined failure onset as the first visible
+mistake that led to failure. In the bottle task, we used simulator
+measurements to determine when specific failure conditions were met. Whether
+our predictions provide sufficient time for successful intervention
+remains an open question.
+
+
+\section{Discussion and Conclusion}
+
+Across three experiments, we found little evidence that explicitly
+training models to predict future visual representations improves
+downstream event prediction. In our synthetic experiment, direct and
+joint prediction performed nearly identically. In both robotic
+manipulation tasks, predicting future embeddings improved our ability to estimate the
+future physical state of the scene without consistently improving
+our ability to anticipate task failure.
+
+% TODO: The interpolation finding below is based on validation examples.
+In the bottle placement task, giving the classifier the true future
+embedding improved macro-F1 for event classification by 13.68
+percentage points on held-out scenes. Neither predicted embedding
+improved macro-F1 by even one point. Training linear probes showed that the predicted embeddings
+helped us estimate the bottle's future location but gave little indication
+of whether it would tip. In our interpolation experiment, even a small
+correction toward the true future embedding substantially improved
+classification.
+
+Even without event labels, the residual MLP trained to predict future
+embeddings was particularly effective at reducing errors in the
+directions that mattered to the linear classifier. The remaining errors
+in those directions were disproportionately large when the downstream
+classifier made mistakes. We tried to improve classification by
+penalizing errors more heavily in the most important dimensions.
+This strategy showed no clear advantage over randomly shuffling
+the same penalties across dimensions.
+
+\approachlabel{Limitations}
+Our compute budget limited the number of scenes we could simulate
+and the size of the models we could train. The 33,043 training clips
+in the bottle experiment came from just 700 initial scenes. Our models
+also had to infer the robot's intentions from short clips that could
+be consistent with several different actions. Although we evaluated
+our models on previously unseen scenes, we trained a separate model
+for each manipulation task. It remains unclear whether the learned
+representations would generalize to new tasks or physical robots.
+
+\approachlabel{Future work}
+We could independently vary the size and diversity of our training
+dataset and the capacity of our embedding predictors to determine how
+each affects both embedding prediction accuracy and downstream
+classification.
+Longer video histories or access to the robot's intended
+actions could reduce uncertainty about its next move. Predicting
+representations trained specifically for failure recognition might
+also help preserve cues such as the bottle's tilt. We could train a
+shared embedding predictor on several manipulation tasks and test
+whether it can predict object motion in unfamiliar tasks.
+
+Ultimately, our experiments suggest that learning to predict how
+a scene will change and learning to predict whether a robot will
+succeed are meaningfully different problems.
+
+\bibliographystyle{ieeenat_fullname}
+\bibliography{references}
+
+\clearpage
+\appendix
+\section{Individual Contributions}
+
+Both authors contributed to all phases of the project, including the
+proposal, experimental design and implementation, and analysis of
+results. Aditya led the experiments presented in
+Section~\ref{sec:synthetic-motion}. Both authors contributed equally
+to the experiments in Section~\ref{sec:drawer-task}, while Sunil took
+a larger role in the experiments presented in
+Sections~\ref{sec:bottle-task} and~\ref{sec:embedding-analysis}.
+Both authors contributed equally to writing and revising the manuscript.
+
+\section{Agent Log}
+
+The \href{https://www.sainingxie.com/cv-fall2026/project/}{course
+instructions} ask us to address three questions, paraphrased below.
+\begin{enumerate}[topsep=4pt,itemsep=2pt,parsep=0pt]
+    \item Which tools did we use, and how did we divide the work
+    between our team and the agents?
+    \item Where did the agents go wrong? Which bugs, misguided
+    approaches, or confident but incorrect claims did we encounter?
+    \item What did we diagnose or implement ourselves, and how did
+    we check that the system worked?
+\end{enumerate}
+
+\noindent We documented our use of AI agents in
+\href{https://github.com/sunildkumar/cv_final_project/tree/6edc782c9a798cf7da5e47028aae569a331687db/docs/agent-logs}{97 pull request logs}.
+Each log describes the work assigned to agents, what went wrong,
+how we intervened, and how we checked the changes. We also kept
+\href{https://github.com/sunildkumar/cv_final_project/tree/6edc782c9a798cf7da5e47028aae569a331687db/docs/experiments}{over 100 Markdown files documenting our experiments}.
+
+\subsection{How we worked with agents}
+Throughout the project, we used a single long-running \mbox{OpenAI} Codex agent as our orchestrator.
+We developed research questions and
+discussed experimental design with this agent. Its role was to
+write tickets representing experiments or experiment infrastructure and delegate implementation to subagents. Each ticket was very granular, specifying the exact research question, inputs, controls, and evaluation criteria.
+
+The orchestrator assigned independent tasks to subagents in parallel. We reviewed changes
+through GitHub pull requests and tracked training runs in Weights \& Biases.
+
+The project quickly outgrew a single agent's context window. We documented each experiment so new agents could get up to speed by
+reading the relevant reports. When we began
+writing, we asked the orchestrator to compile a
+\href{https://github.com/sunildkumar/cv_final_project/blob/6edc782c9a798cf7da5e47028aae569a331687db/docs/paper-results/experiment-timeline.md}{chronological index of 84 experiments and checks}.
+We used the index to identify the most informative experiments that we should include in our paper.
+We also used Codex to draft and revise the paper and \mbox{OpenAI}'s image
+generation tool to create \autoref{fig:forecasting-approaches} and
+\autoref{fig:drawer-clip-labels}.
+
+\subsection{Where the agents went wrong}
+We wanted every model in our synthetic experiment to predict the
+object's future position from a single video clip. When we reviewed
+the model inputs, we discovered that the
+\href{https://github.com/sunildkumar/cv_final_project/blob/6edc782c9a798cf7da5e47028aae569a331687db/docs/synthetic-pilot-tickets.md}{original ticket}
+gave the baseline MLP one clip and three other models two overlapping
+clips. The subagent followed the ticket, but the ticket violated our
+intended single-clip design. We had run a different experiment from
+the one we thought we had specified.
+
+We reran the experiment after checking that both models received
+only the embedding of frames 9--72 at inference. In subsequent
+requests, we specified exactly which inputs each model could use
+during training and inference. We also reviewed experimental design with
+the orchestrator more carefully before it handed the ticket to a subagent.
+
+\subsection{How we verified the work}
+\approachlabel{Reviewing labels}
+We asked an agent to propose rules for identifying failures from
+simulator measurements for our experiments in Section 4. The agent reviewed rollout videos, refined
+the rules, and prepared a batch of annotated videos for us to check
+against our own judgment. We paid particular attention to whether
+the robot could recover after a missed grasp. In one of the
+examples we reviewed, we found an edge case not considered by the agent and collaborated with that agent to solve this problem.
+
+\approachlabel{Testing code and infrastructure}
+By the end of the project, our agents had written
+\href{https://github.com/sunildkumar/cv_final_project/tree/6edc782c9a798cf7da5e47028aae569a331687db/tests}{496 tests}
+to check that the experiment code matched our specifications.
+GitHub Actions ran the tests on each pull request.
+
+One gap in these tests surfaced when we built a cache of video embedding tokens to accelerate experiments.
+Although the agent's implementation passed all unit tests, it failed
+when we attempted to build the cache on the full dataset. We discovered
+that the agent had tested individual components of the caching pipeline
+without testing them together. We subsequently required an
+\href{https://github.com/sunildkumar/cv_final_project/blob/6edc782c9a798cf7da5e47028aae569a331687db/tests/test_bottle_raw_queue.py#L27}{end-to-end test}
+that built and loaded a cache using a small set of synthetic embeddings.
+
+\section{Synthetic forecasting prompt}
+\label{app:synthetic-vlm-prompt}
+For each synthetic test video, we sent the observed clip and the
+prompt below to both Nemotron models through OpenRouter. We enabled
+reasoning but provided no tools for running code or analyzing frames.
+We asked each model to return the object's predicted center three
+seconds later as a pair of pixel coordinates in JSON. For each valid
+response, we measured the Euclidean distance from the predicted center
+to the true center at frame 99 (Table~\ref{tab:synthetic-forecast}).
+
+\begingroup
+\font\promptfont=cmtt10 at 9pt
+\promptfont
+\setbox0=\hbox{i}\setbox2=\hbox{W}
+\ifdim\wd0=\wd2\else\errmessage{Prompt font is proportional}\fi
+\raggedright\parindent=0pt\baselineskip=11pt
+\obeylines
+Prompt:
+The video shows a single moving white shape on
+an 80 by 80 pixel canvas, with 73 frames at 9
+frames per second and the final observed frame
+at t=8.0 seconds. Predict the center of the
+shape exactly 3.0 seconds after the final
+observed frame. Use continuous pixel
+coordinates on the original canvas, with (0,0)
+at the top left, x increasing to the right and
+y increasing downward. Return just a JSON
+object with numeric keys "x" and "y" as your
+final answer.
+\par
+\endgroup
+
+\section{Bottle forecasting prompt}
+\label{app:bottle-vlm-prompt}
+We used the same prompt for all Qwen3.5 models in
+\autoref{tab:bottle-downstream}. Each model received the current
+16-frame clip. In the single-frame comparison, we gave the 4B model
+only the last frame and kept the prompt unchanged.
+
+\begingroup
+\font\promptfont=cmtt10 at 9pt
+\promptfont
+\raggedright\parindent=0pt\baselineskip=11pt
+\obeylines
+Prompt:
+You are observing a fixed camera during a
+robot task to place a bottle upright in the
+target cabinet. Predict the first terminal
+event in the next two seconds after the
+current observation. Answer complete if the
+bottle will be placed stably upright in the
+target cabinet. Answer fail if a grasp will
+miss without recovery, the bottle will tip,
+or placement will fail. Answer continue if
+neither terminal event will occur in the next
+two seconds. Reply with exactly one label:
+continue, fail, or complete.
+\par
+\endgroup
+
+\noindent\begin{minipage}{\columnwidth}
+\section{Drawer failure onset annotation prompt}
+\label{app:drawer-onset}
+We sent Gemini 3.8 Flash the full recording of each of the 706
+timed-out attempts without disclosing the simulator's outcome.
+We used the onset time in its response to label video clips for
+failure prediction.
+
+\begingroup
+\font\promptfont=cmtt10 at 9pt
+\promptfont
+\raggedright\parindent=0pt\baselineskip=11pt
+\obeylines
+Prompt:
+You are annotating a robotic manipulation
+trajectory. The robot's goal is to place the
+black bowl inside the bottom drawer and close
+the drawer.
+Watch the entire video. Determine whether the
+robot successfully completes the task. If it
+fails, identify the earliest timestamp at
+which the execution breakdown that leads to
+failure becomes visually observable. Ignore
+temporary mistakes followed by recovery. If no
+clear failure onset is identifiable, indicate
+ambiguity with a null onset. Do not infer an
+earlier time solely from hindsight. Use
+elapsed seconds from the start of this 20 fps
+video. Return only JSON with outcome (success,
+failure, or ambiguous), onset (number of
+seconds or null), evidence (one concise
+sentence describing the visible event),
+confidence (low, medium, or high).
+\par
+\endgroup
+\end{minipage}
+
+\end{document}
