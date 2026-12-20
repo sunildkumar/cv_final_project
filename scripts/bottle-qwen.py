@@ -216,13 +216,15 @@ async def run(args):
         rows = json.loads((args.inputs / "smoke.json").read_text())
         media_hashes = None
     else:
-        manifest = args.inputs / "validation.json"
+        manifest = args.inputs / f"{args.phase}.json"
         if digest(manifest) != args.manifest_hash:
             raise ValueError("Validation manifest hash mismatch")
         membership = json.loads(manifest.read_text())
         rows, media_hashes = membership["rows"], membership["video_arrays"]
-        if len(rows) != 1429:
+        if args.phase == "validation" and len(rows) != 1429:
             raise ValueError("Validation cohort size mismatch")
+        if args.phase == "assessment" and (membership["data"] != "continuous-v1-assessment" or not rows):
+            raise ValueError("Invalid assessment manifest")
     media_limit = {"image": 0, "video": 0}
     media_limit[args.mode] = {"count": 1, "width": 256, "height": 256}
     if args.mode == "video":
@@ -256,12 +258,12 @@ async def run(args):
     }
     (args.output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     wandb_run = None
-    if args.phase == "validation":
+    if args.phase in ("validation", "assessment"):
         import wandb
 
         wandb_run = wandb.init(
             entity="cv-final-project", project="libero-forecasting",
-            name=f"eval-qwen35-{args.size.lower()}-bottle-v1-{args.mode}-seed{SEED}-{args.output.parent.name}",
+            name=f"eval-qwen35-{args.size.lower()}-bottle-v1-{args.phase}-{args.mode}-seed{SEED}-{args.output.parent.name}",
             config=provenance, dir=str(args.output),
         )
     sampling = SamplingParams(
@@ -310,7 +312,7 @@ async def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("smoke", "validation"))
+    parser.add_argument("phase", choices=("smoke", "validation", "assessment"))
     parser.add_argument("size", choices=REVISION)
     parser.add_argument("mode", choices=("video", "image"))
     parser.add_argument("model", type=Path)
