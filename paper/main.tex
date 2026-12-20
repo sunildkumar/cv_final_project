@@ -41,9 +41,9 @@ classification from 78.42\% to 92.09\%, while our best predicted embedding
 increased it to only 79.11\%.
 
 To understand this discrepancy, we investigate what information our
-predicted embeddings encode. We find that our models more reliably
-predict directly observable aspects of the future physical state, such
-as object positions, than whether a robot will fail its task. We further
+predicted embeddings encode. We find that our models predict observable
+changes in physical state, such as object motion, more reliably than
+they anticipate task failures. We further
 find that classification mistakes are associated with disproportionately
 large prediction errors in the embedding directions most relevant to
 classification.
@@ -260,8 +260,8 @@ the bowl's placement can prevent the robot from closing the drawer.
     \caption{\textbf{Two attempts from the same initial scene.}
     \textbf{Top row (success).} The bowl lies flat at 10 seconds, and the
     robot closes the drawer at 11.65 seconds.
-    \textbf{Bottom row (timeout).} The bowl is placed into the drawer incorrectly, obstructing the drawer,
-    which remains open when the simulation times out.}
+    \textbf{Bottom row (timeout).} The robot places the bowl at an angle,
+    preventing the drawer from closing.}
     \label{fig:drawer-attempts}
 \end{figure}
 
@@ -504,7 +504,7 @@ We recorded a tip on the third consecutive frame
 in which the bottle tilted at least \(60^\circ\) from vertical, provided
 it was still tipped at the two-second assessment.
 
-We identified the remaining two failures at that assessment.
+We identified the remaining two failure types at that assessment.
 
 \approachlabel{(3) Off-target drop}
 The bottle was out of the gripper and
@@ -840,9 +840,8 @@ to the true future embedding in both cases.
 \end{figure}
 
 \approachlabel{Results}
-\autoref{fig:bottle-interpolation} shows that even a small correction
-toward the true future embedding improved classification. Increasing
-\(\alpha\) from 0 to 0.1 raised macro-F1 from 79.37\% to 82.25\%.
+\autoref{fig:bottle-interpolation} shows that increasing \(\alpha\)
+from 0 to 0.1 raised macro-F1 from 79.37\% to 82.25\%.
 At \(\alpha=0.5\), where the predicted and true future embeddings
 contributed equally, macro-F1 reached 91.32\%, approaching the
 93.77\% achieved at \(\alpha=1\).
