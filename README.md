@@ -2,6 +2,8 @@
 
 Sunil Kumar and Aditya Jain · NYU Computer Vision · Fall 2026 · Agent Track
 
+**[Read the paper (PDF)](paper/main.pdf)**
+
 We tested whether predicting future video embeddings helps a robot anticipate failure.
 Across two simulated manipulation tasks, predicted embeddings helped estimate where
 objects would move but did little to improve failure prediction.
