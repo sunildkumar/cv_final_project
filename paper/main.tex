@@ -514,8 +514,8 @@ either outside the target region or unsupported by the cabinet.
 The bottle failed the placement
 criteria without meeting any other failure definition.
 
-The models we train on these data will receive only video and will
-have no access to the simulator state we used to label events.
+We used simulator measurements only to label events. All models
+trained on this dataset received video as their sole input.
 Our failure timestamps correspond to when the simulator confirms a
 failure, which may be later than its first visible signs.
 
