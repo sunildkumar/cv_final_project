@@ -36,9 +36,9 @@ a frozen V-JEPA 2 video encoder.
 We find that learning to predict future embeddings improves forecasts
 of object positions in our robotic manipulation tasks but yields little
 improvement in failure anticipation. In our bottle placement task,
-access to the true future embedding increased macro-F1 from 78.42\%
-to 92.09\%, while our best predicted embedding increased it to only
-79.11\%.
+access to the true future embedding increased macro-F1 for event
+classification from 78.42\% to 92.09\%, while our best predicted embedding
+increased it to only 79.11\%.
 
 To understand this discrepancy, we investigate what information our
 predicted embeddings encode. We find that our models more reliably
@@ -126,7 +126,7 @@ and true positions in pixels.
 \approachlabel{Method}
 We used a frozen V-JEPA 2 ViT-L encoder~\cite{assran2025vjepa2} and
 averaged its spatiotemporal tokens to obtain a 1,024-dimensional
-embedding of each clip. We trained two MLPs with identically initialized
+embedding of each clip. We trained two multilayer perceptrons (MLPs) with identically initialized
 hidden layers of widths 512 and 256 and GELU activations. Both predicted
 the object's normalized future coordinates. For joint prediction, we
 added a linear head to predict the future clip embedding. We minimized
@@ -374,7 +374,7 @@ with a lower false alarm rate (4.5\% versus 6.8\%).
 
 \subsection{Does joint prediction improve\\physical state forecasting?}
 \label{sec:drawer-state}
-Even our best model anticipated only 12.2\% of failures. We hypothesized
+None of our models anticipated more than 12.2\% of failures. We hypothesized
 that predicting motion in the scene would be easier than
 anticipating task failure.
 
@@ -474,7 +474,7 @@ of the classifier. It also allowed us to measure how much the classifier
 could benefit from a perfect prediction by substituting the true future
 embedding for the predicted one.
 
-\subsection{Data Generation and Task Formulation}
+\subsection{Data generation and task formulation}
 \approachlabel{Data generation}
 We used the same frozen policy as in the drawer experiment to generate
 4,400 trajectories across 880 initial scenes. To encourage diversity,
@@ -530,7 +530,6 @@ complete the task, or continue working over the next two seconds.
 
 To simulate a live video stream, we made a prediction every 0.5 seconds
 using only the most recent 0.8 seconds of video (16 frames at 20 fps).
-Each prediction was independent of previous predictions.
 
 We labeled each clip according to the first event occurring within the
 subsequent two seconds. If neither failure nor completion occurred, we
@@ -539,7 +538,7 @@ either event and clips without two seconds of subsequent footage. This
 yielded 33,043 training examples, 1,429 validation examples, and 7,201
 held-out test examples.
 
-\subsection{How Useful Is Knowledge of the Future?}
+\subsection{How useful is knowledge of the future?}
 \label{sec:bottle-oracle}
 Before attempting to predict future embeddings, we asked whether
 access to the true future embedding would improve event classification.
@@ -572,7 +571,7 @@ what the classifier could extract from the current clip alone. We next
 investigated how much of this improvement we could recover by
 predicting the future embedding.
 
-\subsection{Can We Predict Future Visual Embeddings?}
+\subsection{Can we predict future visual embeddings?}
 We considered two architectures for predicting the embedding of a
 video clip ending two seconds in the future. As a baseline, we used
 \emph{persistence}, which assumes the future embedding is identical
@@ -638,7 +637,7 @@ performed similarly to the MLP on both metrics.
     \label{tab:bottle-embedding}
 \end{table}
 
-\subsection{Do Predicted Embeddings Improve \mbox{Event Classification?}}
+\subsection{Do predicted embeddings improve\\event classification?}
 \label{sec:bottle-downstream}
 Both predictors substantially outperformed persistence
 (\mbox{\autoref{tab:bottle-embedding}}). We next asked whether their predicted
@@ -713,7 +712,7 @@ Although both predictors substantially reduced embedding prediction
 error, neither significantly improved event classification. In the
 following section, we investigate why.
 
-\section{Understanding the Limitations of Future Embedding Prediction}
+\section{Understanding the Limitations of\\Future Embedding Prediction}
 \label{sec:embedding-analysis}
 
 Across both robotics experiments, predicting future visual
@@ -851,9 +850,9 @@ contributed equally, macro-F1 reached 91.32\%, approaching the
 The classifier achieved higher macro-F1 with the MLP prediction than
 with persistence at intermediate values of \(\alpha\), though the two
 curves converged as \(\alpha\) approached 1. Our predicted embeddings
-therefore already contain useful information for classification, and
-even modest improvements in prediction accuracy could yield substantial
-gains. Larger predictors trained on more diverse data might improve
+therefore already contain useful information for classification.
+Even modest corrections toward the true future embedding substantially
+improved classification. Larger predictors trained on more diverse data might improve
 prediction accuracy, but our compute budget limited our ability to
 test this hypothesis.
 
@@ -941,8 +940,8 @@ We defined the importance of dimension \(j\) as
     w_j = \sqrt{\sum_{c=1}^{3}(W_{cj}-\bar W_j)^2}.
 \]
 We then trained the residual MLP to predict future embeddings,
-penalizing squared errors in each dimension in proportion to its
-estimated importance,
+weighting the squared error in each of the \(d = 1{,}024\) embedding
+dimensions by its estimated importance,
 \[
     \mathcal L_{\mathrm{weighted}} =
     \frac{\sum_{j=1}^{d} w_j(\hat z_{t+H,j}-z_{t+H,j})^2}
@@ -1049,9 +1048,9 @@ our ability to anticipate task failure.
 
 % TODO: The interpolation finding below is based on validation examples.
 In the bottle placement task, giving the classifier the true future
-embedding improved macro-F1 by 13.68 percentage points on held-out
-scenes. Neither predicted embedding improved macro-F1 by even one
-point. Training linear probes showed that the predicted embeddings
+embedding improved macro-F1 for event classification by 13.68
+percentage points on held-out scenes. Neither predicted embedding
+improved macro-F1 by even one point. Training linear probes showed that the predicted embeddings
 helped us estimate the bottle's future location but gave little indication
 of whether it would tip. In our interpolation experiment, even a small
 correction toward the true future embedding substantially improved
@@ -1128,8 +1127,8 @@ how we intervened, and how we checked the changes. We also kept
 \href{https://github.com/sunildkumar/cv_final_project/tree/6edc782c9a798cf7da5e47028aae569a331687db/docs/experiments}{over 100 Markdown files documenting our experiments}.
 
 \subsection{How we worked with agents}
-Throughout the project, we used a single long-running OpenAI Codex agent as an orchestrator for our project.
-We developed  research questions and
+Throughout the project, we used a single long-running \mbox{OpenAI} Codex agent as our orchestrator.
+We developed research questions and
 discussed experimental design with this agent. Its role was to
 write tickets representing experiments or experiment infrastructure and delegate implementation to subagents. Each ticket was very granular, specifying the exact research question, inputs, controls, and evaluation criteria.
 
@@ -1141,7 +1140,7 @@ reading the relevant reports. When we began
 writing, we asked the orchestrator to compile a
 \href{https://github.com/sunildkumar/cv_final_project/blob/6edc782c9a798cf7da5e47028aae569a331687db/docs/paper-results/experiment-timeline.md}{chronological index of 84 experiments and checks}.
 We used the index to identify the most informative experiments that we should include in our paper.
-We also used Codex to draft and revise the paper and OpenAI's image
+We also used Codex to draft and revise the paper and \mbox{OpenAI}'s image
 generation tool to create \autoref{fig:forecasting-approaches} and
 \autoref{fig:drawer-clip-labels}.
 
