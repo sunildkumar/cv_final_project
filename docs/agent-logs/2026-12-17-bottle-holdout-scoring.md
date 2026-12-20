@@ -75,3 +75,14 @@ remains unresolved and has no assessment response rows. Updated
 [Qwen evidence](../experiments/bottle-holdout-qwen.md) and the
 [consolidated assessment](../experiments/bottle-paper-07-assessment.md)
 include the missing arm explicitly.
+
+## Integration into main
+
+Sunil requested merging the held-out results and a shorter README.
+Codex linked the study guides and assessment report from the README.
+The initial core suite failed during collection because the scoring module
+imports optional PyTorch. The scoring tests now use the project's
+pytest.importorskip convention. The core suite passed with 366 passed and
+75 skipped. The encoder CPU suite ran the scoring tests and finished with
+686 passed and nine skipped. These were software checks only. No new
+human review of the results or rerun of the experiment took place.

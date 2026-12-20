@@ -1,4 +1,7 @@
 import numpy as np
+import pytest
+
+pytest.importorskip("torch")
 
 from cv_final_project.bottle_holdout_score import confusion_draws, score_arms, warnings
 from cv_final_project.bottle_paper_metrics import SceneSummary
