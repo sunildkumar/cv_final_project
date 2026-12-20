@@ -104,3 +104,10 @@ Aditya then requested committing and pushing Section 4 to the paper PR.
 Two trailing spaces were removed after `git diff --check` flagged them.
 No experiments or independent human verification of the scientific claims
 were performed as part of these prose revisions.
+
+## Appendix wording check
+
+Sunil requested a grammar fix in B.1 and kept the missed-grasp account
+unchanged. Codex corrected the sentence about how new agents used experiment
+reports, rebuilt the merged manuscript with Tectonic, and checked the text
+on page 11. References still start on page 10. No experiments were rerun.
