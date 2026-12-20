@@ -23,3 +23,10 @@ start on page 10. Tectonic reported BibTeX warnings.
 ## Remaining limitations
 
 This was a prose edit. No experiments were rerun.
+
+## Section 5.1 follow-up
+
+Sunil approved describing tipping as an indicator of failure. The prior
+sentence conflated the probe's instantaneous tilt label with the sustained
+tilt required by the failure rule. Codex revised the sentence, rebuilt
+with Tectonic, and verified the text on page 7 and references on page 10.
